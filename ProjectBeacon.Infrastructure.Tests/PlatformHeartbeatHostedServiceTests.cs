@@ -25,7 +25,7 @@ public sealed class PlatformHeartbeatHostedServiceTests
         await service.StartAsync(CancellationToken.None);
         try
         {
-            await operations.FirstHeartbeatStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await operations.FirstHeartbeatStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         }
         finally
         {

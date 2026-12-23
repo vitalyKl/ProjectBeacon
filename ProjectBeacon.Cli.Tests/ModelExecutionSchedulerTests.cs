@@ -26,7 +26,7 @@ public sealed class ModelExecutionSchedulerTests
 
         // The registration proves the ticket is paused and waiting on the pending task; the
         // check for an already-completed pending task happens strictly before the callback.
-        await registered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await registered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         pending.SetResult("form finished");
 
         var ex = await Record.ExceptionAsync(() => run);
@@ -58,6 +58,6 @@ public sealed class ModelExecutionSchedulerTests
             },
             CancellationToken.None);
 
-        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 }

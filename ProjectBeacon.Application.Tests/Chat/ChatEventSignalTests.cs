@@ -9,7 +9,7 @@ public sealed class ChatEventSignalTests
     {
         var signal = new ChatEventSignal();
         var started = DateTime.UtcNow;
-        var changed = await signal.WaitAsync(Guid.NewGuid(), TimeSpan.FromMilliseconds(200));
+        var changed = await signal.WaitAsync(Guid.NewGuid(), TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         Assert.False(changed);
         Assert.True((DateTime.UtcNow - started).TotalMilliseconds >= 180);
     }
@@ -19,8 +19,8 @@ public sealed class ChatEventSignalTests
     {
         var signal = new ChatEventSignal();
         var id = Guid.NewGuid();
-        var wait = signal.WaitAsync(id, TimeSpan.FromSeconds(5));
-        await Task.Delay(50);
+        var wait = signal.WaitAsync(id, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         var started = DateTime.UtcNow;
         signal.Signal(id);
         var changed = await wait;
@@ -35,7 +35,7 @@ public sealed class ChatEventSignalTests
         var id = Guid.NewGuid();
         signal.Signal(id);
         Assert.Equal(1, signal.GetVersion(id));
-        var changed = await signal.WaitAsync(id, TimeSpan.FromMilliseconds(150));
+        var changed = await signal.WaitAsync(id, TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
         Assert.False(changed);
         Assert.Equal(1, signal.GetVersion(id));
     }
@@ -66,9 +66,9 @@ public sealed class ChatEventSignalTests
     {
         var signal = new ChatEventSignal();
         var id = Guid.NewGuid();
-        var first = signal.WaitAsync(id, TimeSpan.FromSeconds(5));
-        var second = signal.WaitAsync(id, TimeSpan.FromSeconds(5));
-        await Task.Delay(50);
+        var first = signal.WaitAsync(id, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var second = signal.WaitAsync(id, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         signal.Signal(id);
         var results = await Task.WhenAll(first, second);
         Assert.All(results, r => Assert.True(r));
@@ -78,7 +78,7 @@ public sealed class ChatEventSignalTests
     public async Task WaitAsync_UnknownSession_LeavesNoState()
     {
         var signal = new ChatEventSignal();
-        var changed = await signal.WaitAsync(Guid.NewGuid(), TimeSpan.FromMilliseconds(150));
+        var changed = await signal.WaitAsync(Guid.NewGuid(), TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
         Assert.False(changed);
         Assert.Equal(0, signal.ActiveSessions);
     }

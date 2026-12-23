@@ -18,57 +18,49 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var upsert = await McpApiTools.CallAsync(
-            McpToolNames.UpsertContextNode,
-            new JsonObject
-            {
-                ["title"] = "Goals",
-                ["bodyMarkdown"] = "Updated goals",
-                ["scopeType"] = "Project",
-                ["sectionId"] = "goals",
-                ["expectedRevision"] = 4
-            }, api, env);
+        var upsert = await McpApiTools.CallAsync(McpToolNames.UpsertContextNode, new JsonObject
+        {
+            ["title"] = "Goals",
+            ["bodyMarkdown"] = "Updated goals",
+            ["scopeType"] = "Project",
+            ["sectionId"] = "goals",
+            ["expectedRevision"] = 4
+        }, api, env, TestContext.Current.CancellationToken);
         Assert.False(upsert.IsError);
         Assert.Contains(handler.Calls, call =>
             call.Method == "POST" && call.Path == $"/v1/projects/{projectId:D}/context/nodes"
             && call.Body.Contains("\"expectedRevision\":4", StringComparison.Ordinal));
 
-        var draft = await McpApiTools.CallAsync(
-            McpToolNames.ContextCreateDraft,
-            new JsonObject
-            {
-                ["title"] = "Agent notes",
-                ["bodyMarkdown"] = "Updated draft",
-                ["scopeType"] = "Project",
-                ["sectionId"] = "agent_notes",
-                ["expectedRevision"] = 2
-            }, api, env);
+        var draft = await McpApiTools.CallAsync(McpToolNames.ContextCreateDraft, new JsonObject
+        {
+            ["title"] = "Agent notes",
+            ["bodyMarkdown"] = "Updated draft",
+            ["scopeType"] = "Project",
+            ["sectionId"] = "agent_notes",
+            ["expectedRevision"] = 2
+        }, api, env, TestContext.Current.CancellationToken);
         Assert.False(draft.IsError);
         Assert.Contains(handler.Calls, call =>
             call.Method == "POST" && call.Path == $"/v1/projects/{projectId:D}/context/drafts"
             && call.Body.Contains("\"expectedRevision\":2", StringComparison.Ordinal));
 
-        var updateTask = await McpApiTools.CallAsync(
-            McpToolNames.UpdateTask,
-            new JsonObject
-            {
-                ["taskId"] = taskId.ToString("D"),
-                ["description"] = "Updated task",
-                ["expectedContentRevision"] = 7
-            }, api, env);
+        var updateTask = await McpApiTools.CallAsync(McpToolNames.UpdateTask, new JsonObject
+        {
+            ["taskId"] = taskId.ToString("D"),
+            ["description"] = "Updated task",
+            ["expectedContentRevision"] = 7
+        }, api, env, TestContext.Current.CancellationToken);
         Assert.False(updateTask.IsError);
         Assert.Contains(handler.Calls, call =>
             call.Method == "PUT" && call.Path == $"/v1/projects/{projectId:D}/tasks/{taskId:D}"
             && call.Body.Contains("\"expectedContentRevision\":7", StringComparison.Ordinal));
 
-        var notes = await McpApiTools.CallAsync(
-            McpToolNames.AddReviewNotes,
-            new JsonObject
-            {
-                ["taskId"] = taskId.ToString("D"),
-                ["reviewNotes"] = "Reviewed",
-                ["expectedContentRevision"] = 8
-            }, api, env);
+        var notes = await McpApiTools.CallAsync(McpToolNames.AddReviewNotes, new JsonObject
+        {
+            ["taskId"] = taskId.ToString("D"),
+            ["reviewNotes"] = "Reviewed",
+            ["expectedContentRevision"] = 8
+        }, api, env, TestContext.Current.CancellationToken);
         Assert.False(notes.IsError);
         Assert.Contains(handler.Calls, call =>
             call.Method == "PATCH" && call.Path == $"/v1/projects/{projectId:D}/tasks/{taskId:D}/review-notes"
@@ -85,13 +77,11 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.UpdateTask,
-            new JsonObject
-            {
-                ["taskId"] = taskId.ToString("D"),
-                ["description"] = "Changed without a base revision"
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.UpdateTask, new JsonObject
+        {
+            ["taskId"] = taskId.ToString("D"),
+            ["description"] = "Changed without a base revision"
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Contains("expectedContentRevision", result.Text, StringComparison.Ordinal);
@@ -104,7 +94,7 @@ public sealed class McpApiToolsTests
         var root = TempRoot();
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(root, "artifact.md"), "verified attachment payload");
+            await File.WriteAllTextAsync(Path.Combine(root, "artifact.md"), "verified attachment payload", TestContext.Current.CancellationToken);
             var env = McpEnvironment.Of(
                 ("BEACON_PROJECT_ID", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
                 ("BEACON_TASK_ID", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
@@ -113,8 +103,7 @@ public sealed class McpApiToolsTests
             using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
             var api = new BeaconApiClient(http, env);
 
-            var result = await McpApiTools.CallAsync(
-                "task_attach_file", new JsonObject { ["path"] = "artifact.md" }, api, env);
+            var result = await McpApiTools.CallAsync("task_attach_file", new JsonObject { ["path"] = "artifact.md" }, api, env, TestContext.Current.CancellationToken);
 
             Assert.False(result.IsError);
             Assert.Contains(handler.Calls, call =>
@@ -140,8 +129,7 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            "task_attach_file", new JsonObject { ["path"] = "../outside.txt" }, api, env);
+        var result = await McpApiTools.CallAsync("task_attach_file", new JsonObject { ["path"] = "../outside.txt" }, api, env, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Contains("escapes the current workspace", result.Text);
@@ -164,9 +152,7 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.TaskReadAttachment,
-            new JsonObject { ["attachmentId"] = attachmentId.ToString("D") }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.TaskReadAttachment, new JsonObject { ["attachmentId"] = attachmentId.ToString("D") }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError);
         Assert.Contains("untrusted_attachment_data", result.Text, StringComparison.Ordinal);
@@ -192,9 +178,7 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.TaskReadAttachment,
-            new JsonObject { ["attachmentId"] = attachmentId.ToString("D") }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.TaskReadAttachment, new JsonObject { ["attachmentId"] = attachmentId.ToString("D") }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError);
         Assert.NotNull(result.ContentBlocks);
@@ -215,13 +199,11 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.TaskReadAttachment,
-            new JsonObject
-            {
-                ["attachmentId"] = "cccccccc-cccc-cccc-cccc-cccccccccccc",
-                ["maxBytes"] = 1024 * 1024 + 1
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.TaskReadAttachment, new JsonObject
+        {
+            ["attachmentId"] = "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            ["maxBytes"] = 1024 * 1024 + 1
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Contains("maxBytes", result.Text, StringComparison.Ordinal);
@@ -240,7 +222,7 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(McpToolNames.TaskListAttachments, null, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.TaskListAttachments, null, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError);
         Assert.Contains(handler.Calls, call =>
@@ -260,7 +242,7 @@ public sealed class McpApiToolsTests
         };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.PipelineStatusAsync(Guid.NewGuid(), api);
+        var result = await McpApiTools.PipelineStatusAsync(Guid.NewGuid(), api, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Contains("HTTP 403 [forbidden]", result.Text, StringComparison.Ordinal);
@@ -275,8 +257,7 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.ReportResultAsync(
-            Guid.NewGuid(), Guid.NewGuid(), "diff", new string('x', 5001), api);
+        var result = await McpApiTools.ReportResultAsync(Guid.NewGuid(), Guid.NewGuid(), "diff", new string('x', 5001), api, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Contains("5000-character limit", result.Text);
@@ -499,14 +480,14 @@ public sealed class McpApiToolsTests
             ["rationaleMarkdown"] = "Clarifies the project purpose."
         };
 
-        var first = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env);
-        var retry = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env);
+        var first = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
+        var retry = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(first.IsError, first.Text);
         Assert.False(retry.IsError, retry.Text);
 
         args["rationaleMarkdown"] = "Adds the missing audience and constraints.";
-        var revisedRationale = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env);
+        var revisedRationale = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
         Assert.False(revisedRationale.IsError, revisedRationale.Text);
 
         var calls = handler.Calls.Where(call => call.Path == $"/v1/projects/{projectId:D}/proposals").ToArray();
@@ -558,8 +539,7 @@ public sealed class McpApiToolsTests
             ["rationaleMarkdown"] = "Updates only the security subsection."
         };
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.KnowledgePropose, args, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError, result.Text);
         var call = Assert.Single(handler.Calls, item =>
@@ -591,13 +571,13 @@ public sealed class McpApiToolsTests
             ["rationaleMarkdown"] = "A valid reason."
         };
 
-        var missingScope = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env);
+        var missingScope = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
         Assert.True(missingScope.IsError);
         Assert.Contains("BEACON_SUBTASK_ID", missingScope.Text, StringComparison.Ordinal);
 
         env.Set("BEACON_SUBTASK_ID", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         args["operation"] = "Delete";
-        var unsupported = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env);
+        var unsupported = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, args, api, env, TestContext.Current.CancellationToken);
         Assert.True(unsupported.IsError);
         Assert.Contains("Delete is supported for ContextSection", unsupported.Text, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(handler.Calls);
@@ -616,39 +596,31 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var create = await McpApiTools.CallAsync(
-            McpToolNames.KnowledgePropose,
-            new JsonObject
+        var create = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, new JsonObject
+        {
+            ["targetKind"] = "Milestone",
+            ["operation"] = "Create",
+            ["baseRevision"] = 0,
+            ["payload"] = new JsonObject
             {
-                ["targetKind"] = "Milestone",
-                ["operation"] = "Create",
-                ["baseRevision"] = 0,
-                ["payload"] = new JsonObject
-                {
-                    ["name"] = "Alpha milestone",
-                    ["description"] = "First milestone",
-                    ["order"] = 1
-                },
-                ["rationaleMarkdown"] = "Creates the first roadmap checkpoint."
+                ["name"] = "Alpha milestone",
+                ["description"] = "First milestone",
+                ["order"] = 1
             },
-            api,
-            env);
+            ["rationaleMarkdown"] = "Creates the first roadmap checkpoint."
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(create.IsError, create.Text);
 
-        var delete = await McpApiTools.CallAsync(
-            McpToolNames.KnowledgePropose,
-            new JsonObject
-            {
-                ["targetKind"] = "ContextSection",
-                ["targetId"] = sectionId.ToString("D"),
-                ["operation"] = "Delete",
-                ["baseRevision"] = 4,
-                ["payload"] = new JsonObject(),
-                ["rationaleMarkdown"] = "Removes an obsolete reviewed section."
-            },
-            api,
-            env);
+        var delete = await McpApiTools.CallAsync(McpToolNames.KnowledgePropose, new JsonObject
+        {
+            ["targetKind"] = "ContextSection",
+            ["targetId"] = sectionId.ToString("D"),
+            ["operation"] = "Delete",
+            ["baseRevision"] = 4,
+            ["payload"] = new JsonObject(),
+            ["rationaleMarkdown"] = "Removes an obsolete reviewed section."
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(delete.IsError, delete.Text);
         var calls = handler.Calls
@@ -682,12 +654,8 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var listed = await McpApiTools.CallAsync(
-            McpToolNames.KnowledgeProposals,
-            new JsonObject { ["status"] = "Rejected" }, api, env);
-        var withdrawn = await McpApiTools.CallAsync(
-            McpToolNames.KnowledgeWithdraw,
-            new JsonObject { ["proposalId"] = proposalId.ToString("D") }, api, env);
+        var listed = await McpApiTools.CallAsync(McpToolNames.KnowledgeProposals, new JsonObject { ["status"] = "Rejected" }, api, env, TestContext.Current.CancellationToken);
+        var withdrawn = await McpApiTools.CallAsync(McpToolNames.KnowledgeWithdraw, new JsonObject { ["proposalId"] = proposalId.ToString("D") }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(listed.IsError, listed.Text);
         Assert.False(withdrawn.IsError, withdrawn.Text);
@@ -703,9 +671,7 @@ public sealed class McpApiToolsTests
         var root = TempRoot();
         try
         {
-            await File.WriteAllTextAsync(
-                Path.Combine(root, "Directory.Build.props"),
-                "<Project><PropertyGroup><Version>0.7.5.9</Version></PropertyGroup></Project>");
+            await File.WriteAllTextAsync(Path.Combine(root, "Directory.Build.props"), "<Project><PropertyGroup><Version>0.7.5.9</Version></PropertyGroup></Project>", TestContext.Current.CancellationToken);
             var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
             var env = McpEnvironment.Of(
                 ("BEACON_PROJECT_ID", projectId.ToString("D")),
@@ -714,8 +680,7 @@ public sealed class McpApiToolsTests
             using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
             var api = new BeaconApiClient(http, env);
 
-            var result = await McpApiTools.CallAsync(
-                McpToolNames.VersionCheck, new JsonObject(), api, env);
+            var result = await McpApiTools.CallAsync(McpToolNames.VersionCheck, new JsonObject(), api, env, TestContext.Current.CancellationToken);
 
             Assert.False(result.IsError, result.Text);
             var json = JsonNode.Parse(result.Text)!;
@@ -744,13 +709,11 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.ReleaseContext,
-            new JsonObject
-            {
-                ["projectId"] = projectId.ToString("D"),
-                ["taskId"] = taskId.ToString("D")
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.ReleaseContext, new JsonObject
+        {
+            ["projectId"] = projectId.ToString("D"),
+            ["taskId"] = taskId.ToString("D")
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError, result.Text);
         var json = JsonNode.Parse(result.Text)!;
@@ -783,13 +746,11 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.ReleaseContext,
-            new JsonObject
-            {
-                ["projectId"] = projectId.ToString("D"),
-                ["taskId"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.ReleaseContext, new JsonObject
+        {
+            ["projectId"] = projectId.ToString("D"),
+            ["taskId"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError, result.Text);
         var json = JsonNode.Parse(result.Text)!;
@@ -806,15 +767,13 @@ public sealed class McpApiToolsTests
         var root = TempRoot();
         try
         {
-            await File.WriteAllTextAsync(
-                Path.Combine(root, "package.json"),
-                """
+            await File.WriteAllTextAsync(Path.Combine(root, "package.json"), """
                 {
                   "name": "beacon-release-policy-proof",
                   "version": "2.4.1",
                   "private": true
                 }
-                """);
+                """, TestContext.Current.CancellationToken);
 
             var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
             var env = McpEnvironment.Of(
@@ -883,15 +842,13 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.VersionImpact,
-            new JsonObject
-            {
-                ["taskId"] = taskId.ToString("D"),
-                ["impact"] = "patch",
-                ["rationale"] = "Fixes a regression without changing public behavior.",
-                ["expectedRevision"] = 3
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.VersionImpact, new JsonObject
+        {
+            ["taskId"] = taskId.ToString("D"),
+            ["impact"] = "patch",
+            ["rationale"] = "Fixes a regression without changing public behavior.",
+            ["expectedRevision"] = 3
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError, result.Text);
         var call = Assert.Single(handler.Calls);
@@ -912,15 +869,13 @@ public sealed class McpApiToolsTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
 
-        var result = await McpApiTools.CallAsync(
-            McpToolNames.ReviewVersionImpact,
-            new JsonObject
-            {
-                ["taskId"] = taskId.ToString("D"),
-                ["decision"] = "Challenged",
-                ["note"] = "The change removes a previously supported field.",
-                ["expectedRevision"] = 4
-            }, api, env);
+        var result = await McpApiTools.CallAsync(McpToolNames.ReviewVersionImpact, new JsonObject
+        {
+            ["taskId"] = taskId.ToString("D"),
+            ["decision"] = "Challenged",
+            ["note"] = "The change removes a previously supported field.",
+            ["expectedRevision"] = 4
+        }, api, env, TestContext.Current.CancellationToken);
 
         Assert.False(result.IsError, result.Text);
         var call = Assert.Single(handler.Calls);

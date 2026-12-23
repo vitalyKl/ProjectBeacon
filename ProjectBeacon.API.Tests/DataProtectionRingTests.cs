@@ -167,7 +167,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
         _postgres.RequirePostgres();
 
         await using var conn = new NpgsqlConnection(_appConn);
-        await conn.OpenAsync();
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"Projects\";") ?? 0L));
 
@@ -196,7 +196,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
         await Task.WhenAll(p1.SeedPrimaryKeyAsync(), p2.SeedPrimaryKeyAsync());
 
         await using var conn = new NpgsqlConnection(_raceAdminConn);
-        await conn.OpenAsync();
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"DataProtectionKeys\";") ?? 0L));
     }
 

@@ -75,8 +75,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var service = new EfOrganizationAdminService(
             _factory, _email, configuration, new EfAuditWriter(), TimeProvider.System);
 
-        var result = await service.CreateAsync(actor,
-            new CreateOrganizationWithOwnerRequest("Must not be created", null, "owner@example.test"));
+        var result = await service.CreateAsync(actor, new CreateOrganizationWithOwnerRequest("Must not be created", null, "owner@example.test"), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Unavailable, result.Kind);
@@ -95,8 +94,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
 
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
         var service = CreateService();
-        var created = await service.CreateAsync(actor,
-            new CreateOrganizationWithOwnerRequest("Acme", "Alpha customer", "owner@acme.example"));
+        var created = await service.CreateAsync(actor, new CreateOrganizationWithOwnerRequest("Acme", "Alpha customer", "owner@acme.example"), TestContext.Current.CancellationToken);
 
         Assert.True(created.Success, created.Error);
         Assert.Equal("owner@acme.example", created.Value!.Email);
@@ -131,22 +129,21 @@ public sealed class OrganizationAdminServiceTests : IDisposable
 
         var service = CreateService();
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
-        var created = await service.CreateAsync(actor,
-            new CreateOrganizationWithOwnerRequest("Northwind", null, "owner@northwind.example"));
+        var created = await service.CreateAsync(actor, new CreateOrganizationWithOwnerRequest("Northwind", null, "owner@northwind.example"), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
-        var page = await service.ListAsync(actor, "OWNER@NORTHWIND.EXAMPLE");
+        var page = await service.ListAsync(actor, "OWNER@NORTHWIND.EXAMPLE", ct: TestContext.Current.CancellationToken);
         Assert.True(page.Success, page.Error);
         var listed = Assert.Single(page.Value!.Items);
         Assert.Equal("owner@northwind.example", listed.OwnerEmail);
         Assert.Equal(1, listed.PendingInviteCount);
 
-        var details = await service.GetAsync(actor, created.Value!.OrgId);
+        var details = await service.GetAsync(actor, created.Value!.OrgId, TestContext.Current.CancellationToken);
         Assert.True(details.Success, details.Error);
         Assert.Equal("Northwind", details.Value!.Organization.Name);
         Assert.Contains(details.Value.Invites, x => x.Id == created.Value.InviteId && x.Status == "Pending");
 
-        var revoked = await service.RevokeInviteAsync(actor, created.Value.OrgId, created.Value.InviteId);
+        var revoked = await service.RevokeInviteAsync(actor, created.Value.OrgId, created.Value.InviteId, TestContext.Current.CancellationToken);
         Assert.True(revoked.Success, revoked.Error);
         Assert.Equal(InviteStatus.Revoked, (await _seedDb.OrgInvites.IgnoreQueryFilters()
             .SingleAsync(x => x.Id == created.Value.InviteId, TestContext.Current.CancellationToken)).Status);
@@ -170,7 +167,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
         var service = CreateService(entitlements: new MemberLimitEvaluator(limit: 1));
 
-        var result = await service.InviteOwnerAsync(actor, org.Id, "another-owner@example.test");
+        var result = await service.InviteOwnerAsync(actor, org.Id, "another-owner@example.test", TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("entitlement_limit_exceeded", result.ErrorCode);
@@ -191,7 +188,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
-        var invited = await CreateService().InviteOwnerAsync(actor, org.Id, "OWNER@existing.example");
+        var invited = await CreateService().InviteOwnerAsync(actor, org.Id, "OWNER@existing.example", TestContext.Current.CancellationToken);
 
         Assert.True(invited.Success, invited.Error);
         Assert.Equal("owner@existing.example", invited.Value!.Email);
@@ -220,13 +217,13 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsRead);
         var service = CreateService();
 
-        var page = await service.ListAsync(actor);
+        var page = await service.ListAsync(actor, ct: TestContext.Current.CancellationToken);
         Assert.True(page.Success, page.Error);
         var row = Assert.Single(page.Value!.Items);
         Assert.Equal(0, row.PendingInviteCount);
         Assert.Null(row.OwnerEmail);
 
-        var details = await service.GetAsync(actor, org.Id);
+        var details = await service.GetAsync(actor, org.Id, TestContext.Current.CancellationToken);
         Assert.True(details.Success, details.Error);
         Assert.Equal("Expired", Assert.Single(details.Value!.Invites).Status);
     }
@@ -247,7 +244,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
         var service = CreateService();
 
-        var blocked = await service.ChangeMemberRoleAsync(actor, org.Id, firstOwner.Id, MemberRole.Admin);
+        var blocked = await service.ChangeMemberRoleAsync(actor, org.Id, firstOwner.Id, MemberRole.Admin, TestContext.Current.CancellationToken);
         Assert.False(blocked.Success);
         Assert.Equal(ErrorKind.Conflict, blocked.Kind);
         Assert.Equal(MemberRole.Owner, firstMembership.Role);
@@ -255,7 +252,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         _seedDb.OrgMembers.Add(OrgMember.Create(org.Id, secondOwner.Id, MemberRole.Owner));
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var changed = await service.ChangeMemberRoleAsync(actor, org.Id, firstOwner.Id, MemberRole.Admin);
+        var changed = await service.ChangeMemberRoleAsync(actor, org.Id, firstOwner.Id, MemberRole.Admin, TestContext.Current.CancellationToken);
         Assert.True(changed.Success, changed.Error);
         await _seedDb.Entry(firstMembership).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(MemberRole.Admin, firstMembership.Role);
@@ -285,7 +282,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var cache = new CapturingSessionVersionCache();
         var service = CreateService(cache);
 
-        var disabled = await service.SetAccountDisabledAsync(actor, org.Id, target.Id, disabled: true);
+        var disabled = await service.SetAccountDisabledAsync(actor, org.Id, target.Id, disabled: true, ct: TestContext.Current.CancellationToken);
 
         Assert.False(disabled.Success);
         Assert.Equal(ErrorKind.Conflict, disabled.Kind);
@@ -317,7 +314,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var cache = new CapturingSessionVersionCache();
         var service = CreateService(cache);
 
-        var blocked = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: true);
+        var blocked = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: true, ct: TestContext.Current.CancellationToken);
         Assert.False(blocked.Success);
         Assert.Equal(ErrorKind.Conflict, blocked.Kind);
         Assert.Null(customerOwner.DisabledAt);
@@ -332,14 +329,14 @@ public sealed class OrganizationAdminServiceTests : IDisposable
             OrgMember.Create(secondOrg.Id, secondBackupOwner.Id, MemberRole.Owner));
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var disabled = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: true);
+        var disabled = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: true, ct: TestContext.Current.CancellationToken);
         Assert.True(disabled.Success, disabled.Error);
         await _seedDb.Entry(customerOwner).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(customerOwner.DisabledAt);
         Assert.Equal(1, customerOwner.SessionVersion);
         Assert.Equal(new[] { customerOwner.Id }, cache.Invalidated);
 
-        var enabled = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: false);
+        var enabled = await service.SetAccountDisabledAsync(actor, org.Id, customerOwner.Id, disabled: false, ct: TestContext.Current.CancellationToken);
         Assert.True(enabled.Success, enabled.Error);
         await _seedDb.Entry(customerOwner).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Null(customerOwner.DisabledAt);
@@ -365,38 +362,32 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
         var service = CreateService();
 
-        var directClose = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Closed, "close without suspension");
+        var directClose = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Closed, "close without suspension", TestContext.Current.CancellationToken);
         Assert.False(directClose.Success);
         Assert.Equal(ErrorKind.Conflict, directClose.Kind);
 
-        var suspended = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Suspended, "customer requested pause");
+        var suspended = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Suspended, "customer requested pause", TestContext.Current.CancellationToken);
         Assert.True(suspended.Success, suspended.Error);
         await _seedDb.Entry(org).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Suspended, org.LifecycleStatus);
 
-        var invitation = await service.InviteOwnerAsync(actor, org.Id, "owner@paused.example");
+        var invitation = await service.InviteOwnerAsync(actor, org.Id, "owner@paused.example", TestContext.Current.CancellationToken);
         Assert.False(invitation.Success);
         Assert.Equal(ErrorKind.Conflict, invitation.Kind);
 
-        var resumed = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Active, "access restored");
+        var resumed = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Active, "access restored", TestContext.Current.CancellationToken);
         Assert.True(resumed.Success, resumed.Error);
         await _seedDb.Entry(org).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Active, org.LifecycleStatus);
 
-        var suspendedAgain = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Suspended, "closure preparation");
+        var suspendedAgain = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Suspended, "closure preparation", TestContext.Current.CancellationToken);
         Assert.True(suspendedAgain.Success, suspendedAgain.Error);
-        var closed = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Closed, "customer contract terminated");
+        var closed = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Closed, "customer contract terminated", TestContext.Current.CancellationToken);
         Assert.True(closed.Success, closed.Error);
         await _seedDb.Entry(org).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Closed, org.LifecycleStatus);
 
-        var reopen = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Active, "attempted reopen");
+        var reopen = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Active, "attempted reopen", TestContext.Current.CancellationToken);
         Assert.False(reopen.Success);
         Assert.Equal(ErrorKind.Conflict, reopen.Kind);
 
@@ -409,10 +400,10 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         Assert.Single(actions, item => item == "platform.organization.closed");
 
         var reader = await AdminActorAsync(OperatorPermission.OrganizationsRead);
-        var page = await service.ListAsync(reader);
+        var page = await service.ListAsync(reader, ct: TestContext.Current.CancellationToken);
         var listed = Assert.Single(page.Value!.Items);
         Assert.Equal(OrganizationLifecycleStatus.Closed, listed.LifecycleStatus);
-        var details = await service.GetAsync(reader, org.Id);
+        var details = await service.GetAsync(reader, org.Id, TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Closed, details.Value!.Organization.LifecycleStatus);
     }
 
@@ -441,19 +432,16 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         var actor = actorResult.Value!;
 
         var service = CreateService();
-        var suspended = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Suspended, "support hold");
+        var suspended = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Suspended, "support hold", TestContext.Current.CancellationToken);
         Assert.True(suspended.Success, suspended.Error);
 
-        var closed = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Closed, "permanent closure");
+        var closed = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Closed, "permanent closure", TestContext.Current.CancellationToken);
         Assert.False(closed.Success);
         Assert.Equal(ErrorKind.Forbidden, closed.Kind);
         await _seedDb.Entry(org).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Suspended, org.LifecycleStatus);
 
-        var resumed = await service.SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Active, "support restored access");
+        var resumed = await service.SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Active, "support restored access", TestContext.Current.CancellationToken);
         Assert.True(resumed.Success, resumed.Error);
         await _seedDb.Entry(org).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(OrganizationLifecycleStatus.Active, org.LifecycleStatus);
@@ -469,8 +457,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
         var actor = await AdminActorAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage);
 
-        var missingReason = await CreateService().SetLifecycleStatusAsync(
-            actor, org.Id, OrganizationLifecycleStatus.Suspended, "  ");
+        var missingReason = await CreateService().SetLifecycleStatusAsync(actor, org.Id, OrganizationLifecycleStatus.Suspended, "  ", TestContext.Current.CancellationToken);
         Assert.False(missingReason.Success);
         Assert.Equal(ErrorKind.Validation, missingReason.Kind);
         Assert.Equal(OrganizationLifecycleStatus.Active, org.LifecycleStatus);
@@ -597,7 +584,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
 
         var service = CreateService();
         var reader = await AdminActorAsync(OperatorPermission.OrganizationsRead | OperatorPermission.UsersRead);
-        var details = await service.GetAsync(reader, org.Id);
+        var details = await service.GetAsync(reader, org.Id, TestContext.Current.CancellationToken);
 
         Assert.True(details.Success, details.Error);
         Assert.Single(details.Value!.Projects);
@@ -628,7 +615,7 @@ public sealed class OrganizationAdminServiceTests : IDisposable
             ct: TestContext.Current.CancellationToken);
         Assert.True(billingResult.Success, billingResult.Error);
         var limitedReader = billingResult.Value!;
-        var limitedDetails = await service.GetAsync(limitedReader, org.Id);
+        var limitedDetails = await service.GetAsync(limitedReader, org.Id, TestContext.Current.CancellationToken);
         Assert.True(limitedDetails.Success, limitedDetails.Error);
         Assert.Single(limitedDetails.Value!.Projects);
         Assert.Empty(limitedDetails.Value.Members);

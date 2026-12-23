@@ -238,14 +238,14 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             model = (string?)null
         }), CancellationToken.None);
 
-        await runtime.PromptStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await runtime.PromptStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         var (abortOk, _, abortError) = await chat.AbortAsync(JsonSerializer.Serialize(new
         {
             externalSessionId = "native-session-1"
         }), CancellationToken.None);
         Assert.True(abortOk, abortError);
 
-        var (promptOk, _, _) = await promptTask.WaitAsync(TimeSpan.FromSeconds(2));
+        var (promptOk, _, _) = await promptTask.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.False(promptOk);
         Assert.DoesNotContain(_posts, post => post.Path == $"/v1/chat/sessions/{chatId}/idle");
         Assert.True(runtime.AbortCalls > 0);

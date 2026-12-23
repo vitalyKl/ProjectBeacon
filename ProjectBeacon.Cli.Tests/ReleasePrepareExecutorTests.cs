@@ -15,14 +15,13 @@ public sealed class ReleasePrepareExecutorTests
         var path = Path.Combine(root, "package.json");
         try
         {
-            await File.WriteAllTextAsync(path,
-                """
+            await File.WriteAllTextAsync(path, """
                 {
                   "name": "beacon-release-policy-proof",
                   "version": "2.4.1",
                   "private": true
                 }
-                """);
+                """, TestContext.Current.CancellationToken);
             var source = new ProjectVersionSourcePolicy("package.json", "Json", "/version");
             var policy = new ProjectVersionPolicy(
                 "SemVer", 3, null, "release-{version}", false, [source]);
@@ -31,7 +30,7 @@ public sealed class ReleasePrepareExecutorTests
                 path, source, policy, "2.4.2", TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
-            var json = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+            var json = JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken))!;
             Assert.Equal("beacon-release-policy-proof", json["name"]!.GetValue<string>());
             Assert.Equal("2.4.2", json["version"]!.GetValue<string>());
             Assert.True(json["private"]!.GetValue<bool>());
@@ -54,7 +53,7 @@ public sealed class ReleasePrepareExecutorTests
         var path = Path.Combine(root, "version.json");
         try
         {
-            await File.WriteAllTextAsync(path, "\"2.4.1\"");
+            await File.WriteAllTextAsync(path, "\"2.4.1\"", TestContext.Current.CancellationToken);
             var source = new ProjectVersionSourcePolicy("version.json", "Json", "");
             var policy = new ProjectVersionPolicy(
                 "SemVer", 3, null, "release-{version}", false, [source]);
@@ -64,7 +63,7 @@ public sealed class ReleasePrepareExecutorTests
                 path, source, policy, "2.4.2", TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
-            var document = JsonNode.Parse(await File.ReadAllTextAsync(path));
+            var document = JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
             Assert.Equal("2.4.2", document!.GetValue<string>());
             Assert.True(ProjectVersionPolicyCatalog.TryExtractVersion(
                 policy, source, document.ToJsonString(), out var projected, out var error), error);
@@ -85,7 +84,7 @@ public sealed class ReleasePrepareExecutorTests
         const string original = """{"versions":["2.4.1"]}""";
         try
         {
-            await File.WriteAllTextAsync(path, original);
+            await File.WriteAllTextAsync(path, original, TestContext.Current.CancellationToken);
             var source = new ProjectVersionSourcePolicy("versions.json", "Json", "/versions/0");
             var policy = new ProjectVersionPolicy(
                 "SemVer", 3, null, "release-{version}", false, [source]);
@@ -95,7 +94,7 @@ public sealed class ReleasePrepareExecutorTests
                 path, source, policy, "2.4.2", TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
-            var document = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+            var document = JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken))!;
             Assert.Equal("2.4.2", document["versions"]![0]!.GetValue<string>());
         }
         finally
@@ -116,7 +115,7 @@ public sealed class ReleasePrepareExecutorTests
         const string original = """{"versions":["2.4.1"]}""";
         try
         {
-            await File.WriteAllTextAsync(path, original);
+            await File.WriteAllTextAsync(path, original, TestContext.Current.CancellationToken);
             var source = new ProjectVersionSourcePolicy("versions.json", "Json", selector);
             var policy = new ProjectVersionPolicy(
                 "SemVer", 3, null, "release-{version}", false, [source]);
@@ -126,7 +125,7 @@ public sealed class ReleasePrepareExecutorTests
                 path, source, policy, "2.4.2", TestContext.Current.CancellationToken);
 
             Assert.False(result.Success);
-            Assert.Equal(original, await File.ReadAllTextAsync(path));
+            Assert.Equal(original, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         }
         finally
         {

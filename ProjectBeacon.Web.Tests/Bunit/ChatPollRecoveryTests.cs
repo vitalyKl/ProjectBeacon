@@ -119,7 +119,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             TimeSpan.FromSeconds(10));
 
         var handler = (DelayedGetSessionHandler)Bunit.Services.GetRequiredService<GetChatSessionHandler>();
-        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10));
+        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
 
         await cut.InvokeAsync(() =>
             cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
@@ -134,7 +134,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             },
             TimeSpan.FromSeconds(10));
 
-        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10));
+        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
         cut.WaitForAssertion(
             () =>
             {
@@ -228,7 +228,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     public async Task ChatPage_SessionSwitchMidFlight_IsNotRevertedByPoll()
     {
         var sessionB = await SeedSessionAsync("Session B", null);
-        await Task.Delay(10);
+        await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
         var sessionA = await SeedSessionAsync("Session A", "alpha-part");
         DelayedGetSessionHandler? delayed = null;
         Bunit.Services.AddTransient<GetChatSessionHandler>(
@@ -250,7 +250,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         // Wait for the woken iteration to start its delayed fetch so the switch below is
         // guaranteed to land mid-flight; then wait for the fetch to complete so the poll
         // guards have run before asserting.
-        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10));
+        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
         // The in-flight poll re-renders on its own clock; keep Find and Click in one
         // InvokeAsync hop so the re-render cannot invalidate the handler in between.
         await cut.InvokeAsync(() =>
@@ -259,7 +259,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 .Single(e => e.TextContent.Contains("Session B"));
             target.Click(new MouseEventArgs());
         });
-        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10));
+        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
         cut.WaitForAssertion(() => Assert.Contains("Session B", cut.Find(".beacon-chat-session-head").TextContent), TimeSpan.FromSeconds(10));
     }
     private sealed class TrackingBeaconDbFactory(IBeaconDbFactory inner) : IBeaconDbFactory

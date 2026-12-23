@@ -220,7 +220,7 @@ public sealed class MafAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None);
 
-            await scheduler.FirstTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await scheduler.FirstTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             await runtime.AbortAsync(sessionId, CancellationToken.None);
 
             var aborted = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
@@ -293,21 +293,21 @@ public sealed class MafAgentRuntimeTests
             var firstStatus = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
             Assert.Equal("stop", firstStatus.Finish);
             Assert.True(File.Exists(mafSessionPath));
-            var completedMafSnapshot = await File.ReadAllTextAsync(mafSessionPath);
+            var completedMafSnapshot = await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken);
 
             await runtime.SendPromptAsync(
                 sessionId,
                 "Start a second task that will be interrupted.",
                 "beacon-local/test-model",
                 CancellationToken.None);
-            await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             await runtime.AbortAsync(sessionId, CancellationToken.None);
 
             var abortedStatus = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
             Assert.True(abortedStatus!.Ended);
             Assert.Equal("aborted", abortedStatus.Finish);
             Assert.True(blocking.CancellationObserved);
-            Assert.Equal(completedMafSnapshot, await File.ReadAllTextAsync(mafSessionPath));
+            Assert.Equal(completedMafSnapshot, await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken));
 
             await runtime.DisposeAsync();
             runtimeDisposed = true;
@@ -404,7 +404,7 @@ public sealed class MafAgentRuntimeTests
             var firstStatus = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
             Assert.Equal("stop", firstStatus.Finish);
             Assert.True(File.Exists(mafSessionPath));
-            var committedMafSnapshot = await File.ReadAllTextAsync(mafSessionPath);
+            var committedMafSnapshot = await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken);
 
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test",
@@ -425,7 +425,7 @@ public sealed class MafAgentRuntimeTests
                     HarnessAuthorization = authorization
                 });
 
-            await blocking.BlockedAfterTool.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await blocking.BlockedAfterTool.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Equal(1, mcp.CallCount);
             Assert.Equal("private/config.json", mcp.LastPath);
 
@@ -434,7 +434,7 @@ public sealed class MafAgentRuntimeTests
             Assert.True(abortedStatus!.Ended);
             Assert.Equal("aborted", abortedStatus.Finish);
             Assert.True(blocking.CancellationObserved);
-            Assert.Equal(committedMafSnapshot, await File.ReadAllTextAsync(mafSessionPath));
+            Assert.Equal(committedMafSnapshot, await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken));
 
             await runtime.DisposeAsync();
             runtimeDisposed = true;

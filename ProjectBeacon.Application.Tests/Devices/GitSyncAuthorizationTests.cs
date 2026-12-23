@@ -823,7 +823,7 @@ public sealed class GitSyncAuthorizationTests
                 Guid.NewGuid(),
                 WorkstationCommandKind.GitSync,
                 """{"projectId":"00000000-0000-0000-0000-000000000001","mode":"Status"}""",
-                projectId)));
+                projectId)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);

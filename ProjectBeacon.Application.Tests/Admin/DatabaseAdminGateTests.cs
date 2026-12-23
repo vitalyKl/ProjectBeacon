@@ -49,7 +49,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
     [Fact]
     public async Task RequireAsync_GrantsOnlyPersistedSystemAdministratorPermissions()
     {
-        var result = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.AuditRead);
+        var result = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.AuditRead, ct: TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
@@ -65,12 +65,9 @@ public sealed class DatabaseAdminGateTests : IDisposable
         _admin.AssignOperatorRole(nameof(OperatorRole.Support));
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var supportAccess = await _gate.RequireAsync(
-            Human(_admin.Id, isAdmin: true), OperatorPermission.OrganizationsManage);
-        var deniedMaintenance = await _gate.RequireAsync(
-            Human(_admin.Id, isAdmin: true), OperatorPermission.SystemMaintenance);
-        var deniedRoleManagement = await _gate.RequireAsync(
-            Human(_admin.Id, isAdmin: true), OperatorPermission.OperatorRolesManage);
+        var supportAccess = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.OrganizationsManage, ct: TestContext.Current.CancellationToken);
+        var deniedMaintenance = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.SystemMaintenance, ct: TestContext.Current.CancellationToken);
+        var deniedRoleManagement = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.OperatorRolesManage, ct: TestContext.Current.CancellationToken);
 
         Assert.True(supportAccess.Success, supportAccess.Error);
         Assert.False(_admin.IsAdmin, "Support must not inherit the legacy customer-admin bypass.");
@@ -111,7 +108,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
             ActorType.ApiToken, _admin.Id, true, Guid.NewGuid(), null, null, null,
             ApiTokenCapability.Admin);
 
-        var result = await _gate.RequireAsync(actor, OperatorPermission.UsersRead);
+        var result = await _gate.RequireAsync(actor, OperatorPermission.UsersRead, ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -125,7 +122,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
         var actor = new ActorContext(actorType, _admin.Id, true, null, Guid.NewGuid(), null, null,
             ApiTokenCapability.Admin);
 
-        var result = await _gate.RequireAsync(actor, OperatorPermission.AuditRead);
+        var result = await _gate.RequireAsync(actor, OperatorPermission.AuditRead, ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -134,7 +131,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
     [Fact]
     public async Task RequireAsync_RejectsAnonymousActor()
     {
-        var result = await _gate.RequireAsync(ActorContext.Anonymous, OperatorPermission.AuditRead);
+        var result = await _gate.RequireAsync(ActorContext.Anonymous, OperatorPermission.AuditRead, ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -143,7 +140,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
     [Fact]
     public async Task RequireAsync_RejectsNonAdminAccountEvenWhenContextClaimsAdmin()
     {
-        var result = await _gate.RequireAsync(Human(_member.Id, isAdmin: true), OperatorPermission.UsersRead);
+        var result = await _gate.RequireAsync(Human(_member.Id, isAdmin: true), OperatorPermission.UsersRead, ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -178,8 +175,8 @@ public sealed class DatabaseAdminGateTests : IDisposable
     [Fact]
     public async Task RequireAsync_RejectsInvalidOrMissingPermission()
     {
-        var noPermission = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.None);
-        var unknownPermission = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), (OperatorPermission)(1UL << 40));
+        var noPermission = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.None, ct: TestContext.Current.CancellationToken);
+        var unknownPermission = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), (OperatorPermission)(1UL << 40), ct: TestContext.Current.CancellationToken);
 
         Assert.False(noPermission.Success);
         Assert.Equal(ErrorKind.Validation, noPermission.Kind);
@@ -206,10 +203,7 @@ public sealed class DatabaseAdminGateTests : IDisposable
     [Fact]
     public async Task RequireAsync_FailsClosedWhenElevationIsRequired()
     {
-        var result = await _gate.RequireAsync(
-            Human(_admin.Id, isAdmin: true),
-            OperatorPermission.SystemMaintenance,
-            requireElevation: true);
+        var result = await _gate.RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.SystemMaintenance, requireElevation: true, ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);

@@ -139,7 +139,7 @@ public sealed class P2AuthorizationHttpTests
             $"/v1/projects/{projectAId}/milestones",
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, listAllowed.StatusCode);
-        var savedMilestone = await stillExists.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var savedMilestone = await stillExists.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Scoped milestone", savedMilestone.GetProperty("name").GetString());
         Assert.Equal(2, savedMilestone.GetProperty("revision").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, savedMilestone.GetProperty("closedAt").ValueKind);
@@ -972,7 +972,7 @@ public sealed class P2AuthorizationHttpTests
             $"/v1/projects/{projectId}/proposals", request,
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         var proposalId = proposal.GetProperty("id").GetGuid();
         var milestoneId = proposal.GetProperty("targetId").GetGuid();
         Assert.NotEqual(Guid.Empty, milestoneId);
@@ -984,7 +984,7 @@ public sealed class P2AuthorizationHttpTests
             $"/v1/projects/{projectId}/proposals", request,
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, duplicate.StatusCode);
-        var duplicateProposal = await duplicate.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var duplicateProposal = await duplicate.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(proposalId, duplicateProposal.GetProperty("id").GetGuid());
         Assert.Equal(milestoneId, duplicateProposal.GetProperty("targetId").GetGuid());
 
@@ -993,7 +993,7 @@ public sealed class P2AuthorizationHttpTests
             new { },
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        var acceptedProposal = await accepted.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var acceptedProposal = await accepted.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Accepted", acceptedProposal.GetProperty("status").GetString());
         Assert.Equal(1, acceptedProposal.GetProperty("appliedRevision").GetInt32());
 
@@ -1001,7 +1001,7 @@ public sealed class P2AuthorizationHttpTests
             $"/v1/projects/{projectId}/milestones",
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, milestonesResponse.StatusCode);
-        var milestones = await milestonesResponse.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var milestones = await milestonesResponse.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         var milestone = Assert.Single(milestones.EnumerateArray());
         Assert.Equal(milestoneId, milestone.GetProperty("id").GetGuid());
         Assert.Equal("Alpha checkpoint", milestone.GetProperty("name").GetString());
@@ -1037,7 +1037,7 @@ public sealed class P2AuthorizationHttpTests
             },
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         var proposalId = proposal.GetProperty("id").GetGuid();
 
         var invalid = await client.PostAsJsonAsync(
@@ -1050,13 +1050,13 @@ public sealed class P2AuthorizationHttpTests
         var projectResponse = await client.GetAsync(
             $"/v1/projects/{projectId}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, projectResponse.StatusCode);
-        var projectJson = await projectResponse.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var projectJson = await projectResponse.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotEqual("Proposed description", projectJson.GetProperty("description").GetString());
 
         var inbox = await client.GetAsync(
             $"/v1/projects/{projectId}/proposals", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, inbox.StatusCode);
-        var proposals = await inbox.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var proposals = await inbox.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Pending", proposals[0].GetProperty("status").GetString());
     }
 

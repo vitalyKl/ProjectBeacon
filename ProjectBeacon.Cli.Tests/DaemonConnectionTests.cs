@@ -39,9 +39,9 @@ public sealed class DaemonConnectionTests : IDisposable
 
         using var cts = new CancellationTokenSource();
         var run = daemon.RunAsync(cts.Token);
-        await Task.Delay(150);
+        await Task.Delay(150, TestContext.Current.CancellationToken);
         daemon.SetConnection("http://new.example", "bcd_new");
-        await Task.Delay(150);
+        await Task.Delay(150, TestContext.Current.CancellationToken);
         cts.Cancel();
         try { await run; } catch (OperationCanceledException) { }
 
@@ -74,7 +74,7 @@ public sealed class DaemonConnectionTests : IDisposable
 
         using var cts = new CancellationTokenSource();
         var run = daemon.RunAsync(cts.Token);
-        await Task.Delay(60); // Requests are in flight inside the handler's 300ms window.
+        await Task.Delay(60, TestContext.Current.CancellationToken); // Requests are in flight inside the handler's 300ms window.
         daemon.SetConnection("http://new.example", "bcd_new");
         cts.Cancel();
         try { await run; } catch (OperationCanceledException) { }
@@ -98,7 +98,7 @@ public sealed class DaemonConnectionTests : IDisposable
 
         using var cts = new CancellationTokenSource();
         var run = daemon.RunAsync(cts.Token);
-        await Task.Delay(100); // The cycles already sent requests; the HttpClient is locked.
+        await Task.Delay(100, TestContext.Current.CancellationToken); // The cycles already sent requests; the HttpClient is locked.
 
         var ex = Record.Exception(() => daemon.SetConnection("http://new.example", "bcd_new"));
         Assert.Null(ex);

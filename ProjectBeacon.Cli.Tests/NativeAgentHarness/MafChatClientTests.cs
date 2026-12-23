@@ -150,8 +150,8 @@ public sealed class MafChatClientTests
         try
         {
             Assert.True(await updates.MoveNextAsync());
-            await provider.BufferFilled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await provider.NextUpdateBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await provider.BufferFilled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await provider.NextUpdateBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             var emittedWhileBlocked = provider.EmittedCount;
             await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
@@ -164,7 +164,7 @@ public sealed class MafChatClientTests
             await updates.DisposeAsync();
         }
 
-        await provider.DisposedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await provider.DisposedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(provider.Disposed);
     }
 

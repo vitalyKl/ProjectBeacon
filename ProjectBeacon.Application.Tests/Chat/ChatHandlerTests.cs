@@ -524,7 +524,7 @@ public sealed class ChatHandlerTests : IDisposable
         var signal = new ChatEventSignal();
         var archive = new ArchiveChatSessionHandler(factory, new AbortChatHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal()), signal);
 
-        var wait = signal.WaitAsync(sessionId, TimeSpan.FromSeconds(5));
+        var wait = signal.WaitAsync(sessionId, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var archived = await archive.HandleAsync(
             new ArchiveChatSessionCommand(new ArchiveChatSessionRequest(sessionId, userId)), ct);
         Assert.True(archived.Success, archived.Error);

@@ -322,7 +322,7 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         var config = Path.Combine(temp, "llama-swap.yaml");
-        await File.WriteAllTextAsync(config, "models:\n  qwen:\n    cmd: \"llama-server -m qwen.gguf --ctx-size 8192\"\n");
+        await File.WriteAllTextAsync(config, "models:\n  qwen:\n    cmd: \"llama-server -m qwen.gguf --ctx-size 8192\"\n", TestContext.Current.CancellationToken);
 
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap { ConfigFile = config };
@@ -357,7 +357,7 @@ public sealed class NativeAgentRuntimeTests
             await runtime.SwitchAgentAsync(session, "plan", CancellationToken.None);
 
             var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
-            using (var transcript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath)))
+            using (var transcript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken)))
             {
                 Assert.Equal("plan", transcript.RootElement.GetProperty("agentMode").GetString());
                 var systemPrompt = transcript.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
@@ -366,7 +366,7 @@ public sealed class NativeAgentRuntimeTests
             }
 
             await runtime.SwitchAgentAsync(session, "build", CancellationToken.None);
-            using var actTranscript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath));
+            using var actTranscript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken));
             Assert.Equal("build", actTranscript.RootElement.GetProperty("agentMode").GetString());
             Assert.Contains("Current mode: ACT",
                 actTranscript.RootElement.GetProperty("messages")[0].GetProperty("content").GetString(),
@@ -469,7 +469,7 @@ public sealed class NativeAgentRuntimeTests
             var session = await runtime.CreateSessionAsync("test", CancellationToken.None);
             var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
             Assert.True(File.Exists(transcriptPath));
-            using (var transcript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath)))
+            using (var transcript = JsonDocument.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken)))
             {
                 var systemPrompt = transcript.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
                 Assert.Contains("ProjectBeacon workstation assistant", systemPrompt, StringComparison.Ordinal);
@@ -491,7 +491,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { ContextLimit = 32768 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
@@ -630,7 +630,7 @@ public sealed class NativeAgentRuntimeTests
                     HarnessAuthorization = authorization,
                     MetricsCorrelationId = metricsId
                 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status?.Ended, status?.Error ?? "The transcript-order turn did not finish.");
@@ -807,7 +807,7 @@ public sealed class NativeAgentRuntimeTests
                 ["generationSeconds"] = 0
             },
             ["turnStatus"] = new JsonObject { ["ended"] = true, ["finish"] = "stop" }
-        }.ToJsonString());
+        }.ToJsonString(), TestContext.Current.CancellationToken);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -831,7 +831,7 @@ public sealed class NativeAgentRuntimeTests
         {
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => runtime.GetTurnStatusAsync("../outside", CancellationToken.None));
-            Assert.Contains("../outside", await File.ReadAllTextAsync(outsideTranscript), StringComparison.Ordinal);
+            Assert.Contains("../outside", await File.ReadAllTextAsync(outsideTranscript, TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
         finally
         {
@@ -906,7 +906,7 @@ public sealed class NativeAgentRuntimeTests
                 ["messageId"] = "native:" + sessionId + ":1"
             }
         };
-        await File.WriteAllTextAsync(transcriptPath, transcript.ToJsonString());
+        await File.WriteAllTextAsync(transcriptPath, transcript.ToJsonString(), TestContext.Current.CancellationToken);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -934,7 +934,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(recoveredStatus!.Ended);
             Assert.Equal("aborted", recoveredStatus.Finish);
 
-            var recoveredTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var recoveredTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             Assert.Equal("aborted", recoveredTranscript["turnStatus"]!["finish"]!.GetValue<string>());
             Assert.Single(recoveredTranscript["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "tool"
@@ -946,7 +946,7 @@ public sealed class NativeAgentRuntimeTests
                 "Continue after the restart",
                 "beacon-local/test-model",
                 CancellationToken.None);
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             var request = Assert.IsType<JsonArray>(provider.RequestMessages);
             Assert.Contains(request, message =>
@@ -960,7 +960,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("not replayed automatically", recovered["content"]!.GetValue<string>(), StringComparison.Ordinal);
             Assert.Equal("Continue after the restart", request.Last()!["content"]!.GetValue<string>());
 
-            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             Assert.Equal("stop", persisted["turnStatus"]!["finish"]!.GetValue<string>());
             Assert.Single(persisted["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "tool"
@@ -1033,12 +1033,12 @@ public sealed class NativeAgentRuntimeTests
                 "Retry after fixing storage",
                 "beacon-local/test-model",
                 CancellationToken.None);
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
             Assert.True(status!.Ended);
             Assert.Equal("stop", status.Finish);
-            var saved = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var saved = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             Assert.Equal(1, saved["turnNumber"]!.GetValue<int>());
             Assert.Contains(saved["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "user"
@@ -1119,7 +1119,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             Assert.Equal("Read complete.", string.Concat(streamed.Where(item => item.Kind == "text").Select(item => item.Delta)));
             var toolDelta = Assert.Single(streamed, item => item.Kind == "tool").Delta;
@@ -1138,7 +1138,7 @@ public sealed class NativeAgentRuntimeTests
                 message?["role"]?.GetValue<string>() == "tool"
                 && message["tool_call_id"]?.GetValue<string>() == "call-1"
                 && message["content"]?.GetValue<string>() == expectedToolResult);
-            var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
+            var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"), TestContext.Current.CancellationToken);
             Assert.Contains("[Tool result truncated: original length 20000 characters;", transcript, StringComparison.Ordinal);
             Assert.DoesNotContain(originalToolResult, transcript, StringComparison.Ordinal);
             Assert.DoesNotContain("never-persist-this-token", transcript, StringComparison.Ordinal);
@@ -1206,15 +1206,14 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
             Assert.Equal("error", status.Finish);
             Assert.Contains("before [DONE]", status.Error!, StringComparison.Ordinal);
             Assert.Equal(0, mcp.CallCount);
-            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(
-                Path.Combine(temp, ".beacon-agent", "sessions", session + ".json")))!;
+            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"), TestContext.Current.CancellationToken))!;
             Assert.DoesNotContain(transcript["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "tool");
         }
@@ -1267,7 +1266,7 @@ public sealed class NativeAgentRuntimeTests
             await runtime.SendPromptAsync(
                 session, "Call a hidden tool", "beacon-local/test-model", CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             Assert.Equal(0, mcp.CallCount);
             Assert.Contains(provider.RequestMessages[1], message =>
@@ -1344,9 +1343,9 @@ public sealed class NativeAgentRuntimeTests
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
 
-            await mcp.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await mcp.Started.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
             var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", sessionId + ".json");
-            var duringToolCall = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var duringToolCall = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             Assert.DoesNotContain(duringToolCall["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "tool");
 
@@ -1357,7 +1356,7 @@ public sealed class NativeAgentRuntimeTests
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization }));
 
-            var afterRejectedPrompt = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var afterRejectedPrompt = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             Assert.DoesNotContain(afterRejectedPrompt["messages"]!.AsArray(), message =>
                 message?["role"]?.GetValue<string>() == "tool");
             Assert.DoesNotContain(afterRejectedPrompt["messages"]!.AsArray(), message =>
@@ -1365,7 +1364,7 @@ public sealed class NativeAgentRuntimeTests
                 && message["content"]?.GetValue<string>() == "Do not start this concurrent prompt");
 
             mcp.Release.TrySetResult(true);
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             var status = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
             Assert.True(status!.Ended);
             Assert.Equal("stop", status.Finish);
@@ -1425,7 +1424,7 @@ public sealed class NativeAgentRuntimeTests
             await runtime.SendPromptAsync(
                 session, "Read README.md", "beacon-local/test-model", CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
@@ -1479,7 +1478,7 @@ public sealed class NativeAgentRuntimeTests
             await runtime.SendPromptAsync(
                 session, "Inspect thirteen distinct files.", "beacon-local/test-model", CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status?.Ended, status?.Error ?? "The long tool turn did not finish.");
@@ -1585,7 +1584,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/model-a",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
-            await firstStream.WaitAsync(TimeSpan.FromSeconds(15));
+            await firstStream.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.Equal(32_768, await runtime.ReadContextLimitAsync(
                 "beacon-local/model-a", CancellationToken.None));
 
@@ -1600,7 +1599,7 @@ public sealed class NativeAgentRuntimeTests
                 "The first model no longer has a configured context size.",
                 "beacon-local/model-a",
                 CancellationToken.None);
-            await clearedStream.WaitAsync(TimeSpan.FromSeconds(15));
+            await clearedStream.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.Null(await runtime.ReadContextLimitAsync(
                 "beacon-local/model-a", CancellationToken.None));
 
@@ -1613,7 +1612,7 @@ public sealed class NativeAgentRuntimeTests
                 "Switch to the second model.",
                 "beacon-local/model-b",
                 CancellationToken.None);
-            await secondStream.WaitAsync(TimeSpan.FromSeconds(15));
+            await secondStream.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             Assert.Null(await runtime.ReadContextLimitAsync(
                 "beacon-local/model-b", CancellationToken.None));
@@ -1654,7 +1653,7 @@ public sealed class NativeAgentRuntimeTests
         const string originalTask =
             "TASK REQUIREMENTS: preserve the public API, add the missing validation, run the focused tests, and report exact test results.";
         var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
-        var transcript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+        var transcript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
         transcript["messages"] = new JsonArray(
             new JsonObject { ["role"] = "system", ["content"] = transcript["messages"]![0]!["content"]!.GetValue<string>() },
             new JsonObject { ["role"] = "user", ["content"] = originalTask },
@@ -1665,7 +1664,7 @@ public sealed class NativeAgentRuntimeTests
             new JsonObject { ["role"] = "assistant", ["content"] = "Completed the second implementation step." },
             new JsonObject { ["role"] = "user", ["content"] = "Continue with final checks." },
             new JsonObject { ["role"] = "assistant", ["content"] = "The final checks are being prepared." });
-        await File.WriteAllTextAsync(transcriptPath, transcript.ToJsonString());
+        await File.WriteAllTextAsync(transcriptPath, transcript.ToJsonString(), TestContext.Current.CancellationToken);
 
         var provider = new PipelineTaskPreservingProvider();
         var mcp = new StubMcpToolClient();
@@ -1711,7 +1710,7 @@ public sealed class NativeAgentRuntimeTests
                     ContextLimit = 1,
                     HarnessAuthorization = authorization
                 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             Assert.Equal(1, provider.SummaryCalls);
             var finalRequest = Assert.Single(provider.Requests, request =>
@@ -1775,7 +1774,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
@@ -1825,7 +1824,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
@@ -1871,12 +1870,11 @@ public sealed class NativeAgentRuntimeTests
                     "beacon-local/test-model",
                     CancellationToken.None,
                     new AgentPromptControls(null, "medium", null) { ContextLimit = 1 });
-                await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+                await streamTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             }
 
             Assert.Equal(1, provider.SummaryCalls);
-            var transcriptText = await File.ReadAllTextAsync(
-                Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
+            var transcriptText = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"), TestContext.Current.CancellationToken);
             var transcript = JsonNode.Parse(transcriptText)!.AsObject();
             var messages = transcript["messages"]!.AsArray();
             var checkpointMessage = Assert.Single(messages.OfType<JsonObject>(), message =>
@@ -1940,7 +1938,7 @@ public sealed class NativeAgentRuntimeTests
                     "beacon-local/test-model",
                     CancellationToken.None,
                     new AgentPromptControls(null, "medium", null) { ContextLimit = 1 });
-                await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+                await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
             }
 
             Assert.True(provider.SummaryCalls > 0);
@@ -1958,7 +1956,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.NotNull(compactionMetrics);
             Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
             Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
-            var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
+            var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"), TestContext.Current.CancellationToken);
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
             Assert.Contains("User message 4", transcript, StringComparison.Ordinal);
@@ -2025,7 +2023,7 @@ public sealed class NativeAgentRuntimeTests
                     "beacon-local/test-model",
                     CancellationToken.None,
                     new AgentPromptControls(null, "medium", null) { ContextLimit = 1 });
-                await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+                await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
                 var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
                 Assert.True(status!.Ended);
@@ -2035,7 +2033,7 @@ public sealed class NativeAgentRuntimeTests
 
             Assert.Equal(1, provider.SummaryCalls);
             var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
-            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             var messages = transcript["messages"]!.AsArray();
             var transcriptText = transcript.ToJsonString();
             foreach (var i in Enumerable.Range(1, 4))
@@ -2133,7 +2131,7 @@ public sealed class NativeAgentRuntimeTests
                     HarnessAuthorization = authorization,
                     SystemPromptAddition = explorer.Instruction
                 });
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status?.Ended, status?.Error ?? "Actor did not finish after the context retry.");
@@ -2281,7 +2279,7 @@ public sealed class NativeAgentRuntimeTests
                     "beacon-local/test-model",
                     CancellationToken.None,
                     new AgentPromptControls(null, "medium", null) { ContextLimit = 1 });
-                await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+                await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
                 var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
                 Assert.True(status!.Ended);
@@ -2290,8 +2288,7 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.Equal(1, provider.SummaryCalls);
-            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(
-                Path.Combine(temp, ".beacon-agent", "sessions", session + ".json")))!.AsObject();
+            var transcript = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"), TestContext.Current.CancellationToken))!.AsObject();
             var checkpoint = transcript["messages"]!.AsArray()
                 .Select(message => message?["content"]?.GetValue<string>())
                 .First(content => content is not null
@@ -2351,7 +2348,7 @@ public sealed class NativeAgentRuntimeTests
         // a legacy checkpoint stored with role=system, and six retained messages. The runtime
         // must normalize the legacy checkpoint before sending anything to the provider.
         var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
-        var stored = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+        var stored = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
         var systemMessage = stored["messages"]!.AsArray()[0]!.DeepClone();
         stored["messages"] = new JsonArray(
             systemMessage,
@@ -2365,7 +2362,7 @@ public sealed class NativeAgentRuntimeTests
             new JsonObject { ["role"] = "assistant", ["content"] = "answer 2" },
             new JsonObject { ["role"] = "user", ["content"] = "User message 3" },
             new JsonObject { ["role"] = "assistant", ["content"] = "answer 3" });
-        await File.WriteAllTextAsync(transcriptPath, stored.ToJsonString());
+        await File.WriteAllTextAsync(transcriptPath, stored.ToJsonString(), TestContext.Current.CancellationToken);
 
         var runtime = new NativeAgentRuntime(
             control,
@@ -2391,7 +2388,7 @@ public sealed class NativeAgentRuntimeTests
                 if (status?.Ended == true)
                     break;
 
-                await Task.Delay(25);
+                await Task.Delay(25, TestContext.Current.CancellationToken);
             }
 
             Assert.True(status?.Ended, status?.Error ?? "The lone-checkpoint turn did not finish before the timeout.");
@@ -2411,7 +2408,7 @@ public sealed class NativeAgentRuntimeTests
             // not read while the Windows atomic replace is still in flight.
             await runtime.DisposeAsync();
             runtimeDisposed = true;
-            var repairedTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var repairedTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath, TestContext.Current.CancellationToken))!.AsObject();
             var repairedMessages = repairedTranscript["messages"]!.AsArray();
             Assert.Equal(1, repairedMessages.Count(message =>
                 message?["role"]?.GetValue<string>() == "system"));
@@ -2466,7 +2463,7 @@ public sealed class NativeAgentRuntimeTests
                 "beacon-local/test-model",
                 CancellationToken.None);
 
-            await scheduler.FirstTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await scheduler.FirstTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             await runtime.AbortAsync(sessionId, CancellationToken.None);
 
             var aborted = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
@@ -2545,7 +2542,7 @@ public sealed class NativeAgentRuntimeTests
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null));
 
-            await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
             await runtime.AbortAsync(session, CancellationToken.None);
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
@@ -2553,7 +2550,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("aborted", status.Finish);
             Assert.True(provider.CancellationObserved);
             Assert.Null(status.Error);
-            await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             var secondStream = new List<string>();
             var secondStreamTask = runtime.StreamTextAsync(session, (_, _, _, delta, _) =>
@@ -2566,7 +2563,7 @@ public sealed class NativeAgentRuntimeTests
                 "Start a fresh turn after abort",
                 "beacon-local/test-model",
                 CancellationToken.None);
-            await secondStreamTask.WaitAsync(TimeSpan.FromSeconds(3));
+            await secondStreamTask.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             var secondStatus = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(secondStatus!.Ended);
