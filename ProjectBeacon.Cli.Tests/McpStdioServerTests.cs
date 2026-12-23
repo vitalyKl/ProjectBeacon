@@ -325,7 +325,7 @@ public sealed class McpStdioServerTests
         Directory.CreateDirectory(root);
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(root, "note.txt"), "eval workspace tools are available");
+            await File.WriteAllTextAsync(Path.Combine(root, "note.txt"), "eval workspace tools are available", TestContext.Current.CancellationToken);
             using var input = new MemoryStream();
             WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"note.txt"}}}""");
@@ -834,7 +834,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var file = Path.Combine(root, "note.txt");
-        await File.WriteAllTextAsync(file, "safe");
+        await File.WriteAllTextAsync(file, "safe", TestContext.Current.CancellationToken);
         try
         {
             using var input = new MemoryStream();
@@ -856,7 +856,7 @@ public sealed class McpStdioServerTests
             var frames = await ReadAllFramesAsync(output);
             Assert.Single(frames);
             Assert.Equal(1, apiCalls);
-            Assert.Equal("safe", await File.ReadAllTextAsync(file));
+            Assert.Equal("safe", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
             Assert.Contains("not allowed for this subtask", frames[0].ToJsonString(), StringComparison.Ordinal);
         }
         finally
@@ -958,7 +958,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var file = Path.Combine(root, "note.txt");
-        await File.WriteAllTextAsync(file, "safe");
+        await File.WriteAllTextAsync(file, "safe", TestContext.Current.CancellationToken);
         try
         {
             using var input = new MemoryStream();
@@ -980,7 +980,7 @@ public sealed class McpStdioServerTests
             var frames = await ReadAllFramesAsync(output);
             Assert.Single(frames);
             Assert.Equal(1, apiCalls);
-            Assert.Equal("safe", await File.ReadAllTextAsync(file));
+            Assert.Equal("safe", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
             Assert.Contains("Actor subtask is no longer active", frames[0].ToJsonString(), StringComparison.Ordinal);
         }
         finally
@@ -1020,7 +1020,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(root, "src"));
-        await File.WriteAllTextAsync(Path.Combine(root, "src", "note.txt"), "private");
+        await File.WriteAllTextAsync(Path.Combine(root, "src", "note.txt"), "private", TestContext.Current.CancellationToken);
         try
         {
             using var input = new MemoryStream();
@@ -1341,7 +1341,7 @@ public sealed class McpStdioServerTests
         var path = Path.Combine(root, "large.md");
         var firstPageSize = ProjectBeacon.Application.Mcp.FileWorkspace.DefaultReadPageSize;
         var content = new string('x', firstPageSize) + "TAIL-CONTENT";
-        await File.WriteAllTextAsync(path, content);
+        await File.WriteAllTextAsync(path, content, TestContext.Current.CancellationToken);
         try
         {
             using var input = new MemoryStream();
@@ -1686,7 +1686,7 @@ public sealed class McpStdioServerTests
     {
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        await File.WriteAllTextAsync(Path.Combine(root, "hello.txt"), "file tools still work");
+        await File.WriteAllTextAsync(Path.Combine(root, "hello.txt"), "file tools still work", TestContext.Current.CancellationToken);
         try
         {
             var env = McpEnvironment.Of(("BEACON_API_URL", "http://localhost:5083"));
@@ -1714,7 +1714,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-release-manifest-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, ".beacon"));
         var manifest = Path.Combine(root, ".beacon", "release.json");
-        await File.WriteAllTextAsync(manifest, """{"releaseId":"server-owned"}""");
+        await File.WriteAllTextAsync(manifest, """{"releaseId":"server-owned"}""", TestContext.Current.CancellationToken);
         var env = McpEnvironment.Of(("BEACON_WORKSPACE_ROOT", root));
         try
         {
@@ -1729,7 +1729,7 @@ public sealed class McpStdioServerTests
             var frames = await ReadAllFramesAsync(output);
             Assert.Single(frames);
             Assert.Contains("Beacon-managed release manifest", frames[0].ToJsonString(), StringComparison.Ordinal);
-            Assert.Equal("""{"releaseId":"server-owned"}""", await File.ReadAllTextAsync(manifest));
+            Assert.Equal("""{"releaseId":"server-owned"}""", await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -1744,7 +1744,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-version-policy-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var file = Path.Combine(root, "Directory.Build.props");
-        await File.WriteAllTextAsync(file, "<Project />");
+        await File.WriteAllTextAsync(file, "<Project />", TestContext.Current.CancellationToken);
         var env = McpEnvironment.Of(
             ("BEACON_API_URL", "https://beacon.test/"),
             ("BEACON_API_TOKEN", "test-token"),
@@ -1767,7 +1767,7 @@ public sealed class McpStdioServerTests
             var frames = await ReadAllFramesAsync(output);
             Assert.Single(frames);
             Assert.Contains("could not be verified", frames[0].ToJsonString(), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal("<Project />", await File.ReadAllTextAsync(file));
+            Assert.Equal("<Project />", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -1782,7 +1782,7 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-version-source-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var file = Path.Combine(root, "Directory.Build.props");
-        await File.WriteAllTextAsync(file, "<Project />");
+        await File.WriteAllTextAsync(file, "<Project />", TestContext.Current.CancellationToken);
         var env = McpEnvironment.Of(
             ("BEACON_API_URL", "https://beacon.test/"),
             ("BEACON_API_TOKEN", "test-token"),
@@ -1817,7 +1817,7 @@ public sealed class McpStdioServerTests
             var frames = await ReadAllFramesAsync(output);
             Assert.Single(frames);
             Assert.Contains("configured as a protected version source", frames[0].ToJsonString(), StringComparison.Ordinal);
-            Assert.Equal("<Project />", await File.ReadAllTextAsync(file));
+            Assert.Equal("<Project />", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
         }
         finally
         {

@@ -39,8 +39,8 @@ public sealed partial class AgentTaskGitOperationsTests
                 Assert.Equal(worktree.BaseSha, document.RootElement.GetProperty("baseSha").GetString());
             }
 
-            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "new-file.txt"), "project change\n");
-            await File.WriteAllTextAsync(Path.Combine(worktree.RecoveryPath, "outside-project.txt"), "keep uncommitted\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "new-file.txt"), "project change\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(worktree.RecoveryPath, "outside-project.txt"), "keep uncommitted\n", TestContext.Current.CancellationToken);
 
             var committed = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitCommit, """{"message":"Add project change"}""");
@@ -105,13 +105,12 @@ public sealed partial class AgentTaskGitOperationsTests
             worktree = opened.Worktree!;
             var authorization = CreateAuthorization(worktree, projectId, taskId);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task branch version\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task branch version\n", TestContext.Current.CancellationToken);
             var commit = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitCommit, """{"message":"Change shared file"}""");
             Assert.False(commit.IsError, commit.Text);
 
-            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "upstream version\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "upstream version\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/shared.txt");
             await GitAsync(repository, "commit", "-m", "Change shared file on base");
             await GitAsync(repository, "push", "origin", "main");
@@ -128,8 +127,7 @@ public sealed partial class AgentTaskGitOperationsTests
                     document.RootElement.GetProperty("files").EnumerateArray().Select(item => item.GetString() ?? string.Empty));
             }
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "resolved version\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "resolved version\n", TestContext.Current.CancellationToken);
             var continued = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitIntegrate, """{"action":"continue"}""");
             Assert.False(continued.IsError, continued.Text);
@@ -140,7 +138,7 @@ public sealed partial class AgentTaskGitOperationsTests
             }
 
             Assert.Equal("resolved version\n",
-                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt")));
+                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), TestContext.Current.CancellationToken));
             Assert.Equal(string.Empty,
                 await GitAsync(worktree.RecoveryPath, "status", "--porcelain", "--untracked-files=all"));
 
@@ -181,9 +179,7 @@ public sealed partial class AgentTaskGitOperationsTests
             var reviewBaseSha = worktree.BaseSha;
 
             await GitAsync(repository, "switch", "-c", "beacon/integration");
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "integration-only.txt"),
-                "integration branch contribution\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "integration-only.txt"), "integration branch contribution\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/integration-only.txt");
             await GitAsync(repository, "commit", "-m", "Add integration branch contribution");
             var integrationSha = await GitAsync(repository, "rev-parse", "HEAD");
@@ -205,7 +201,7 @@ public sealed partial class AgentTaskGitOperationsTests
             }
 
             Assert.Equal("integration branch contribution\n",
-                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "integration-only.txt")));
+                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "integration-only.txt"), TestContext.Current.CancellationToken));
             Assert.Equal(string.Empty,
                 await GitAsync(worktree.RecoveryPath, "status", "--porcelain", "--untracked-files=all"));
 
@@ -258,9 +254,7 @@ public sealed partial class AgentTaskGitOperationsTests
             var reviewBaseSha = worktree.BaseSha;
 
             await GitAsync(repository, "switch", "-c", "beacon/integration");
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "local-integration.txt"),
-                "local integration branch contribution\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "local-integration.txt"), "local integration branch contribution\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/local-integration.txt");
             await GitAsync(repository, "commit", "-m", "Create local integration contribution");
             var integrationSha = await GitAsync(repository, "rev-parse", "HEAD");
@@ -277,7 +271,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.Equal(integrationSha, document.RootElement.GetProperty("integrationSha").GetString());
             Assert.Equal(
                 "local integration branch contribution\n",
-                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "local-integration.txt")));
+                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "local-integration.txt"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -347,9 +341,7 @@ public sealed partial class AgentTaskGitOperationsTests
             var reviewBaseSha = worktree.BaseSha;
 
             await GitAsync(repository, "switch", "-c", "stale-review-base", reviewBaseSha);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "stale-base-only.txt"),
-                "stale review-base fetch ref\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "stale-base-only.txt"), "stale review-base fetch ref\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/stale-base-only.txt");
             await GitAsync(repository, "commit", "-m", "Create a stale review-base fetch ref");
             var staleBaseSha = await GitAsync(repository, "rev-parse", "HEAD");
@@ -357,9 +349,7 @@ public sealed partial class AgentTaskGitOperationsTests
                 $"refs/beacon/task/{taskId:N}/integration-base", staleBaseSha);
 
             await GitAsync(repository, "switch", "-c", "beacon/integration", reviewBaseSha);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "integration-only.txt"),
-                "fixed integration source\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "integration-only.txt"), "fixed integration source\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/integration-only.txt");
             await GitAsync(repository, "commit", "-m", "Create fixed integration branch");
             var integrationSha = await GitAsync(repository, "rev-parse", "HEAD");
@@ -378,7 +368,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.Equal(integrationSha, document.RootElement.GetProperty("integrationSha").GetString());
             Assert.Equal(
                 "fixed integration source\n",
-                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "integration-only.txt")));
+                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "integration-only.txt"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -409,9 +399,7 @@ public sealed partial class AgentTaskGitOperationsTests
             var authorization = CreateAuthorization(worktree, projectId, taskId);
             var reviewBaseSha = worktree.BaseSha;
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"),
-                "task branch version\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task branch version\n", TestContext.Current.CancellationToken);
             var committed = await ExecuteAsync(
                 authorization,
                 PipelineToolPolicy.GitCommit,
@@ -419,9 +407,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.False(committed.IsError, committed.Text);
 
             await GitAsync(repository, "switch", "-c", "beacon/integration");
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "shared.txt"),
-                "integration branch version\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "integration branch version\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/shared.txt");
             await GitAsync(repository, "commit", "-m", "Change shared file on integration branch");
             var integrationSha = await GitAsync(repository, "rev-parse", "HEAD");
@@ -444,9 +430,7 @@ public sealed partial class AgentTaskGitOperationsTests
                         .Select(item => item.GetString() ?? string.Empty));
             }
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"),
-                "resolved integration conflict\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "resolved integration conflict\n", TestContext.Current.CancellationToken);
             var continued = await ExecuteAsync(
                 authorization,
                 PipelineToolPolicy.GitIntegrate,
@@ -461,7 +445,7 @@ public sealed partial class AgentTaskGitOperationsTests
             }
 
             Assert.Equal("resolved integration conflict\n",
-                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt")));
+                await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), TestContext.Current.CancellationToken));
             Assert.Equal(string.Empty,
                 await GitAsync(worktree.RecoveryPath, "status", "--porcelain", "--untracked-files=all"));
             var info = await ExecuteAsync(
@@ -499,9 +483,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.Null(opened.Error);
             worktree = opened.Worktree!;
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "root-project-change.txt"),
-                "root project change\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "root-project-change.txt"), "root project change\n", TestContext.Current.CancellationToken);
 
             var committed = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -544,9 +526,9 @@ public sealed partial class AgentTaskGitOperationsTests
             worktree = opened.Worktree!;
 
             var metadataPath = worktree.RecoveryPath + ".beacon.json";
-            var metadata = JsonNode.Parse(await File.ReadAllTextAsync(metadataPath))!.AsObject();
+            var metadata = JsonNode.Parse(await File.ReadAllTextAsync(metadataPath, TestContext.Current.CancellationToken))!.AsObject();
             metadata["baseBranch"] = "attacker-controlled-branch";
-            await File.WriteAllTextAsync(metadataPath, metadata.ToJsonString());
+            await File.WriteAllTextAsync(metadataPath, metadata.ToJsonString(), TestContext.Current.CancellationToken);
 
             var result = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -815,12 +797,8 @@ public sealed partial class AgentTaskGitOperationsTests
         try
         {
             var projectRoot = await InitializeRepositoryAsync(repository, withOrigin: false);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, ".gitattributes"),
-                "*.bin diff=beacon-textconv\n");
-            await File.WriteAllBytesAsync(
-                Path.Combine(projectRoot, "payload.bin"),
-                [0x01, 0x02, 0x03]);
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, ".gitattributes"), "*.bin diff=beacon-textconv\n", TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(projectRoot, "payload.bin"), [0x01, 0x02, 0x03], TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "-A");
             await GitAsync(repository, "commit", "-m", "Add binary textconv fixture");
             await GitAsync(repository, "config", "diff.beacon-textconv.binary", "true");
@@ -834,9 +812,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.Null(opened.Error);
             worktree = opened.Worktree!;
 
-            await File.WriteAllBytesAsync(
-                Path.Combine(worktree.WorkingDirectory, "payload.bin"),
-                [0x01, 0x02, 0x03, 0x04]);
+            await File.WriteAllBytesAsync(Path.Combine(worktree.WorkingDirectory, "payload.bin"), [0x01, 0x02, 0x03, 0x04], TestContext.Current.CancellationToken);
             var currentBlob = await GitAsync(
                 worktree.RecoveryPath, "hash-object", "src/app/payload.bin");
 
@@ -877,7 +853,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.Null(opened.Error);
             worktree = opened.Worktree!;
 
-            await File.WriteAllTextAsync(Path.Combine(repository, "checkpoint-blob.txt"), "not a commit\n");
+            await File.WriteAllTextAsync(Path.Combine(repository, "checkpoint-blob.txt"), "not a commit\n", TestContext.Current.CancellationToken);
             var blobSha = await GitAsync(repository, "hash-object", "-w", "checkpoint-blob.txt");
             var pendingRef = $"refs/beacon/task/{taskId:N}/integration-pending";
             await GitAsync(worktree.RecoveryPath, "update-ref", pendingRef, blobSha);
@@ -972,9 +948,7 @@ public sealed partial class AgentTaskGitOperationsTests
         try
         {
             var projectRoot = await InitializeRepositoryAsync(repository, withOrigin: true);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, ".gitattributes"),
-                "*.txt merge=beacon\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, ".gitattributes"), "*.txt merge=beacon\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/.gitattributes");
             await GitAsync(repository, "commit", "-m", "Configure custom merge-driver attribute");
             await GitAsync(repository, "push", "origin", "main");
@@ -991,16 +965,14 @@ public sealed partial class AgentTaskGitOperationsTests
             await GitAsync(repository, "config", "merge.beacon.driver",
                 "git update-ref refs/beacon/tests/merge-driver-executed HEAD");
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task branch version\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task branch version\n", TestContext.Current.CancellationToken);
             var taskCommit = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
                 PipelineToolPolicy.GitCommit,
                 """{"message":"Change shared file in task branch"}""");
             Assert.False(taskCommit.IsError, taskCommit.Text);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "shared.txt"), "upstream version\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "upstream version\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/shared.txt");
             await GitAsync(repository, "commit", "-m", "Change shared file on base");
             await GitAsync(repository, "push", "origin", "main");
@@ -1025,8 +997,7 @@ public sealed partial class AgentTaskGitOperationsTests
                 "--format=%(refname)",
                 "refs/beacon/tests/merge-driver-executed");
             Assert.Equal(string.Empty, markerRefs);
-            Assert.Contains("<<<<<<<", await File.ReadAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt")), StringComparison.Ordinal);
+            Assert.Contains("<<<<<<<", await File.ReadAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
             var aborted = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -1060,12 +1031,10 @@ public sealed partial class AgentTaskGitOperationsTests
         try
         {
             var projectRoot = await InitializeRepositoryAsync(repository, withOrigin: true);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "shared.txt"), "base-alpha\nbase-beta\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "base-alpha\nbase-beta\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/shared.txt");
             await GitAsync(repository, "commit", "-m", "Prepare two-commit rebase conflict");
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, ".gitattributes"), "*.txt merge=beacon\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, ".gitattributes"), "*.txt merge=beacon\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/.gitattributes");
             await GitAsync(repository, "commit", "-m", "Configure custom merge-driver attribute");
             await GitAsync(repository, "push", "origin", "main");
@@ -1083,24 +1052,21 @@ public sealed partial class AgentTaskGitOperationsTests
             await GitAsync(repository, "config", "merge.beacon.driver",
                 "git update-ref refs/beacon/tests/merge-driver-executed HEAD");
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task-alpha\nbase-beta\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task-alpha\nbase-beta\n", TestContext.Current.CancellationToken);
             var firstCommit = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
                 PipelineToolPolicy.GitCommit,
                 """{"message":"Change first line in task branch"}""");
             Assert.False(firstCommit.IsError, firstCommit.Text);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task-alpha\ntask-beta\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "task-alpha\ntask-beta\n", TestContext.Current.CancellationToken);
             var secondCommit = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
                 PipelineToolPolicy.GitCommit,
                 """{"message":"Change second line in task branch"}""");
             Assert.False(secondCommit.IsError, secondCommit.Text);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "shared.txt"), "upstream-alpha\nupstream-beta\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "shared.txt"), "upstream-alpha\nupstream-beta\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "src/app/shared.txt");
             await GitAsync(repository, "commit", "-m", "Change both lines on base");
             await GitAsync(repository, "push", "origin", "main");
@@ -1113,8 +1079,7 @@ public sealed partial class AgentTaskGitOperationsTests
             using (var document = JsonDocument.Parse(integrated.Text))
                 Assert.Equal("conflict", document.RootElement.GetProperty("status").GetString());
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "shared.txt"), "resolved-alpha\nupstream-beta\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "shared.txt"), "resolved-alpha\nupstream-beta\n", TestContext.Current.CancellationToken);
 
             var commitDuringRebase = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -1128,8 +1093,8 @@ public sealed partial class AgentTaskGitOperationsTests
             var rebaseHeadNamePath = await GitAsync(
                 worktree.RecoveryPath, "rev-parse", "--git-path", Path.Combine(rebaseStateDirectory, "head-name"));
             rebaseHeadNamePath = Path.GetFullPath(rebaseHeadNamePath, worktree.RecoveryPath);
-            var originalHeadName = await File.ReadAllTextAsync(rebaseHeadNamePath);
-            await File.WriteAllTextAsync(rebaseHeadNamePath, "refs/heads/beacon/task/not-this-task\n");
+            var originalHeadName = await File.ReadAllTextAsync(rebaseHeadNamePath, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(rebaseHeadNamePath, "refs/heads/beacon/task/not-this-task\n", TestContext.Current.CancellationToken);
 
             var mismatchedRebase = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -1137,18 +1102,18 @@ public sealed partial class AgentTaskGitOperationsTests
                 """{"action":"continue"}""");
             Assert.True(mismatchedRebase.IsError, mismatchedRebase.Text);
 
-            await File.WriteAllTextAsync(rebaseHeadNamePath, originalHeadName);
+            await File.WriteAllTextAsync(rebaseHeadNamePath, originalHeadName, TestContext.Current.CancellationToken);
 
             var rebaseDirectory = Path.GetDirectoryName(rebaseHeadNamePath)!;
             var rebaseOriginalHeadPath = Path.Combine(rebaseDirectory, "orig-head");
-            var originalRebaseHead = await File.ReadAllTextAsync(rebaseOriginalHeadPath);
-            await File.WriteAllTextAsync(rebaseOriginalHeadPath, new string('0', 40) + "\n");
+            var originalRebaseHead = await File.ReadAllTextAsync(rebaseOriginalHeadPath, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(rebaseOriginalHeadPath, new string('0', 40) + "\n", TestContext.Current.CancellationToken);
             var mismatchedOriginalHead = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
                 PipelineToolPolicy.GitIntegrate,
                 """{"action":"continue"}""");
             Assert.True(mismatchedOriginalHead.IsError, mismatchedOriginalHead.Text);
-            await File.WriteAllTextAsync(rebaseOriginalHeadPath, originalRebaseHead);
+            await File.WriteAllTextAsync(rebaseOriginalHeadPath, originalRebaseHead, TestContext.Current.CancellationToken);
 
             var continued = await ExecuteAsync(
                 CreateAuthorization(worktree, projectId, taskId),
@@ -1238,10 +1203,8 @@ public sealed partial class AgentTaskGitOperationsTests
         try
         {
             var projectRoot = await InitializeRepositoryAsync(repository, withOrigin: false);
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, ".gitattributes"), "*.txt diff=beacon-textconv\n");
-            await File.WriteAllTextAsync(
-                Path.Combine(projectRoot, "blame.txt"), "alpha\nbeta\ngamma\n");
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, ".gitattributes"), "*.txt diff=beacon-textconv\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(projectRoot, "blame.txt"), "alpha\nbeta\ngamma\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "-A");
             await GitAsync(repository, "commit", "-m", "Configure textconv blame fixture");
             await GitAsync(repository, "config", "diff.beacon-textconv.textconv", "git hash-object");

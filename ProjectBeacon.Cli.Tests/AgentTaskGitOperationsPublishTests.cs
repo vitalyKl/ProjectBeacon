@@ -256,9 +256,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.NotNull(opened.Worktree);
             worktree = opened.Worktree!;
             var authorization = CreateAuthorization(worktree, projectId, taskId, allowAgentGitPublish: true);
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "task-change.txt"),
-                "publish must reject a redirected push URL\\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "task-change.txt"), "publish must reject a redirected push URL\\n", TestContext.Current.CancellationToken);
             var committed = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitCommit,
                 """{"message":"Prepare redirected push URL test"}""");
@@ -304,9 +302,7 @@ public sealed partial class AgentTaskGitOperationsTests
             Assert.NotNull(opened.Worktree);
             worktree = opened.Worktree!;
             var authorization = CreateAuthorization(worktree, projectId, taskId, allowAgentGitPublish: true);
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "task-change.txt"),
-                "publish must reject mirror origin\\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "task-change.txt"), "publish must reject mirror origin\\n", TestContext.Current.CancellationToken);
             var committed = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitCommit,
                 """{"message":"Prepare mirror origin test"}""");
@@ -353,9 +349,7 @@ public sealed partial class AgentTaskGitOperationsTests
             worktree = opened.Worktree!;
             var authorization = CreateAuthorization(worktree, projectId, taskId, allowAgentGitPublish: true);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(worktree.WorkingDirectory, "task-change.txt"),
-                "publish must reject a local remote\n");
+            await File.WriteAllTextAsync(Path.Combine(worktree.WorkingDirectory, "task-change.txt"), "publish must reject a local remote\n", TestContext.Current.CancellationToken);
             var committed = await ExecuteAsync(
                 authorization, PipelineToolPolicy.GitCommit,
                 """{"message":"Prepare task branch for GitHub publish test"}""");

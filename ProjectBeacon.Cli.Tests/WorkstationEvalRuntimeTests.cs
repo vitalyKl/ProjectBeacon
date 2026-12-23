@@ -223,7 +223,7 @@ public sealed class WorkstationEvalRuntimeTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-eval-worktree-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var source = Path.Combine(root, "source.txt");
-        await File.WriteAllTextAsync(source, "baseline");
+        await File.WriteAllTextAsync(source, "baseline", TestContext.Current.CancellationToken);
         await GitAsync(root, "init");
         await GitAsync(root, "config", "user.name", "ProjectBeacon Tests");
         await GitAsync(root, "config", "user.email", "tests@projectbeacon.local");
@@ -270,7 +270,7 @@ public sealed class WorkstationEvalRuntimeTests
             Assert.NotNull(runtime.CapturedWorkingDirectory);
             Assert.Contains("eval-worktrees", runtime.CapturedWorkingDirectory, StringComparison.Ordinal);
             Assert.False(File.Exists(Path.Combine(root, "eval-output.txt")));
-            Assert.Equal("baseline", await File.ReadAllTextAsync(source));
+            Assert.Equal("baseline", await File.ReadAllTextAsync(source, TestContext.Current.CancellationToken));
             Assert.Equal("", await GitAsync(root, "status", "--porcelain"));
             var worktrees = await GitAsync(root, "worktree", "list", "--porcelain");
             Assert.Equal(1, worktrees.Split("\n", StringSplitOptions.RemoveEmptyEntries)

@@ -38,27 +38,27 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "plan/overview", "Plan", "Current implementation plan",
-                "1. Inspect the code.", "create"), actor));
+                "1. Inspect the code.", "create"), actor), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
         Assert.Equal(1, created.Value!.Revision);
         Assert.Null(created.Value.AuthorRole);
 
         var appended = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "plan/overview", null, null,
-                "2. Implement the changes.", "append"), actor));
+                "2. Implement the changes.", "append"), actor), TestContext.Current.CancellationToken);
         Assert.True(appended.Success, appended.Error);
         Assert.Equal(2, appended.Value!.Revision);
         Assert.Equal("1. Inspect the code.\n\n2. Implement the changes.", appended.Value.Content);
 
         var index = await new WorkspaceIndexHandler(factory).HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(task.Id, Query: "implementation", Limit: 10), actor));
+            new WorkspaceIndexRequest(task.Id, Query: "implementation", Limit: 10), actor), TestContext.Current.CancellationToken);
         Assert.True(index.Success, index.Error);
         var section = Assert.Single(index.Value!);
         Assert.Equal("plan/overview", section.Key);
         Assert.Equal(2, section.Revision);
 
         var read = await new WorkspaceReadHandler(factory).HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(task.Id, "plan/overview", Offset: 3, Limit: 12), actor));
+            new WorkspaceReadRequest(task.Id, "plan/overview", Offset: 3, Limit: 12), actor), TestContext.Current.CancellationToken);
         Assert.True(read.Success, read.Error);
         Assert.Equal("Inspect the ", read.Value!.Content);
     }
@@ -74,24 +74,24 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/decisions", "Decisions", "Shared technical decisions",
-                "Keep the API backwards compatible.", "create"), author));
+                "Keep the API backwards compatible.", "create"), author), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
         var denied = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/decisions", "Decisions", "Updated",
-                "Overwrite attempt.", "replace", ExpectedRevision: 1), other));
+                "Overwrite attempt.", "replace", ExpectedRevision: 1), other), TestContext.Current.CancellationToken);
         Assert.False(denied.Success);
         Assert.Equal(ErrorKind.Forbidden, denied.Kind);
 
         var stale = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/decisions", "Decisions", "Updated",
-                "Stale attempt.", "replace", ExpectedRevision: 2), author));
+                "Stale attempt.", "replace", ExpectedRevision: 2), author), TestContext.Current.CancellationToken);
         Assert.False(stale.Success);
         Assert.Equal(ErrorKind.Conflict, stale.Kind);
 
         var replaced = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/decisions", "Decisions", "Updated",
-                "Revised decision.", "replace", ExpectedRevision: 1), author));
+                "Revised decision.", "replace", ExpectedRevision: 1), author), TestContext.Current.CancellationToken);
         Assert.True(replaced.Success, replaced.Error);
         Assert.Equal(2, replaced.Value!.Revision);
         Assert.Equal("Revised decision.", replaced.Value.Content);
@@ -108,12 +108,12 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/knowledge", "Knowledge", "Project knowledge",
-                "Initial notes.", "create"), actor));
+                "Initial notes.", "create"), actor), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
         var firstAppend = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/knowledge", null, null,
-                repeatedBlock, "append"), actor));
+                repeatedBlock, "append"), actor), TestContext.Current.CancellationToken);
         Assert.True(firstAppend.Success, firstAppend.Error);
         Assert.Equal(2, firstAppend.Value!.Revision);
         Assert.Equal(1, firstAppend.Value.Content.Split(
@@ -121,7 +121,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var retry = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/knowledge", null, null,
-                repeatedBlock, "append"), actor));
+                repeatedBlock, "append"), actor), TestContext.Current.CancellationToken);
         Assert.True(retry.Success, retry.Error);
         Assert.Equal(firstAppend.Value.Revision, retry.Value!.Revision);
         Assert.Equal(firstAppend.Value.Content, retry.Value.Content);
@@ -145,13 +145,13 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/actor-one", "Actor notes", "Findings from actor one",
-                "Actor one notes.", "create"), firstActor));
+                "Actor one notes.", "create"), firstActor), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
         var replace = await writer.HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/actor-one", "Actor notes", "Changed by actor two",
                 "Overwrite attempt.", "replace", ExpectedRevision: 1),
-            secondActor));
+            secondActor), TestContext.Current.CancellationToken);
 
         Assert.False(replace.Success);
         Assert.Equal(ErrorKind.Forbidden, replace.Kind);
@@ -165,7 +165,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "report/manual", "Spoofed report", "Client-created report",
                 "This must not shadow server output.", "create"),
-            ApiActor(Guid.NewGuid(), projectId)));
+            ApiActor(Guid.NewGuid(), projectId)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -189,7 +189,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, section.Key, null, null,
                 "Pretend the Planner completed successfully.", "append"),
-            ApiActor(Guid.NewGuid(), projectId)));
+            ApiActor(Guid.NewGuid(), projectId)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -212,7 +212,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, section.Key, null, null, "Injected content", "append"),
-            ApiActor(Guid.NewGuid(), projectId)));
+            ApiActor(Guid.NewGuid(), projectId)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -230,7 +230,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/role-spoof", "Spoofed role", "create",
                 "A project token must not impersonate a Planner session."),
-            actor, "Planner", Guid.NewGuid(), Guid.NewGuid()));
+            actor, "Planner", Guid.NewGuid(), Guid.NewGuid()), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -244,12 +244,12 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var wrongProjectActor = ApiActor(Guid.NewGuid(), Guid.NewGuid());
 
         var index = await new WorkspaceIndexHandler(factory).HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(task.Id), wrongProjectActor));
+            new WorkspaceIndexRequest(task.Id), wrongProjectActor), TestContext.Current.CancellationToken);
         var read = await new WorkspaceReadHandler(factory).HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(task.Id, "plan/overview"), wrongProjectActor));
+            new WorkspaceReadRequest(task.Id, "plan/overview"), wrongProjectActor), TestContext.Current.CancellationToken);
         var write = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "notes/cross-project", "Cross project", "Must be denied",
-                "Unauthorized content.", "create"), wrongProjectActor));
+                "Unauthorized content.", "create"), wrongProjectActor), TestContext.Current.CancellationToken);
 
         Assert.False(index.Success);
         Assert.False(read.Success);

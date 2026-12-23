@@ -19,7 +19,7 @@ public sealed class DaemonConnectionHandlerTests
         using var http = NewClient(holder, inner);
         using var request = new HttpRequestMessage(HttpMethod.Get, "v1/tasks/1/pipeline");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "bcn_harness");
-        using var response = await http.SendAsync(request);
+        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal("bcn_harness", inner.Captured!.Headers.Authorization!.Parameter);
         Assert.Equal("http://control.example/v1/tasks/1/pipeline", inner.Captured.RequestUri!.ToString());
@@ -31,7 +31,7 @@ public sealed class DaemonConnectionHandlerTests
         var holder = new DaemonConnectionHolder(new Uri("http://control.example/"), "bcd_device");
         var inner = new CapturingHandler();
         using var http = NewClient(holder, inner);
-        using var response = await http.GetAsync("v1/devices/me/heartbeat");
+        using var response = await http.GetAsync("v1/devices/me/heartbeat", TestContext.Current.CancellationToken);
 
         Assert.Equal("bcd_device", inner.Captured!.Headers.Authorization!.Parameter);
     }
@@ -44,7 +44,7 @@ public sealed class DaemonConnectionHandlerTests
         using var http = NewClient(holder, inner);
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://provider.example:8080/models");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "provider_key");
-        using var response = await http.SendAsync(request);
+        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal("provider.example", inner.Captured!.RequestUri!.Host);
         Assert.Equal("http://provider.example:8080/models", inner.Captured.RequestUri.ToString());
@@ -58,7 +58,7 @@ public sealed class DaemonConnectionHandlerTests
         var inner = new CapturingHandler();
         using var http = NewClient(holder, inner); // BaseAddress stays old.example, like the locked client.
         holder.Set(new Uri("http://new.example/"), "bcd_new");
-        using var response = await http.GetAsync("v1/devices/me/heartbeat");
+        using var response = await http.GetAsync("v1/devices/me/heartbeat", TestContext.Current.CancellationToken);
 
         Assert.Equal("http://new.example/v1/devices/me/heartbeat", inner.Captured!.RequestUri!.ToString());
         Assert.Equal("bcd_new", inner.Captured.Headers.Authorization!.Parameter);
@@ -71,7 +71,7 @@ public sealed class DaemonConnectionHandlerTests
         var inner = new CapturingHandler();
         using var http = NewClient(holder, inner);
         holder.Set(new Uri("https://host.example/beacon/"), "bcd_device");
-        using var response = await http.GetAsync("/v1/version"); // Root-absolute route.
+        using var response = await http.GetAsync("/v1/version", TestContext.Current.CancellationToken); // Root-absolute route.
 
         // .NET Uri-combination: a root-absolute route replaces the base path, so the request
         // lands on the root-mounted API exactly like HttpClient.BaseAddress resolution did.

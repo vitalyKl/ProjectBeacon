@@ -18,9 +18,9 @@ public sealed class ApiTokenIdentityRateLimiterTests
             attachmentUploadPermitLimit: 10);
         var creatorId = Guid.NewGuid();
 
-        using var first = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId));
-        using var second = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId));
-        using var third = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId));
+        using var first = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId), TestContext.Current.CancellationToken);
+        using var second = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId), TestContext.Current.CancellationToken);
+        using var third = await limiter.AcquireAsync(CreateContext(Guid.NewGuid(), creatorId), TestContext.Current.CancellationToken);
 
         Assert.True(first.IsAcquired);
         Assert.True(second.IsAcquired);
@@ -38,9 +38,9 @@ public sealed class ApiTokenIdentityRateLimiterTests
         var tokenA = Guid.NewGuid();
         var tokenB = Guid.NewGuid();
 
-        using var firstA = await limiter.AcquireAsync(CreateContext(tokenA, creatorId: null));
-        using var secondA = await limiter.AcquireAsync(CreateContext(tokenA, creatorId: null));
-        using var firstB = await limiter.AcquireAsync(CreateContext(tokenB, creatorId: null));
+        using var firstA = await limiter.AcquireAsync(CreateContext(tokenA, creatorId: null), TestContext.Current.CancellationToken);
+        using var secondA = await limiter.AcquireAsync(CreateContext(tokenA, creatorId: null), TestContext.Current.CancellationToken);
+        using var firstB = await limiter.AcquireAsync(CreateContext(tokenB, creatorId: null), TestContext.Current.CancellationToken);
 
         Assert.True(firstA.IsAcquired);
         Assert.False(secondA.IsAcquired);
@@ -58,10 +58,10 @@ public sealed class ApiTokenIdentityRateLimiterTests
         var creatorId = Guid.NewGuid();
         var tokenId = Guid.NewGuid();
 
-        using var auth = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth"));
-        using var read = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth-read"));
-        using var upload = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "attachment-upload"));
-        using var authAgain = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth"));
+        using var auth = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth"), TestContext.Current.CancellationToken);
+        using var read = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth-read"), TestContext.Current.CancellationToken);
+        using var upload = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "attachment-upload"), TestContext.Current.CancellationToken);
+        using var authAgain = await limiter.AcquireAsync(CreateContext(tokenId, creatorId, "auth"), TestContext.Current.CancellationToken);
 
         Assert.True(auth.IsAcquired);
         Assert.True(read.IsAcquired);

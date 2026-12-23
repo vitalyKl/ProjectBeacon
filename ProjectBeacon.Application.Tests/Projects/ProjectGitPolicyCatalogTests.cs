@@ -88,7 +88,7 @@ public sealed class ProjectGitPolicyCatalogTests
         var command = new SetProjectGitPolicyCommand(
             Guid.NewGuid(), 3, "Escalate", [], 200, 20_000, "Off", 1, actor);
 
-        var result = await handler.HandleAsync(command);
+        var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("Autonomy level must be 0, 1, or 2", result.Error, StringComparison.Ordinal);

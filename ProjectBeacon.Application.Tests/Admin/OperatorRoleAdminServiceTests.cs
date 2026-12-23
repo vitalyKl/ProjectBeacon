@@ -49,7 +49,7 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
     public async Task AssignAndRemoveRole_ChangesEffectivePermissionsAndInvalidatesSessions()
     {
         var actor = await SystemAdminAsync();
-        var assigned = await _service.AssignAsync(actor, _candidate.Id, OperatorRole.Support);
+        var assigned = await _service.AssignAsync(actor, _candidate.Id, OperatorRole.Support, TestContext.Current.CancellationToken);
         Assert.True(assigned.Success, assigned.Error);
 
         await _seedDb.Entry(_candidate).ReloadAsync(TestContext.Current.CancellationToken);
@@ -61,9 +61,9 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
         var gate = new DatabaseAdminGate(_factory);
         var supportControlContext = Human(_candidate.Id, isAdmin: true);
         var supportCustomerContext = Human(_candidate.Id, isAdmin: false);
-        var supportAllowed = await gate.RequireAsync(supportControlContext, OperatorPermission.OrganizationsManage);
-        var supportDenied = await gate.RequireAsync(supportControlContext, OperatorPermission.AuditExport);
-        var customerSessionDenied = await gate.RequireAsync(supportCustomerContext, OperatorPermission.OrganizationsRead);
+        var supportAllowed = await gate.RequireAsync(supportControlContext, OperatorPermission.OrganizationsManage, ct: TestContext.Current.CancellationToken);
+        var supportDenied = await gate.RequireAsync(supportControlContext, OperatorPermission.AuditExport, ct: TestContext.Current.CancellationToken);
+        var customerSessionDenied = await gate.RequireAsync(supportCustomerContext, OperatorPermission.OrganizationsRead, ct: TestContext.Current.CancellationToken);
         Assert.True(supportAllowed.Success, supportAllowed.Error);
         Assert.False(supportDenied.Success);
         Assert.False(customerSessionDenied.Success);
@@ -75,7 +75,7 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
         Assert.Equal(_candidate.Id.ToString(), audit.TargetId);
         Assert.Equal(AuditOutcome.Success, audit.Outcome);
 
-        var removed = await _service.RemoveAsync(actor, _candidate.Id);
+        var removed = await _service.RemoveAsync(actor, _candidate.Id, TestContext.Current.CancellationToken);
         Assert.True(removed.Success, removed.Error);
         await _seedDb.Entry(_candidate).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.False(_candidate.IsAdmin);
@@ -83,7 +83,7 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
         Assert.Equal(2, _candidate.SessionVersion);
         Assert.Equal(new[] { _candidate.Id, _candidate.Id }, _sessionVersions.Invalidated);
 
-        var revoked = await gate.RequireAsync(supportControlContext, OperatorPermission.OrganizationsRead);
+        var revoked = await gate.RequireAsync(supportControlContext, OperatorPermission.OrganizationsRead, ct: TestContext.Current.CancellationToken);
         Assert.False(revoked.Success);
     }
 
@@ -91,12 +91,11 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
     public async Task RoleMutations_RequireRecentStepUp_AndDisallowSelfRoleChanges()
     {
         var actor = await SystemAdminAsync();
-        var withoutElevation = await new DatabaseAdminGate(_factory).RequireAsync(
-            Human(_admin.Id, isAdmin: true), OperatorPermission.OperatorRolesManage);
+        var withoutElevation = await new DatabaseAdminGate(_factory).RequireAsync(Human(_admin.Id, isAdmin: true), OperatorPermission.OperatorRolesManage, ct: TestContext.Current.CancellationToken);
         Assert.True(withoutElevation.Success, withoutElevation.Error);
 
-        var noElevation = await _service.AssignAsync(withoutElevation.Value!, _candidate.Id, OperatorRole.Auditor);
-        var selfChange = await _service.AssignAsync(actor, _admin.Id, OperatorRole.Support);
+        var noElevation = await _service.AssignAsync(withoutElevation.Value!, _candidate.Id, OperatorRole.Auditor, TestContext.Current.CancellationToken);
+        var selfChange = await _service.AssignAsync(actor, _admin.Id, OperatorRole.Support, TestContext.Current.CancellationToken);
 
         Assert.False(noElevation.Success);
         Assert.Equal(ErrorKind.Forbidden, noElevation.Kind);
@@ -109,7 +108,7 @@ public sealed class OperatorRoleAdminServiceTests : IDisposable
     public async Task RoleInventory_IncludesCustomerAccountsButNeverSecretFields()
     {
         var actor = await SystemAdminAsync();
-        var result = await _service.ListAsync(actor);
+        var result = await _service.ListAsync(actor, TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
         Assert.Contains(result.Value!, item => item.UserId == _candidate.Id
             && item.OperatorRole is null && item.Email == _candidate.Email);

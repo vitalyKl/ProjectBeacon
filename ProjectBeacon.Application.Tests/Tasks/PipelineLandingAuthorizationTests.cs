@@ -19,7 +19,7 @@ public sealed class PipelineLandingAuthorizationTests
 
         var result = await handler.HandleAsync(new ExecuteLandingCommand(
             new ExecuteLandingRequest(Guid.NewGuid(), Guid.NewGuid()),
-            actor));
+            actor), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -42,7 +42,7 @@ public sealed class PipelineLandingAuthorizationTests
         {
             var result = await handler.HandleAsync(new ExecuteLandingCommand(
                 new ExecuteLandingRequest(Guid.NewGuid(), Guid.NewGuid(), Automatic: true),
-                actor));
+                actor), TestContext.Current.CancellationToken);
 
             Assert.False(result.Success);
             Assert.Equal(ErrorKind.Forbidden, result.Kind);

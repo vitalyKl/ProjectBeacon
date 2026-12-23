@@ -44,10 +44,8 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
     public async Task Save_EncryptsPassword_AndReadNeverReturnsIt()
     {
         var service = CreateService();
-        var saved = await service.SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "smtp-secret", false),
-            AdminActor());
+        var saved = await service.SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "smtp-secret", false), AdminActor(), TestContext.Current.CancellationToken);
 
         Assert.True(saved.Enabled);
         Assert.True(saved.HasPassword);
@@ -67,15 +65,11 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
     public async Task BlankPasswordPreservesExistingCredential_AndClearPasswordRemovesIt()
     {
         var service = CreateService();
-        await service.SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "secret-one", false),
-            AdminActor());
+        await service.SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "secret-one", false), AdminActor(), TestContext.Current.CancellationToken);
 
-        await service.SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "", false),
-            AdminActor());
+        await service.SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "", false), AdminActor(), TestContext.Current.CancellationToken);
 
         var tenant = GlobalTenant();
         await using (var db = _dbFactory.CreateDbContext(tenant))
@@ -86,17 +80,15 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
             Assert.Equal("secret-one", _protector.Open(row.PasswordCipher));
         }
 
-        await service.SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "", true),
-            AdminActor());
+        await service.SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "", true), AdminActor(), TestContext.Current.CancellationToken);
 
         await using var verifyDb = _dbFactory.CreateDbContext(tenant);
         var cleared = await verifyDb.PlatformEmailSettings.SingleAsync(
             item => item.Id == PlatformEmailSettings.SingletonId,
             TestContext.Current.CancellationToken);
         Assert.Equal(string.Empty, cleared.PasswordCipher);
-        Assert.False((await service.GetAsync(AdminActor())).HasPassword);
+        Assert.False((await service.GetAsync(AdminActor(), TestContext.Current.CancellationToken)).HasPassword);
     }
 
     [Fact]
@@ -115,7 +107,7 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
         var service = new PlatformEmailAdminService(
             _dbFactory, _protector, _email, configuration);
 
-        var settings = await service.GetAsync(AdminActor());
+        var settings = await service.GetAsync(AdminActor(), TestContext.Current.CancellationToken);
 
         Assert.Equal("environment", settings.Source);
         Assert.True(settings.Enabled);
@@ -135,21 +127,19 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
         var forgedAdminActor = new ActorContext(
             ActorType.Human, nonOperator.Id, true, null, null, null, null, ApiTokenCapability.None);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAsync(forgedAdminActor));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ListRecentAsync(forgedAdminActor));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAsync(forgedAdminActor, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ListRecentAsync(forgedAdminActor, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task ConnectionCheckAndTestMessageUseSeparateActions()
     {
         var service = CreateService();
-        await service.SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "smtp-secret", false),
-            AdminActor());
+        await service.SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "smtp-secret", false), AdminActor(), TestContext.Current.CancellationToken);
 
-        await service.TestConnectionAsync(AdminActor());
-        await service.SendTestAsync("operator@example.test", AdminActor());
+        await service.TestConnectionAsync(AdminActor(), TestContext.Current.CancellationToken);
+        await service.SendTestAsync("operator@example.test", AdminActor(), TestContext.Current.CancellationToken);
 
         Assert.Equal(1, _email.ConnectionTests);
         Assert.Single(_email.Sent);
@@ -160,10 +150,8 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
     public async Task Save_RejectsOperatorWithoutRecentStepUp()
     {
         var actor = AdminActor() with { OperatorElevatedUntilUtc = null };
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateService().SaveAsync(
-            new SavePlatformEmailSettingsRequest(
-                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "secret", false),
-            actor));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateService().SaveAsync(new SavePlatformEmailSettingsRequest(
+                true, "smtp.example.test", 587, "beacon", "beacon@example.test", true, "secret", false), actor, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -174,7 +162,7 @@ public sealed class PlatformEmailAdminServiceTests : IDisposable
             DateTime.UtcNow, "operator@example.test", "smtp_test", "Sent"));
         await _seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var history = await service.ListRecentAsync(AdminActor());
+        var history = await service.ListRecentAsync(AdminActor(), TestContext.Current.CancellationToken);
         Assert.Single(history);
         Assert.Equal("operator@example.test", history[0].Recipient);
         Assert.Equal("smtp_test", history[0].Purpose);

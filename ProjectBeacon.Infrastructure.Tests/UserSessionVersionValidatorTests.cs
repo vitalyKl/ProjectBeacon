@@ -53,8 +53,7 @@ public sealed class UserSessionVersionValidatorTests : IDisposable
     [Fact]
     public async Task CurrentAccountState_AllowsMatchingPrincipal()
     {
-        var valid = await UserSessionVersionValidator.ValidateAsync(
-            _services, Principal(_user, sessionVersion: 0));
+        var valid = await UserSessionVersionValidator.ValidateAsync(_services, Principal(_user, sessionVersion: 0), TestContext.Current.CancellationToken);
 
         Assert.True(valid);
     }

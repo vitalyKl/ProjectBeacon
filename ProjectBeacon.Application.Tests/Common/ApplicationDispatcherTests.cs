@@ -17,7 +17,7 @@ public sealed class ApplicationDispatcherTests
         await using var provider = services.BuildServiceProvider();
         var dispatcher = provider.GetRequiredService<ICommandDispatcher>();
 
-        var result = await dispatcher.SendAsync<Result<string>>(new EchoCommand("dispatched"));
+        var result = await dispatcher.SendAsync<Result<string>>(new EchoCommand("dispatched"), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal("dispatched", result.Value);
@@ -32,7 +32,7 @@ public sealed class ApplicationDispatcherTests
         await using var provider = services.BuildServiceProvider();
         var dispatcher = provider.GetRequiredService<IQueryDispatcher>();
 
-        var result = await dispatcher.QueryAsync<Result<string>>(new EchoQuery("queried"));
+        var result = await dispatcher.QueryAsync<Result<string>>(new EchoQuery("queried"), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal("queried", result.Value);
@@ -56,7 +56,7 @@ public sealed class ApplicationDispatcherTests
         var dispatcher = new ApplicationDispatcher(new ServiceCollection().BuildServiceProvider());
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => dispatcher.SendAsync<Result<string>>(new EchoCommand("missing")));
+            () => dispatcher.SendAsync<Result<string>>(new EchoCommand("missing"), TestContext.Current.CancellationToken));
 
         Assert.Contains(nameof(EchoCommand), exception.Message);
     }

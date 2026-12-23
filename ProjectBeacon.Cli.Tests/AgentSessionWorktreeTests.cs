@@ -18,15 +18,15 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "core.autocrlf", "false");
             await Git(root, "config", "user.name", "ProjectBeacon Tests");
             await Git(root, "config", "user.email", "tests@projectbeacon.local");
-            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n", TestContext.Current.CancellationToken);
             await Git(root, "add", "README.md");
             await Git(root, "commit", "-m", "initial");
 
             // Simulate pre-existing user work in all three Git states.
-            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "user unstaged edit\n");
-            await File.WriteAllTextAsync(Path.Combine(root, "staged.txt"), "user staged file\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "user unstaged edit\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "staged.txt"), "user staged file\n", TestContext.Current.CancellationToken);
             await Git(root, "add", "staged.txt");
-            await File.WriteAllTextAsync(Path.Combine(root, "untracked.txt"), "user untracked file\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "untracked.txt"), "user untracked file\n", TestContext.Current.CancellationToken);
 
             var originalIndexHash = HashFile(Path.Combine(root, ".git", "index"));
 
@@ -37,20 +37,20 @@ public sealed class AgentSessionWorktreeTests
             await using var workspace = created.Workspace!;
 
             Assert.NotEqual(Path.GetFullPath(root), Path.GetFullPath(workspace.WorkingDirectory));
-            Assert.Equal("user unstaged edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md"))));
-            Assert.Equal("user staged file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "staged.txt"))));
-            Assert.Equal("user untracked file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "untracked.txt"))));
+            Assert.Equal("user unstaged edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md"), TestContext.Current.CancellationToken)));
+            Assert.Equal("user staged file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "staged.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("user untracked file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "untracked.txt"), TestContext.Current.CancellationToken)));
 
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "verified by agent\n");
-            await File.AppendAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md"), "agent appended\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "verified by agent\n", TestContext.Current.CancellationToken);
+            await File.AppendAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md"), "agent appended\n", TestContext.Current.CancellationToken);
 
             var applied = await workspace.ApplyChangesAsync(CancellationToken.None);
             Assert.True(applied.Success, applied.Error);
 
-            Assert.Equal("user unstaged edit\nagent appended\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "README.md"))));
-            Assert.Equal("user staged file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "staged.txt"))));
-            Assert.Equal("user untracked file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "untracked.txt"))));
-            Assert.Equal("verified by agent\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "agent-output.txt"))));
+            Assert.Equal("user unstaged edit\nagent appended\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "README.md"), TestContext.Current.CancellationToken)));
+            Assert.Equal("user staged file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "staged.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("user untracked file\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "untracked.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("verified by agent\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "agent-output.txt"), TestContext.Current.CancellationToken)));
 
             // Patch-back changes only the working tree; the user's staging area is untouched.
             Assert.Equal(originalIndexHash, HashFile(Path.Combine(root, ".git", "index")));
@@ -79,7 +79,7 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "core.autocrlf", "false");
             await Git(root, "config", "user.name", "ProjectBeacon Tests");
             await Git(root, "config", "user.email", "tests@projectbeacon.local");
-            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n", TestContext.Current.CancellationToken);
             await Git(root, "add", "README.md");
             await Git(root, "commit", "-m", "initial");
 
@@ -87,11 +87,11 @@ public sealed class AgentSessionWorktreeTests
             Assert.NotNull(created.Workspace);
             Assert.Null(created.Error);
             await using var workspace = created.Workspace!;
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "agent result\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "agent result\n", TestContext.Current.CancellationToken);
 
             using var repositoryLock = await GitRepositoryOperationGate.AcquireAsync(root, CancellationToken.None);
             var applyTask = workspace.ApplyChangesAsync(CancellationToken.None);
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
 
             Assert.False(applyTask.IsCompleted,
                 "Patch-back must wait until the real repository operation gate is released.");
@@ -99,7 +99,7 @@ public sealed class AgentSessionWorktreeTests
             repositoryLock.Dispose();
             var applied = await applyTask;
             Assert.True(applied.Success, applied.Error);
-            Assert.Equal("agent result\n", await File.ReadAllTextAsync(Path.Combine(root, "agent-output.txt")));
+            Assert.Equal("agent result\n", await File.ReadAllTextAsync(Path.Combine(root, "agent-output.txt"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -118,28 +118,25 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "core.autocrlf", "false");
             await Git(root, "config", "user.name", "ProjectBeacon Tests");
             await Git(root, "config", "user.email", "tests@projectbeacon.local");
-            await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), "local-only/\n.env\n");
-            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n");
+            await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), "local-only/\n.env\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n", TestContext.Current.CancellationToken);
             await Git(root, "add", ".gitignore", "README.md");
             await Git(root, "commit", "-m", "initial");
 
             var ignoredDirectory = Path.Combine(root, "local-only");
             Directory.CreateDirectory(ignoredDirectory);
-            await File.WriteAllTextAsync(Path.Combine(ignoredDirectory, "settings.json"), """{"local":true}""");
-            await File.WriteAllTextAsync(Path.Combine(root, ".env"), "SECRET=DO-NOT-LEAK");
+            await File.WriteAllTextAsync(Path.Combine(ignoredDirectory, "settings.json"), """{"local":true}""", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, ".env"), "SECRET=DO-NOT-LEAK", TestContext.Current.CancellationToken);
             var beaconDirectory = Path.Combine(root, ".beacon");
             Directory.CreateDirectory(beaconDirectory);
-            await File.WriteAllTextAsync(
-                Path.Combine(beaconDirectory, "worktree-include"),
-                "# Literal local-only files to copy into isolated worktrees\nlocal-only/settings.json\n");
+            await File.WriteAllTextAsync(Path.Combine(beaconDirectory, "worktree-include"), "# Literal local-only files to copy into isolated worktrees\nlocal-only/settings.json\n", TestContext.Current.CancellationToken);
 
             var created = await AgentSessionWorktree.CreateAsync(root, Guid.NewGuid(), CancellationToken.None);
             Assert.NotNull(created.Workspace);
             Assert.Null(created.Error);
             await using var workspace = created.Workspace!;
 
-            Assert.Equal("""{"local":true}""", await File.ReadAllTextAsync(
-                Path.Combine(workspace.WorkingDirectory, "local-only", "settings.json")));
+            Assert.Equal("""{"local":true}""", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "local-only", "settings.json"), TestContext.Current.CancellationToken));
             Assert.Contains("local-only/settings.json", workspace.IncludedPaths);
             Assert.Contains(workspace.MissingIgnoredPaths,
                 path => path.StartsWith("local-only", StringComparison.Ordinal));
@@ -151,7 +148,7 @@ public sealed class AgentSessionWorktreeTests
             Assert.Contains("lockfiles", environmentContract);
             Assert.Contains("Sensitive local files", environmentContract);
 
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.cs"), "class AgentChange {}\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.cs"), "class AgentChange {}\n", TestContext.Current.CancellationToken);
             var artifact = await workspace.BuildDiffArtifactAsync(CancellationToken.None);
             Assert.Contains("agent-change.cs", artifact);
             Assert.Contains("Git diff --stat", artifact);
@@ -181,8 +178,8 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "core.autocrlf", "false");
             await Git(root, "config", "user.name", "ProjectBeacon Tests");
             await Git(root, "config", "user.email", "tests@projectbeacon.local");
-            await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), "ignored-link\n");
-            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n");
+            await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), "ignored-link\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "base\n", TestContext.Current.CancellationToken);
             await Git(root, "add", ".gitignore", "README.md");
             await Git(root, "commit", "-m", "initial");
 
@@ -196,7 +193,7 @@ public sealed class AgentSessionWorktreeTests
 
             var worktreePath = Path.Combine(workspace.WorkingDirectory, "ignored-link");
             Directory.CreateDirectory(worktreePath);
-            await File.WriteAllTextAsync(Path.Combine(worktreePath, "escaped.txt"), "must not escape\n");
+            await File.WriteAllTextAsync(Path.Combine(worktreePath, "escaped.txt"), "must not escape\n", TestContext.Current.CancellationToken);
             await Git(workspace.WorkingDirectory, "add", "-f", "ignored-link/escaped.txt");
 
             var applied = await workspace.ApplyChangesAsync(CancellationToken.None);
@@ -224,10 +221,9 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "user.name", "ProjectBeacon Tests");
             await Git(root, "config", "user.email", "tests@projectbeacon.local");
 
-            await File.WriteAllTextAsync(Path.Combine(root, ".gitattributes"),
-                "filtered.txt filter=blocked\nencoded.txt working-tree-encoding=UTF-8\n");
-            await File.WriteAllTextAsync(Path.Combine(root, "filtered.txt"), "base filtered content\n");
-            await File.WriteAllTextAsync(Path.Combine(root, "encoded.txt"), "base encoded content\n");
+            await File.WriteAllTextAsync(Path.Combine(root, ".gitattributes"), "filtered.txt filter=blocked\nencoded.txt working-tree-encoding=UTF-8\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "filtered.txt"), "base filtered content\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "encoded.txt"), "base encoded content\n", TestContext.Current.CancellationToken);
             await Git(root, "add", "-A");
             await Git(root, "commit", "-m", "initial");
 
@@ -239,21 +235,21 @@ public sealed class AgentSessionWorktreeTests
             await Git(root, "config", "filter.blocked.process", blockedCommand);
             await Git(root, "config", "filter.blocked.required", "true");
 
-            await File.WriteAllTextAsync(Path.Combine(root, "filtered.txt"), "user edit\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "filtered.txt"), "user edit\n", TestContext.Current.CancellationToken);
             var created = await AgentSessionWorktree.CreateAsync(root, Guid.NewGuid(), CancellationToken.None);
             Assert.NotNull(created.Workspace);
             Assert.Null(created.Error);
             await using var workspace = created.Workspace!;
 
-            Assert.Equal("user edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "filtered.txt"))));
-            Assert.Equal("base encoded content\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "encoded.txt"))));
+            Assert.Equal("user edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "filtered.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("base encoded content\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "encoded.txt"), TestContext.Current.CancellationToken)));
 
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.filtered"), "agent result\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.filtered"), "agent result\n", TestContext.Current.CancellationToken);
             var applied = await workspace.ApplyChangesAsync(CancellationToken.None);
             Assert.True(applied.Success, applied.Error);
 
-            Assert.Equal("user edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "filtered.txt"))));
-            Assert.Equal("agent result\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "agent-output.filtered"))));
+            Assert.Equal("user edit\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "filtered.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("agent result\n", NormalizeLineEndings(await File.ReadAllTextAsync(Path.Combine(root, "agent-output.filtered"), TestContext.Current.CancellationToken)));
         }
         finally
         {

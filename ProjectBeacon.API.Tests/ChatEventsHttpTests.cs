@@ -157,7 +157,7 @@ public sealed class ChatEventsHttpTests
             await ReadLineAsync(reader, readCts.Token);
 
             // Give the stream loop time to arm its first wait before the signal fires.
-            await Task.Delay(500);
+            await Task.Delay(500, TestContext.Current.CancellationToken);
             var events = factory.Services.GetRequiredService<ChatEventSignal>();
             events.Signal(sessionId);
 

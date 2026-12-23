@@ -17,7 +17,7 @@ public sealed class BeaconApiClientTests
             McpEnvironment.Of(("BEACON_PROJECT_ID", Guid.NewGuid().ToString("D"))));
 
         var first = client.GetPipelineForAuthorizationAsync(taskId);
-        await handler.FirstRequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await handler.FirstRequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         var overlapping = client.GetPipelineForAuthorizationAsync(taskId);
 
         Assert.Equal(1, handler.RequestCount);

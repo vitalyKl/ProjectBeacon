@@ -684,7 +684,7 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.True(ok, error);
             Assert.True(tokenHandler.SubtaskReported);
             Assert.True(tokenHandler.ProgressFailureObserved);
-            Assert.Equal("actor change\n", await File.ReadAllTextAsync(Path.Combine(projectRoot, "actor-output.txt")));
+            Assert.Equal("actor change\n", await File.ReadAllTextAsync(Path.Combine(projectRoot, "actor-output.txt"), TestContext.Current.CancellationToken));
             using var result = JsonDocument.Parse(resultJson!);
             Assert.True(result.RootElement.GetProperty("serverReportedDone").GetBoolean());
             Assert.False(result.RootElement.TryGetProperty("recoveredAfterTurnError", out _));

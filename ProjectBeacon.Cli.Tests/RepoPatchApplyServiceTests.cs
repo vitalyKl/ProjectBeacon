@@ -25,7 +25,7 @@ public sealed class RepoPatchApplyServiceTests
         var result = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
 
         Assert.True(result.Ok, result.Error);
-        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
         using var response = JsonDocument.Parse(result.Result!);
         Assert.Equal(repo.ProjectId, response.RootElement.GetProperty("projectId").GetGuid());
         Assert.Equal(repo.ProposalId, response.RootElement.GetProperty("proposalId").GetGuid());
@@ -46,13 +46,13 @@ public sealed class RepoPatchApplyServiceTests
 
         var first = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
         Assert.True(first.Ok, first.Error);
-        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
 
         // Simulate a lost device completion ACK: the same idempotent command is delivered again.
         var retry = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
 
         Assert.True(retry.Ok, retry.Error);
-        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
         using var response = JsonDocument.Parse(retry.Result!);
         Assert.Equal(repo.ProjectId, response.RootElement.GetProperty("projectId").GetGuid());
         Assert.Equal(repo.ProposalId, response.RootElement.GetProperty("proposalId").GetGuid());
@@ -72,14 +72,14 @@ public sealed class RepoPatchApplyServiceTests
         var patch = await repo.CreatePatchAsync(path, after);
         var payload = Payload(repo.ProjectId, patch, path, before, after);
 
-        await File.WriteAllTextAsync(Path.Combine(repo.ProjectRoot, path), "# Guide\nConcurrent edit.\n");
-        var concurrent = await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path));
+        await File.WriteAllTextAsync(Path.Combine(repo.ProjectRoot, path), "# Guide\nConcurrent edit.\n", TestContext.Current.CancellationToken);
+        var concurrent = await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken);
 
         var result = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
 
         Assert.False(result.Ok);
         Assert.Contains("BaseHashMismatch", result.Error);
-        Assert.Equal(concurrent, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(concurrent, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class RepoPatchApplyServiceTests
 
         Assert.False(result.Ok);
         Assert.Contains("ResultHashMismatch", result.Error);
-        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class RepoPatchApplyServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await execution);
 
         Assert.True(verificationReached);
-        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class RepoPatchApplyServiceTests
         var outsideRoot = Path.Combine(Path.GetTempPath(), "beacon-repo-patch-outside-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outsideRoot);
         var outsideFile = Path.Combine(outsideRoot, "protected.md");
-        await File.WriteAllTextAsync(outsideFile, before);
+        await File.WriteAllTextAsync(outsideFile, before, TestContext.Current.CancellationToken);
         var projectFile = Path.Combine(repo.ProjectRoot, path);
         File.Delete(projectFile);
 
@@ -172,7 +172,7 @@ public sealed class RepoPatchApplyServiceTests
 
             Assert.False(result.Ok);
             Assert.Contains("UnsafeDocumentationPath", result.Error);
-            Assert.Equal(before, await File.ReadAllTextAsync(outsideFile));
+            Assert.Equal(before, await File.ReadAllTextAsync(outsideFile, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -195,7 +195,7 @@ public sealed class RepoPatchApplyServiceTests
         var outsideRoot = Path.Combine(Path.GetTempPath(), "beacon-repo-patch-outside-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outsideRoot);
         var outsideFile = Path.Combine(outsideRoot, "guide.md");
-        await File.WriteAllTextAsync(outsideFile, before);
+        await File.WriteAllTextAsync(outsideFile, before, TestContext.Current.CancellationToken);
         var projectDocs = Path.Combine(repo.ProjectRoot, "docs");
         Directory.Delete(projectDocs, recursive: true);
 
@@ -216,7 +216,7 @@ public sealed class RepoPatchApplyServiceTests
 
             Assert.False(result.Ok);
             Assert.Contains("UnsafeDocumentationPath", result.Error);
-            Assert.Equal(before, await File.ReadAllTextAsync(outsideFile));
+            Assert.Equal(before, await File.ReadAllTextAsync(outsideFile, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -240,7 +240,7 @@ public sealed class RepoPatchApplyServiceTests
         var result = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
 
         Assert.True(result.Ok, result.Error);
-        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -286,13 +286,13 @@ public sealed class RepoPatchApplyServiceTests
         });
 
         // Simulate a restart after the first file was written but before completion was acknowledged.
-        await File.WriteAllTextAsync(Path.Combine(repo.ProjectRoot, firstPath), firstAfter);
+        await File.WriteAllTextAsync(Path.Combine(repo.ProjectRoot, firstPath), firstAfter, TestContext.Current.CancellationToken);
 
         var result = await _service.ExecuteAsync(repo.ProjectRoot, repo.ProjectId, payload, CancellationToken.None);
 
         Assert.True(result.Ok, result.Error);
-        Assert.Equal(firstAfter, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, firstPath)));
-        Assert.Equal(secondAfter, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, secondPath)));
+        Assert.Equal(firstAfter, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, firstPath), TestContext.Current.CancellationToken));
+        Assert.Equal(secondAfter, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, secondPath), TestContext.Current.CancellationToken));
         using var response = JsonDocument.Parse(result.Result!);
         Assert.False(response.RootElement.GetProperty("alreadyApplied").GetBoolean());
         Assert.Equal(2, response.RootElement.GetProperty("files").GetArrayLength());
@@ -332,20 +332,20 @@ public sealed class RepoPatchApplyServiceTests
 
         try
         {
-            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             Assert.False(execution.IsCompleted);
-            Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+            Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
         }
         finally
         {
             session.Dispose();
         }
 
-        var result = await execution.WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await execution.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.True(result.Ok, result.Error);
         Assert.True(progressReports >= 1);
-        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(after, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public sealed class RepoPatchApplyServiceTests
 
         Assert.False(result.Ok);
         Assert.Contains("InvalidPayload", result.Error);
-        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path)));
+        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(repo.ProjectRoot, path), TestContext.Current.CancellationToken));
     }
 
     private static string Payload(

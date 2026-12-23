@@ -16,7 +16,7 @@ public sealed class AgentTaskWorktreeTests
         {
             await InitializeRepositoryAsync(repository);
             var baseSha = await GitAsync(repository, "rev-parse", "HEAD");
-            await File.WriteAllTextAsync(Path.Combine(repository, "README.md"), "local uncommitted edit\n");
+            await File.WriteAllTextAsync(Path.Combine(repository, "README.md"), "local uncommitted edit\n", TestContext.Current.CancellationToken);
 
             var projectId = Guid.NewGuid();
             var taskId = Guid.NewGuid();
@@ -33,11 +33,11 @@ public sealed class AgentTaskWorktreeTests
             Assert.Equal($"beacon/task/{taskId:N}", workspace.BranchName);
             Assert.Contains(Path.Combine("worktrees", projectId.ToString("N")),
                 workspace.RecoveryPath, StringComparison.Ordinal);
-            Assert.Equal("committed base\n", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md")));
+            Assert.Equal("committed base\n", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "README.md"), TestContext.Current.CancellationToken));
             Assert.Equal(baseSha, await GitAsync(workspace.RecoveryPath, "rev-parse", "HEAD"));
-            Assert.Equal("local uncommitted edit\n", await File.ReadAllTextAsync(Path.Combine(repository, "README.md")));
+            Assert.Equal("local uncommitted edit\n", await File.ReadAllTextAsync(Path.Combine(repository, "README.md"), TestContext.Current.CancellationToken));
 
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "completed actor work\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-output.txt"), "completed actor work\n", TestContext.Current.CancellationToken);
             var completed = await workspace.CompleteChangesAsync("ProjectBeacon: complete task actor", CancellationToken.None);
             Assert.True(completed.Success, completed.Error);
             Assert.Matches("^[0-9a-f]{40}$", completed.CommitSha ?? string.Empty);
@@ -53,7 +53,7 @@ public sealed class AgentTaskWorktreeTests
             Assert.Equal(workspace.RecoveryPath, reopenedWorkspace.RecoveryPath);
             Assert.Equal(workspace.BranchName, reopenedWorkspace.BranchName);
             Assert.Equal("completed actor work\n",
-                await File.ReadAllTextAsync(Path.Combine(reopenedWorkspace.WorkingDirectory, "agent-output.txt")));
+                await File.ReadAllTextAsync(Path.Combine(reopenedWorkspace.WorkingDirectory, "agent-output.txt"), TestContext.Current.CancellationToken));
             Assert.Equal(completed.CommitSha,
                 await GitAsync(reopenedWorkspace.RecoveryPath, "rev-parse", "HEAD"));
         }
@@ -79,7 +79,7 @@ public sealed class AgentTaskWorktreeTests
             await GitAsync(repository, "remote", "add", "origin", origin);
             await GitAsync(repository, "push", "-u", "origin", "main");
 
-            await File.WriteAllTextAsync(Path.Combine(repository, "after-deployment.txt"), "later remote change\n");
+            await File.WriteAllTextAsync(Path.Combine(repository, "after-deployment.txt"), "later remote change\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "after-deployment.txt");
             await GitAsync(repository, "commit", "-m", "advance production branch");
             await GitAsync(repository, "push", "origin", "main");
@@ -120,7 +120,7 @@ public sealed class AgentTaskWorktreeTests
             await GitAsync(parent, "init", "--bare", origin);
             await GitAsync(repository, "remote", "add", "origin", origin);
             await GitAsync(repository, "push", "-u", "origin", "main");
-            await File.WriteAllTextAsync(Path.Combine(repository, "second.txt"), "next commit\n");
+            await File.WriteAllTextAsync(Path.Combine(repository, "second.txt"), "next commit\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "second.txt");
             await GitAsync(repository, "commit", "-m", "advance main");
             await GitAsync(repository, "push", "origin", "main");
@@ -165,7 +165,7 @@ public sealed class AgentTaskWorktreeTests
 
             await GitAsync(repository, "checkout", "--orphan", "replacement");
             await GitAsync(repository, "rm", "-rf", ".");
-            await File.WriteAllTextAsync(Path.Combine(repository, "replacement.txt"), "rewritten history\n");
+            await File.WriteAllTextAsync(Path.Combine(repository, "replacement.txt"), "rewritten history\n", TestContext.Current.CancellationToken);
             await GitAsync(repository, "add", "replacement.txt");
             await GitAsync(repository, "commit", "-m", "replace branch history");
             await GitAsync(repository, "push", "--force", "origin", "HEAD:main");
@@ -199,7 +199,7 @@ public sealed class AgentTaskWorktreeTests
             Assert.Null(created.Error);
 
             var workspace = created.Worktree!;
-            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "unfinished.txt"), "keep this work\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "unfinished.txt"), "keep this work\n", TestContext.Current.CancellationToken);
             await workspace.DisposeAsync();
 
             Assert.Equal(
@@ -208,7 +208,7 @@ public sealed class AgentTaskWorktreeTests
             Assert.Equal(string.Empty,
                 await GitAsync(workspace.RecoveryPath, "status", "--porcelain", "--untracked-files=all"));
             Assert.Equal("keep this work\n",
-                await File.ReadAllTextAsync(Path.Combine(workspace.RecoveryPath, "unfinished.txt")));
+                await File.ReadAllTextAsync(Path.Combine(workspace.RecoveryPath, "unfinished.txt"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -307,13 +307,13 @@ public sealed class AgentTaskWorktreeTests
         var path = Path.Combine(Path.GetTempPath(), "beacon-workstation-settings-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            await File.WriteAllTextAsync(path, "{\"workspaceMode\":\"Snapshot\"}");
+            await File.WriteAllTextAsync(path, "{\"workspaceMode\":\"Snapshot\"}", TestContext.Current.CancellationToken);
             var (legacy, legacyError) = WorkstationSettings.TryRead(path);
             Assert.Null(legacyError);
             Assert.Equal(WorkstationWorkspaceMode.Branch, legacy.WorkspaceMode);
             Assert.False(legacy.WorkspaceModeConfigured);
 
-            await File.WriteAllTextAsync(path, "{\"workspaceMode\":\"Snapshot\",\"workspaceModeConfigured\":true}");
+            await File.WriteAllTextAsync(path, "{\"workspaceMode\":\"Snapshot\",\"workspaceModeConfigured\":true}", TestContext.Current.CancellationToken);
             var (explicitSnapshot, explicitError) = WorkstationSettings.TryRead(path);
             Assert.Null(explicitError);
             Assert.Equal(WorkstationWorkspaceMode.Snapshot, explicitSnapshot.WorkspaceMode);
@@ -348,8 +348,7 @@ public sealed class AgentTaskWorktreeTests
             Assert.NotNull(created.Worktree);
             await using var workspace = created.Worktree!;
 
-            await File.WriteAllTextAsync(
-                Path.Combine(workspace.WorkingDirectory, "task-output.txt"), "merged task output\n");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "task-output.txt"), "merged task output\n", TestContext.Current.CancellationToken);
             var source = await workspace.CompleteChangesAsync(
                 "ProjectBeacon: complete task", CancellationToken.None);
             Assert.True(source.Success, source.Error);
@@ -375,7 +374,7 @@ public sealed class AgentTaskWorktreeTests
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => GitAsync(repository, "rev-parse", "--verify", $"refs/heads/{workspace.BranchName}"));
             Assert.Equal("merged task output\n",
-                await File.ReadAllTextAsync(Path.Combine(repository, "task-output.txt")));
+                await File.ReadAllTextAsync(Path.Combine(repository, "task-output.txt"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -421,11 +420,10 @@ public sealed class AgentTaskWorktreeTests
 
             dirty = await CreateLandedTaskAsync(Guid.NewGuid(), "dirty-output.txt");
             await dirty.DisposeAsync();
-            await File.WriteAllTextAsync(Path.Combine(dirty.RecoveryPath, "uncommitted-after-land.txt"), "keep me\n");
+            await File.WriteAllTextAsync(Path.Combine(dirty.RecoveryPath, "uncommitted-after-land.txt"), "keep me\n", TestContext.Current.CancellationToken);
 
             advanced = await CreateLandedTaskAsync(Guid.NewGuid(), "advanced-output.txt");
-            await File.WriteAllTextAsync(
-                Path.Combine(advanced.WorkingDirectory, "new-work-after-land.txt"), "new task work\n");
+            await File.WriteAllTextAsync(Path.Combine(advanced.WorkingDirectory, "new-work-after-land.txt"), "new task work\n", TestContext.Current.CancellationToken);
             var laterCommit = await advanced.CompleteChangesAsync(
                 "ProjectBeacon: new work after landing", CancellationToken.None);
             Assert.True(laterCommit.Success, laterCommit.Error);

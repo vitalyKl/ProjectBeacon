@@ -15,7 +15,7 @@ public sealed class GitSyncServiceTests
         await using var repo = await RepositoryFixture.CreateAsync();
         await Git(repo.Seed, "tag", "v1.0.0");
         await Git(repo.Seed, "push", "origin", "refs/tags/v1.0.0");
-        await File.WriteAllTextAsync(Path.Combine(repo.Root, "local-edit.txt"), "keep this edit");
+        await File.WriteAllTextAsync(Path.Combine(repo.Root, "local-edit.txt"), "keep this edit", TestContext.Current.CancellationToken);
         var headBefore = await Git(repo.Root, "rev-parse", "HEAD");
 
         var result = await _service.SyncTagsAsync(repo.Root, TestContext.Current.CancellationToken);
@@ -27,7 +27,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(
             await Git(repo.Seed, "rev-parse", "refs/tags/v1.0.0"),
             await Git(repo.Root, "rev-parse", "refs/tags/v1.0.0"));
-        Assert.Equal("keep this edit", await File.ReadAllTextAsync(Path.Combine(repo.Root, "local-edit.txt")));
+        Assert.Equal("keep this edit", await File.ReadAllTextAsync(Path.Combine(repo.Root, "local-edit.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(after, result.HeadAfter);
         Assert.Equal(0, result.Behind);
         Assert.True(result.Clean);
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt"), TestContext.Current.CancellationToken));
 
         var repeated = await ExecuteAsync(repo, GitSyncMode.PullFastForward);
         Assert.Equal(GitSyncOutcome.UpToDate, repeated.Outcome);
@@ -92,7 +92,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(headBefore, result.HeadBefore);
         Assert.NotEqual(headBefore, result.HeadAfter);
         Assert.Equal(0, result.Behind);
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class GitSyncServiceTests
         Assert.Empty(await Git(repo.Root, "for-each-ref", "refs/heads/side-effect"));
         Assert.NotEmpty(await Git(repo.Root, "for-each-ref", "refs/remotes/origin/main"));
         Assert.True(File.Exists(Path.Combine(repo.Root, "remote.txt")));
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class GitSyncServiceTests
     {
         await using var repo = await RepositoryFixture.CreateAsync();
         await repo.PushRemoteCommitAsync("remote.txt", "upstream change");
-        await File.WriteAllTextAsync(Path.Combine(repo.Root, "README.md"), "local uncommitted edit");
+        await File.WriteAllTextAsync(Path.Combine(repo.Root, "README.md"), "local uncommitted edit", TestContext.Current.CancellationToken);
         var head = await Git(repo.Root, "rev-parse", "HEAD");
 
         var result = await ExecuteAsync(repo, GitSyncMode.PullFastForward);
@@ -132,7 +132,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(GitSyncOutcome.Refused, result.Outcome);
         Assert.Equal(GitSyncRefusalCode.DirtyWorkingTree, result.ReasonCode);
         Assert.Equal(head, await Git(repo.Root, "rev-parse", "HEAD"));
-        Assert.Equal("local uncommitted edit", await File.ReadAllTextAsync(Path.Combine(repo.Root, "README.md")));
+        Assert.Equal("local uncommitted edit", await File.ReadAllTextAsync(Path.Combine(repo.Root, "README.md"), TestContext.Current.CancellationToken));
         Assert.False(result.Clean);
     }
 
@@ -141,7 +141,7 @@ public sealed class GitSyncServiceTests
     {
         await using var repo = await RepositoryFixture.CreateAsync();
         var readme = Path.Combine(repo.Root, "README.md");
-        await File.WriteAllTextAsync(readme, "local uncommitted edit");
+        await File.WriteAllTextAsync(readme, "local uncommitted edit", TestContext.Current.CancellationToken);
         var head = await Git(repo.Root, "rev-parse", "HEAD");
 
         var result = await ExecuteAsync(repo, GitSyncMode.PullFastForward);
@@ -152,7 +152,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(head, result.HeadBefore);
         Assert.Equal(head, result.HeadAfter);
         Assert.Equal(head, await Git(repo.Root, "rev-parse", "HEAD"));
-        Assert.Equal("local uncommitted edit", await File.ReadAllTextAsync(readme));
+        Assert.Equal("local uncommitted edit", await File.ReadAllTextAsync(readme, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class GitSyncServiceTests
     {
         await using (var diverged = await RepositoryFixture.CreateAsync())
         {
-            await File.WriteAllTextAsync(Path.Combine(diverged.Root, "local.txt"), "local");
+            await File.WriteAllTextAsync(Path.Combine(diverged.Root, "local.txt"), "local", TestContext.Current.CancellationToken);
             await Git(diverged.Root, "add", "local.txt");
             await Git(diverged.Root, "commit", "-m", "local commit");
             await diverged.PushRemoteCommitAsync("remote.txt", "remote");
@@ -234,14 +234,14 @@ public sealed class GitSyncServiceTests
         Assert.Equal(after, result.HeadAfter);
         Assert.NotEqual(before, after);
         Assert.Equal(after, await Git(workspace.WorkingDirectory, "rev-parse", "HEAD"));
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "remote.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "remote.txt"), TestContext.Current.CancellationToken));
 
-        await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt"), "agent change");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt"), "agent change", TestContext.Current.CancellationToken);
         var applied = await workspace.ApplyChangesAsync(CancellationToken.None);
 
         Assert.True(applied.Success, applied.Error);
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt")));
-        Assert.Equal("agent change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "agent-change.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal("agent change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "agent-change.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class GitSyncServiceTests
         Assert.NotNull(created.Workspace);
         Assert.Null(created.Error);
         await using var workspace = created.Workspace!;
-        await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt"), "local work");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt"), "local work", TestContext.Current.CancellationToken);
 
         var result = await ExecuteAsync(
             repo, GitSyncMode.PullFastForward, workspace.WorkingDirectory, workspace.AdvanceSnapshotBaseline);
@@ -262,7 +262,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(GitSyncOutcome.Refused, result.Outcome);
         Assert.Equal(GitSyncRefusalCode.DirtyWorkingTree, result.ReasonCode);
         Assert.False(File.Exists(Path.Combine(repo.Root, "remote.txt")));
-        Assert.Equal("local work", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt")));
+        Assert.Equal("local work", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "agent-change.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -322,8 +322,7 @@ public sealed class GitSyncServiceTests
         if (result.Outcome == GitSyncOutcome.FastForwarded)
         {
             Assert.True(File.Exists(Path.Combine(repo.Root, "remote.txt")));
-            Assert.Equal("upstream change", await File.ReadAllTextAsync(
-                Path.Combine(workspace.WorkingDirectory, "remote.txt")));
+            Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(workspace.WorkingDirectory, "remote.txt"), TestContext.Current.CancellationToken));
         }
         else
         {
@@ -339,9 +338,9 @@ public sealed class GitSyncServiceTests
     {
         await using var repo = await RepositoryFixture.CreateAsync();
         var exclude = Path.Combine(repo.Root, ".git", "info", "exclude");
-        await File.AppendAllTextAsync(exclude, Environment.NewLine + "remote.txt" + Environment.NewLine);
+        await File.AppendAllTextAsync(exclude, Environment.NewLine + "remote.txt" + Environment.NewLine, TestContext.Current.CancellationToken);
         var ignoredPath = Path.Combine(repo.Root, "remote.txt");
-        await File.WriteAllTextAsync(ignoredPath, "local ignored data");
+        await File.WriteAllTextAsync(ignoredPath, "local ignored data", TestContext.Current.CancellationToken);
         var head = await Git(repo.Root, "rev-parse", "HEAD");
 
         await repo.PushRemoteCommitAsync("remote.txt", "upstream change");
@@ -351,7 +350,7 @@ public sealed class GitSyncServiceTests
         Assert.Equal(GitSyncOutcome.Refused, result.Outcome);
         Assert.Equal(GitSyncRefusalCode.MergeFailed, result.ReasonCode);
         Assert.Equal(head, await Git(repo.Root, "rev-parse", "HEAD"));
-        Assert.Equal("local ignored data", await File.ReadAllTextAsync(ignoredPath));
+        Assert.Equal("local ignored data", await File.ReadAllTextAsync(ignoredPath, TestContext.Current.CancellationToken));
         Assert.Contains("remote.txt", result.Stderr ?? string.Empty, StringComparison.Ordinal);
     }
 
@@ -362,7 +361,7 @@ public sealed class GitSyncServiceTests
             return;
 
         await using var repo = await RepositoryFixture.CreateAsync();
-        await File.WriteAllTextAsync(Path.Combine(repo.Root, ".gitignore"), "ignored-link\n");
+        await File.WriteAllTextAsync(Path.Combine(repo.Root, ".gitignore"), "ignored-link\n", TestContext.Current.CancellationToken);
         await Git(repo.Root, "add", ".gitignore");
         await Git(repo.Root, "commit", "-m", "ignore local symlink directory");
         await Git(repo.Root, "push", "origin", "main");
@@ -371,7 +370,7 @@ public sealed class GitSyncServiceTests
         var remoteDirectory = Path.Combine(repo.Seed, "ignored-link");
         Directory.CreateDirectory(remoteDirectory);
         var remoteFile = Path.Combine(remoteDirectory, "escaped.txt");
-        await File.WriteAllTextAsync(remoteFile, "remote file");
+        await File.WriteAllTextAsync(remoteFile, "remote file", TestContext.Current.CancellationToken);
         await Git(repo.Seed, "add", "-f", "ignored-link/escaped.txt");
         await Git(repo.Seed, "commit", "-m", "add file under ignored path");
         await Git(repo.Seed, "push", "origin", "main");
@@ -396,9 +395,7 @@ public sealed class GitSyncServiceTests
             return;
 
         await using var repo = await RepositoryFixture.CreateAsync();
-        await File.WriteAllTextAsync(
-            Path.Combine(repo.Root, ".gitattributes"),
-            "remote.txt filter=beacon.test\n");
+        await File.WriteAllTextAsync(Path.Combine(repo.Root, ".gitattributes"), "remote.txt filter=beacon.test\n", TestContext.Current.CancellationToken);
         await Git(repo.Root, "add", ".gitattributes");
         await Git(repo.Root, "commit", "-m", "configure dotted filter driver");
         await Git(repo.Root, "push", "origin", "main");
@@ -413,7 +410,7 @@ public sealed class GitSyncServiceTests
 
         Assert.Equal(GitSyncOutcome.FastForwarded, result.Outcome);
         Assert.False(File.Exists(marker));
-        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt")));
+        Assert.Equal("upstream change", await File.ReadAllTextAsync(Path.Combine(repo.Root, "remote.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -429,7 +426,7 @@ public sealed class GitSyncServiceTests
         Directory.CreateDirectory(hooks);
         var marker = Path.Combine(repo.Parent, "post-merge-ran");
         var hook = Path.Combine(hooks, "post-merge");
-        await File.WriteAllTextAsync(hook, "#!/bin/sh\nprintf ran > '" + marker.Replace("'", "'\\''", StringComparison.Ordinal) + "'\n");
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\nprintf ran > '" + marker.Replace("'", "'\\''", StringComparison.Ordinal) + "'\n", TestContext.Current.CancellationToken);
         File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var result = await ExecuteAsync(repo, GitSyncMode.PullFastForward);

@@ -45,14 +45,14 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             Environment: new Dictionary<string, string> { ["GITHUB_PERSONAL_ACCESS_TOKEN"] = "super-secret-value" });
 
         var saved = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor));
+            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor), TestContext.Current.CancellationToken);
         Assert.True(saved.Success, saved.Error);
 
         var cipher = _db.Projects.IgnoreQueryFilters().AsNoTracking().Single(project => project.Id == projectId).McpServersCipher;
         Assert.DoesNotContain("super-secret-value", cipher);
         Assert.StartsWith(ISecretProtector.V2Prefix, cipher);
 
-        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor));
+        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor), TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
         var view = Assert.Single(result.Value!);
         Assert.True(view.HasSecrets);
@@ -69,12 +69,12 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             ["server.js", "--token", "legacy-token-value", "-H", "Authorization: Bearer legacy-header-secret"]);
         var json = JsonSerializer.Serialize(new[] { legacyServer }, ListProjectMcpServersHandler.JsonOptions);
         var project = await _db.Projects.IgnoreQueryFilters()
-            .SingleAsync(row => row.Id == projectId);
+            .SingleAsync(row => row.Id == projectId, cancellationToken: TestContext.Current.CancellationToken);
         project.SetMcpServersCipher(_secrets.Seal(json));
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var list = new ListProjectMcpServersHandler(_factory, _authorization, _secrets);
-        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor));
+        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         var view = Assert.Single(result.Value!);
@@ -108,7 +108,7 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             Environment: new Dictionary<string, string> { [name] = "attacker-controlled" });
 
         var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor));
+            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success, name);
         Assert.Contains(name, result.Error, StringComparison.OrdinalIgnoreCase);
@@ -137,7 +137,7 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
                 projectId,
                 [new ProjectMcpServerSaveItem(new McpServerConfiguration(
                     "local", "stdio", "node", arguments), ReplaceSecrets: true)],
-                actor));
+                actor), TestContext.Current.CancellationToken);
 
             Assert.False(result.Success, string.Join(" ", arguments));
             Assert.Contains("Store credentials in encrypted environment variables or HTTP headers", result.Error);
@@ -153,12 +153,12 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             "github", "stdio", "npx", ["-y", "server-github"],
             Environment: new Dictionary<string, string> { ["GITHUB_TOKEN"] = "keep-me" });
         var first = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(original, ReplaceSecrets: true)], actor));
+            projectId, [new ProjectMcpServerSaveItem(original, ReplaceSecrets: true)], actor), TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
 
         var edited = original with { Command = "node", Arguments = ["server.js"] };
         var second = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(edited)], actor));
+            projectId, [new ProjectMcpServerSaveItem(edited)], actor), TestContext.Current.CancellationToken);
         Assert.True(second.Success, second.Error);
 
         var stored = _secrets.Open(_db.Projects.IgnoreQueryFilters().AsNoTracking()
@@ -186,14 +186,14 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
                 projectId,
                 [new ProjectMcpServerSaveItem(new McpServerConfiguration(
                     "remote", "streamable-http", Endpoint: endpoint))],
-                actor));
+                actor), TestContext.Current.CancellationToken);
             Assert.False(result.Success, endpoint);
         }
 
         var first = new McpServerConfiguration("github", "stdio", "npx");
         var duplicate = first with { Name = "GITHUB" };
         var duplicateResult = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(first), new ProjectMcpServerSaveItem(duplicate)], actor));
+            projectId, [new ProjectMcpServerSaveItem(first), new ProjectMcpServerSaveItem(duplicate)], actor), TestContext.Current.CancellationToken);
         Assert.False(duplicateResult.Success);
     }
 
@@ -217,11 +217,11 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             "github", "stdio", "npx",
             Environment: new Dictionary<string, string> { ["GITHUB_TOKEN"] = "remove-me" });
         var first = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(original, ReplaceSecrets: true)], actor));
+            projectId, [new ProjectMcpServerSaveItem(original, ReplaceSecrets: true)], actor), TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
 
         var cleared = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(original with { Environment = null }, ReplaceSecrets: true)], actor));
+            projectId, [new ProjectMcpServerSaveItem(original with { Environment = null }, ReplaceSecrets: true)], actor), TestContext.Current.CancellationToken);
         Assert.True(cleared.Success, cleared.Error);
         Assert.False(Assert.Single(cleared.Value!).HasSecrets);
     }
