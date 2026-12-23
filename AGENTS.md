@@ -85,7 +85,7 @@ Do not make page-specific colors, radii, or spacing. Do not add a second token o
 
 ## Style
 
-C# 12, `Nullable enable`, `ImplicitUsings enable`. No comments unless the code is non-obvious. Match existing naming and file layout.
+C# 12, `Nullable enable`, `ImplicitUsings enable`. No comments unless the code is non-obvious. Match existing naming and file layout. The solution builds with zero warnings: `TreatWarningsAsErrors` is on in `Directory.Build.props`. Do not add `NoWarn` entries or `#pragma` suppressions without a justification comment; clear the warning instead.
 
 ## Commands
 

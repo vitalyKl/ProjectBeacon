@@ -5,6 +5,12 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- Zero-warning policy: the solution builds with zero compiler/analyzer warnings
+         in Debug and Release (waves 1-5, PRs #655-#659), so warnings are errors and new
+         ones cannot accumulate. Escape hatches are documented exceptions only: per-project
+         NoWarn entries with justification comments, and #pragma with a stated reason.
+         Prefer clearing a warning over suppressing it. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'ProjectBeacon.Domain' AND '$(MSBuildProjectName)' != 'ProjectBeacon.Domain.Tests' AND '$(MSBuildProjectName)' != 'ProjectBeacon.Infrastructure' AND '$(MSBuildProjectName)' != 'ProjectBeacon.Cli' AND '$(MSBuildProjectName)' != 'ProjectBeacon.Cli.Tests' AND '$(MSBuildProjectName)' != 'ProjectBeacon.Application' AND '$(MSBuildProjectName)' != 'ProjectBeacon.OpsAgent' AND '$(MSBuildProjectName)' != 'ProjectBeacon.DockerLogProxy'">
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
