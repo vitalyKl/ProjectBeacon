@@ -14,11 +14,17 @@ COPY ProjectBeacon.Web/ProjectBeacon.Web.csproj ProjectBeacon.Web/
 COPY ProjectBeacon.Worker/ProjectBeacon.Worker.csproj ProjectBeacon.Worker/
 COPY ProjectBeacon.OpsAgent/ProjectBeacon.OpsAgent.csproj ProjectBeacon.OpsAgent/
 COPY ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj ProjectBeacon.DockerLogProxy/
+COPY . .
+# Restore only after COPY . . has brought in the full source tree. The SDK adds the
+# implicit Microsoft.AspNetCore.App.Internal.Assets package reference (carrier of the
+# Blazor _framework static web assets: blazor.web.js, blazor.server.js, etc.) only while
+# the project sources are present. Restoring against the bare .csproj files before COPY
+# silently omits it, so the published image has no wwwroot/_framework: blazor.web.js 404s
+# at runtime and the deploy static-web-assets gate (deploy/compose/upgrade.sh step 5c) fails.
 RUN dotnet restore ProjectBeacon.Web/ProjectBeacon.Web.csproj
 RUN dotnet restore ProjectBeacon.Worker/ProjectBeacon.Worker.csproj
 RUN dotnet restore ProjectBeacon.OpsAgent/ProjectBeacon.OpsAgent.csproj
 RUN dotnet restore ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj
-COPY . .
 ARG BEACON_GIT_SHA=unknown
 ARG BEACON_VERSION=0.1.0
 RUN dotnet publish ProjectBeacon.Web/ProjectBeacon.Web.csproj -c Release -o /app --no-restore \
