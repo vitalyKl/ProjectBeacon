@@ -3855,3 +3855,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `CreateProjectHandler` now rejects non-Human actors before opening the organization-scoped creation flow, even when an API token carries its creator's `UserId` metadata.
 - The legacy no-`AuthorizationService` fallback also requires `ActorType.Human`; it cannot interpret the token owner as an organization administrator.
 - Added regression coverage with an API token whose creator is an Org Owner and the fallback authorization service absent. The handler returns Forbidden and writes neither Project nor ProjectMember.
+
+### Enforce the zero-warning policy (wave 6)
+
+- `TreatWarningsAsErrors` is now enabled solution-wide (`Directory.Build.props`). Waves 1–5 (PRs #655–#659) cleared every diagnostic family that was not a documented suppression — the blocking and obsolete-API diagnostics, production and test nullable-reference warnings, and xUnit1051 — and both Debug and Release now build with zero warnings, so warnings are errors and new ones cannot accumulate.
+- The `--exclude-diagnostics xUnit1051` escape on the format gates is removed from `ci.yml` and `release.yml`; the gates now run without exclusions.
+- Escape hatches remain documented exceptions only: the existing per-project `NoWarn` entries (AD0001 analyzer-crash workaround in API, NU1608 version conflict in Infrastructure, CS0436/CS8669/BL0013 in Web) and the single `#pragma warning disable xUnit1051` in `EvalCheckTests` (that assertion requires the asserted cancellation to come from the production kill path). New suppressions require a justification comment; prefer clearing the warning.
+- Enforcement only: no production or test behavior changed. Any new warning anywhere in the solution now fails the build in every lane.
