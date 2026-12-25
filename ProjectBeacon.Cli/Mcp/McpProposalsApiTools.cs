@@ -11,7 +11,7 @@ internal static partial class McpApiTools
     private static IEnumerable<McpTool> ProposalTools() =>
     [
         new(McpToolNames.KnowledgePropose,
-            "Submit a revision-bound content proposal for human review. Use Update for existing content. ContextSection Update accepts either the full title/bodyMarkdown payload or an AST heading edits array: [{ heading: '## Exact heading', op is one of 'replace', 'insert_after' or 'delete'; content is '...' }]. Headings must match one unique Markdown AST heading (not a fenced-code example); replace preserves the heading, insert_after appends after the whole section, delete removes the section and nested headings, and Delete edits use empty content. Create is supported only for a new Milestone (omit targetId, use baseRevision 0); Delete is supported for reviewed ContextSection/Milestone and accepted Decision/active Constraint targets (use the exact current baseRevision and payload {}). Existing Proposed Decision/Constraint and NeedsReview ContextSection creation remain on their existing tools. RepoPatch is Update-only and requires a valid unified diff plus a files manifest with gitPath, projectPath, baseHash and resultHash; use hash_file/hash_text for exact SHA-256 digests. The proposal is scoped to the current Actor subtask and never applies content itself.",
+            "Submit a revision-bound content proposal for human review. targetKind: ContextSection, Decision, Constraint, Milestone, ProjectDescription, TaskDescription or RepoPatch. Use Update for existing content. ContextSection Update accepts either the full title/bodyMarkdown payload or an AST heading edits array: [{ heading: '## Exact heading', op is one of 'replace', 'insert_after' or 'delete'; content is '...' }]. Headings must match one unique Markdown AST heading (not a fenced-code example); replace preserves the heading, insert_after appends after the whole section, delete removes the section and nested headings, and Delete edits use empty content. Create is supported only for a new Milestone (omit targetId, use baseRevision 0); Delete is supported for reviewed ContextSection/Milestone and accepted Decision/active Constraint targets (use the exact current baseRevision and payload {}). Existing Proposed Decision/Constraint and NeedsReview ContextSection creation remain on their existing tools. RepoPatch is Update-only and requires a valid unified diff plus a files manifest with gitPath, projectPath, baseHash and resultHash; use hash_file/hash_text for exact SHA-256 digests. The proposal is scoped to the current Actor subtask and never applies content itself.",
             () => Props(
                 ("targetKind", "string", true),
                 ("targetId", "string", false),
@@ -47,7 +47,8 @@ internal static partial class McpApiTools
         var targetKind = Text(args, "targetKind");
         if (!Enum.TryParse<ContentTargetKind>(targetKind, ignoreCase: true, out var kind)
             || !Enum.IsDefined(kind))
-            return new McpToolText(true, "targetKind must be a supported ContentTargetKind.");
+            return new McpToolText(true,
+                $"targetKind must be one of: {string.Join(", ", Enum.GetNames<ContentTargetKind>())}.");
 
         var operation = Text(args, "operation");
         if (string.IsNullOrWhiteSpace(operation))

@@ -13,7 +13,9 @@ public sealed class BuiltInAgentProfilesTests
         {
             McpToolNames.SubtaskReportResult,
             McpToolNames.PipelineFailSubtask,
-            McpToolNames.WorkspaceWrite
+            McpToolNames.WorkspaceCreateNote,
+            McpToolNames.WorkspaceAppendNote,
+            McpToolNames.WorkspaceReplaceNote
         };
 
         foreach (var profile in BuiltInAgentProfiles.All)

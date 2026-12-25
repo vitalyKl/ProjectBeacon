@@ -59,6 +59,13 @@ public sealed class HarnessApiAuthorizationTests
             [McpToolNames.WorkspaceIndex]));
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Post, $"/v1/tasks/{_taskId:D}/workspace", _taskId, _subtaskId,
+            [McpToolNames.WorkspaceCreateNote]));
+        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
+            HttpMethods.Post, $"/v1/tasks/{_taskId:D}/workspace", _taskId, _subtaskId,
+            [McpToolNames.WorkspaceAppendNote]));
+        // Allowlists persisted before the workspace note split still grant the legacy name.
+        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
+            HttpMethods.Post, $"/v1/tasks/{_taskId:D}/workspace", _taskId, _subtaskId,
             [McpToolNames.WorkspaceWrite]));
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Post, resultPath, _taskId, _subtaskId));

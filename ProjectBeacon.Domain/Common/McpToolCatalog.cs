@@ -143,6 +143,12 @@ public static class McpToolNames
     public const string TaskPipelineStatus = "task_pipeline_status";
     public const string WorkspaceIndex = "workspace_index";
     public const string WorkspaceRead = "workspace_read";
+    public const string WorkspaceCreateNote = "workspace_create_note";
+    public const string WorkspaceAppendNote = "workspace_append_note";
+    public const string WorkspaceReplaceNote = "workspace_replace_note";
+    // Legacy single-tool name with no catalog descriptor: the API middleware keeps it as the
+    // POST /workspace route sentinel, and allowlists persisted before the workspace note split
+    // still grant it (PipelineToolPolicy.LegacyWorkspaceGrantCovers).
     public const string WorkspaceWrite = "workspace_write";
 }
 
@@ -193,7 +199,7 @@ public static class McpToolCatalog
             ..Api(McpToolScope.Read, ApiTokenCapability.TaskRead,
                 McpToolNames.WorkspaceIndex, McpToolNames.WorkspaceRead),
             ..Api(McpToolScope.Write, ApiTokenCapability.TaskWrite,
-                McpToolNames.WorkspaceWrite),
+                McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote),
             ..Api(McpToolScope.Read, ApiTokenCapability.TaskRead,
                 McpToolNames.VersionCheck, McpToolNames.ReleaseContext, McpToolNames.GetTaskVersionImpact),
             ..Api(McpToolScope.Write, ApiTokenCapability.TaskWrite,

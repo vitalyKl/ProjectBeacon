@@ -142,6 +142,8 @@ public static partial class McpStdioServer
 
     private static bool IsGrantedToSubtask(IReadOnlyList<string> grants, string tool)
     {
+        if (PipelineToolPolicy.LegacyWorkspaceGrantCovers(grants, tool))
+            return true;
         var aliases = McpToolCatalog.TryGet(tool, out var descriptor)
             ? descriptor!.Aliases
             : [$"beacon_{tool}"];

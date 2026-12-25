@@ -3,6 +3,7 @@ namespace ProjectBeacon.Cli.Tests;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ProjectBeacon.Cli.Mcp;
 using ProjectBeacon.Domain.Common;
 
@@ -284,8 +285,7 @@ public sealed class McpApiToolsTests
                 "task_attach_file", "task_list_attachments", "task_read_attachment"
             })
                 Assert.Contains(tool, toolsJson, StringComparison.Ordinal);
-            Assert.DoesNotContain("shell", toolsJson, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("exec", toolsJson, StringComparison.OrdinalIgnoreCase);
+            AssertNoShellOrExecTools(toolsJson);
         }
         finally
         {
@@ -969,6 +969,21 @@ public sealed class McpApiToolsTests
             if (node is not null)
                 frames.Add(node);
         }
+    }
+
+    // Catalog guard: the tools list must not advertise shell/exec capabilities. A raw
+    // "exec" substring check also trips on legitimate prose (the Executing pipeline
+    // stage), so prose is checked whole-word and tool names are checked by substring.
+    private static void AssertNoShellOrExecTools(string toolsJson)
+    {
+        Assert.DoesNotContain("shell", toolsJson, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Regex.IsMatch(toolsJson, @"(?i)\bexec\b"),
+            "The tool catalog must not advertise exec-style capabilities.");
+        var tools = JsonNode.Parse(toolsJson)?["result"]?["tools"]?.AsArray();
+        Assert.NotNull(tools);
+        Assert.All(tools!, tool =>
+            Assert.DoesNotContain("exec", tool?["name"]?.GetValue<string>() ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

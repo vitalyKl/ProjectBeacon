@@ -13,7 +13,7 @@ internal static partial class McpApiTools
             () => Props(("projectId", "string", false)), ConstraintsList),
         new(McpToolNames.GetConstraint, "Get one project constraint by ID.",
             () => Props(("constraintId", "string", true), ("projectId", "string", false)), ConstraintGet),
-        new(McpToolNames.ConstraintPropose, "Propose a new constraint. It remains Proposed until a human activates it.",
+        new(McpToolNames.ConstraintPropose, "Propose a new constraint. kind: Must, MustNot, Security, Compliance. It remains Proposed until a human activates it.",
             () => Props(("body", "string", true), ("kind", "string", true), ("projectId", "string", false)), ConstraintPropose),
         new(McpToolNames.CreateConstraint, "Create a constraint (human operation). kind: Must, MustNot, Security, Compliance.",
             () => Props(("body", "string", true), ("kind", "string", true), ("projectId", "string", false)), ConstraintCreate),

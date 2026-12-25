@@ -84,7 +84,9 @@ public sealed partial class PipelineHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
         Assert.Equal("implementer", created.Value!.ProfileKey);
-        Assert.Contains(McpToolNames.WorkspaceWrite, created.Value.AllowedMcpTools);
+        Assert.Contains(McpToolNames.WorkspaceCreateNote, created.Value.AllowedMcpTools);
+        Assert.Contains(McpToolNames.WorkspaceAppendNote, created.Value.AllowedMcpTools);
+        Assert.Contains(McpToolNames.WorkspaceReplaceNote, created.Value.AllowedMcpTools);
         Assert.Contains(McpToolNames.TaskAttachFile, created.Value.AllowedMcpTools);
         Assert.Contains(McpToolNames.WriteFile, created.Value.AllowedMcpTools);
 

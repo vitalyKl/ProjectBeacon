@@ -28,59 +28,67 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelPipelineSessionCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var task = await db.Tasks.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
-        if (task is null)
-            return Result.Failure<PipelineStateDto>("Task not found.");
-
-        var permission = await _authorization.CanAsync(
-            db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
-            projectId: task.ProjectId, ct: ct);
-        if (!permission.Success)
-            return Result.Failure<PipelineStateDto>(permission);
-
-        // Authorize before resolving the session id so callers cannot probe sessions
-        // belonging to projects they are not allowed to control.
-        var session = await db.PipelineSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.TaskId == task.Id, ct);
-        if (session is null)
-            return Result.Failure<PipelineStateDto>("Pipeline session not found.");
-
-        var stopAcknowledgementPending = false;
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        // The production Npgsql options enable the retrying execution strategy, which does not
+        // support user-initiated transactions started outside it. Every attempt re-reads the
+        // task, permission, and session rows after clearing the change tracker.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            if (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser)
-                session.Close();
+            db.ChangeTracker.Clear();
+            var task = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
+            if (task is null)
+                return Result.Failure<PipelineStateDto>("Task not found.");
 
-            if (session.Role == PipelineRole.Actor && session.SubtaskId is { } subtaskId)
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
+
+            // Authorize before resolving the session id so callers cannot probe sessions
+            // belonging to projects they are not allowed to control.
+            var session = await db.PipelineSessions
+                .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.TaskId == task.Id, ct);
+            if (session is null)
+                return Result.Failure<PipelineStateDto>("Pipeline session not found.");
+
+            var stopAcknowledgementPending = false;
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
-                var subtask = await db.Subtasks
-                    .FirstOrDefaultAsync(s => s.Id == subtaskId && s.TaskId == task.Id, ct);
-                if (subtask is not null && subtask.Status is SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
-                    subtask.Cancel();
+                if (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser)
+                    session.Close();
+
+                if (session.Role == PipelineRole.Actor && session.SubtaskId is { } subtaskId)
+                {
+                    var subtask = await db.Subtasks
+                        .FirstOrDefaultAsync(s => s.Id == subtaskId && s.TaskId == task.Id, ct);
+                    if (subtask is not null && subtask.Status is SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
+                        subtask.Cancel();
+                }
+
+                await db.SaveChangesAsync(ct);
+                // Also cancel a still-running command if another workflow closed the session row
+                // immediately before this request arrived. Do not advance to the next Actor until
+                // the workstation has acknowledged that this Planner generation has stopped.
+                await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
+                await db.SaveChangesAsync(ct);
+                stopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandAsync(
+                    db, task.ProjectId, session.Id, ct);
+                await transaction.CommitAsync(ct);
             }
 
-            await db.SaveChangesAsync(ct);
-            // Also cancel a still-running command if another workflow closed the session row
-            // immediately before this request arrived. Do not advance to the next Actor until
-            // the workstation has acknowledged that this Planner generation has stopped.
-            await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
-            await db.SaveChangesAsync(ct);
-            stopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandAsync(
-                db, task.ProjectId, session.Id, ct);
-            await transaction.CommitAsync(ct);
-        }
+            if (_pipelineQueue is not null
+                && session.Role == PipelineRole.Planner
+                && !stopAcknowledgementPending)
+            {
+                // Pending commands are cancelled immediately; a Running Planner is advanced by
+                // CompleteCommandHandler only after its exact-generation stop acknowledgement.
+                await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
+            }
 
-        if (_pipelineQueue is not null
-            && session.Role == PipelineRole.Planner
-            && !stopAcknowledgementPending)
-        {
-            // Pending commands are cancelled immediately; a Running Planner is advanced by
-            // CompleteCommandHandler only after its exact-generation stop acknowledgement.
-            await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
-        }
-
-        return Result.Ok(await ReloadStateAsync(db, task.Id, ct));
+            return Result.Ok(await ReloadStateAsync(db, task.Id, ct));
+        });
     }
 
     private static async Task<PipelineStateDto> ReloadStateAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
@@ -105,41 +113,49 @@ public sealed class CancelSubtaskHandler : ICommandHandler<CancelSubtaskCommand,
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelSubtaskCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var task = await db.Tasks.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
-        if (task is null)
-            return Result.Failure<PipelineStateDto>("Task not found.");
+        // The production Npgsql options enable the retrying execution strategy, which does not
+        // support user-initiated transactions started outside it. Every attempt re-reads the
+        // task, permission, and subtask rows after clearing the change tracker.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            var task = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
+            if (task is null)
+                return Result.Failure<PipelineStateDto>("Task not found.");
 
-        var permission = await _authorization.CanAsync(
-            db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
-            projectId: task.ProjectId, ct: ct);
-        if (!permission.Success)
-            return Result.Failure<PipelineStateDto>(permission);
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
 
-        var subtask = await db.Subtasks
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SubtaskId && s.TaskId == task.Id, ct);
-        if (subtask is null)
-            return Result.Failure<PipelineStateDto>("Subtask not found.");
-        if (subtask.Status is SubtaskStatus.Done or SubtaskStatus.Failed)
-            return Result.Failure<PipelineStateDto>("A completed subtask cannot be cancelled.");
+            var subtask = await db.Subtasks
+                .FirstOrDefaultAsync(s => s.Id == command.Request.SubtaskId && s.TaskId == task.Id, ct);
+            if (subtask is null)
+                return Result.Failure<PipelineStateDto>("Subtask not found.");
+            if (subtask.Status is SubtaskStatus.Done or SubtaskStatus.Failed)
+                return Result.Failure<PipelineStateDto>("A completed subtask cannot be cancelled.");
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var sessions = await db.PipelineSessions
-            .Where(s => s.TaskId == task.Id && s.Role == PipelineRole.Actor && s.SubtaskId == subtask.Id)
-            .ToListAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var sessions = await db.PipelineSessions
+                .Where(s => s.TaskId == task.Id && s.Role == PipelineRole.Actor && s.SubtaskId == subtask.Id)
+                .ToListAsync(ct);
 
-        foreach (var session in sessions.Where(s =>
-            s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
-            session.Close();
+            foreach (var session in sessions.Where(s =>
+                s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
+                session.Close();
 
-        subtask.Cancel();
-        await db.SaveChangesAsync(ct);
-        await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            subtask.Cancel();
+            await db.SaveChangesAsync(ct);
+            await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
-        var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
-        return Result.Ok(await PipelineSupport.StateAsync(db, current, ct));
+            var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
+            return Result.Ok(await PipelineSupport.StateAsync(db, current, ct));
+        });
     }
 }
 

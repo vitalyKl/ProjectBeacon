@@ -250,7 +250,11 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
             }
 
             if (section is null)
-                return Result.Failure<TaskWorkspaceSectionDto>("Workspace section not found.", ErrorKind.NotFound);
+                return Result.Failure<TaskWorkspaceSectionDto>(
+                    mode == "replace"
+                        ? "Workspace section not found; replace requires an existing section you authored."
+                        : "Workspace section not found; create a new section with mode 'create' plus title and abstract.",
+                    ErrorKind.NotFound);
             if (section.Kind == "Report")
                 return Result.Failure<TaskWorkspaceSectionDto>("Server-generated report sections are immutable.", ErrorKind.Forbidden);
 

@@ -45,7 +45,7 @@ internal static class NativeAgentToolPolicy
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase))
             return toolName == McpToolNames.PipelineStartReview;
         if (!string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase)) return false;
-        if (toolName == McpToolNames.PipelineApprove) return true;
+        // pipeline_approve requires a verified human session; it is not a reviewer terminal tool.
         if (toolName != McpToolNames.TaskReviewVerdict || string.IsNullOrWhiteSpace(argumentsJson)) return false;
         try
         {

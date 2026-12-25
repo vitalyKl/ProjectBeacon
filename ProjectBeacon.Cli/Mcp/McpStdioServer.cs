@@ -400,7 +400,16 @@ public static partial class McpStdioServer
                 return "Actor subtask is no longer active.";
         }
 
-        var rejected = SubtaskScopeGuard.Reject(tool, paths, allowlists, explicitId);
+        // tools/list always advertises ActorReadOnlyAlwaysTools to an Actor; call-time
+        // enforcement must match that advertisement instead of rejecting via the grant.
+        var rejected = SubtaskScopeGuard.Reject(
+            tool,
+            paths,
+            allowlists,
+            explicitId,
+            string.Equals(role, "Actor", StringComparison.OrdinalIgnoreCase)
+                ? PipelineToolPolicy.ActorReadOnlyAlwaysTools
+                : null);
         if (rejected is not null)
             return rejected;
 

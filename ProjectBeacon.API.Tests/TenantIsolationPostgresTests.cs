@@ -270,7 +270,7 @@ public sealed class TenantIsolationPostgresTests : IClassFixture<PostgresFixture
             var task = TaskItem.Create("Fail actor and publish report", projectBEntity.Id);
             var subtask = Subtask.Create("Inspect the target project failure.", task.Id, projectBEntity.Id,
                 [Domain.Common.McpToolNames.WorkspaceIndex, Domain.Common.McpToolNames.WorkspaceRead,
-                 Domain.Common.McpToolNames.WorkspaceWrite]);
+                 Domain.Common.McpToolNames.WorkspaceAppendNote]);
             subtask.Start();
             var session = PipelineSession.Create(
                 task.Id, projectBEntity.Id, PipelineRole.Actor, "Actor prompt", subtask.Id);

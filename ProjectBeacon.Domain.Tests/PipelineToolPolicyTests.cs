@@ -28,6 +28,7 @@ public sealed class PipelineToolPolicyTests
         Assert.Contains(McpToolNames.GetContextNode, actor);
         Assert.Contains(McpToolNames.ListContextNodes, actor);
         Assert.DoesNotContain(McpToolNames.PipelineApprove, actor);
+        Assert.DoesNotContain(McpToolNames.PipelineApprove, PipelineToolPolicy.ToolsForRole("Review"));
         Assert.Contains(McpToolNames.KnowledgePropose, actor);
         Assert.Contains(McpToolNames.KnowledgeProposals, actor);
         Assert.Contains(McpToolNames.KnowledgeWithdraw, actor);

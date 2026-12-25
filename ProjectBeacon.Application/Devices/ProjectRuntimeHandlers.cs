@@ -83,7 +83,7 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 
             if (await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(db, request.ProjectId, ct))
                 return Result.Failure<RuntimeDiagnostics>(
-                    "A repository synchronization is pending or running for this project. Wait for GitSync to finish before changing or attaching a local directory.",
+                    "The project has an active repository operation, pipeline session, or chat. Wait for GitSync, workstation commands, and open pipeline/chat sessions to finish before changing or attaching a local directory.",
                     ErrorKind.Conflict);
 
             var orgId = await db.Projects.IgnoreQueryFilters()
@@ -242,7 +242,7 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
 
             if (await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(db, runtime.ProjectId, ct))
                 return Result.Failure(
-                    "The project repository is currently being synchronized on this workstation. Wait for GitSync to finish before detaching the runtime.",
+                    "The project has an active repository operation, pipeline session, or chat. Wait for GitSync, workstation commands, and open pipeline/chat sessions to finish before detaching the runtime.",
                     ErrorKind.Conflict);
 
             // Re-read after acquiring the project lock so concurrent detach/reattach requests

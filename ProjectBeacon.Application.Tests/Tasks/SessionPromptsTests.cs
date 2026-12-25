@@ -76,7 +76,7 @@ public sealed class SessionPromptsTests
                 McpToolNames.TaskReadAttachment,
                 McpToolNames.SubtaskReportResult,
                 McpToolNames.PipelineFailSubtask,
-                McpToolNames.WorkspaceWrite
+                McpToolNames.WorkspaceAppendNote
             ]);
         var attachmentId = Guid.NewGuid();
         var attachments = new[]

@@ -109,6 +109,19 @@ public sealed class SubtaskScopeGuardTests
     }
 
     [Fact]
+    public void AlwaysAllowedTools_BypassTheSubtaskToolGrant()
+    {
+        var lists = new[] { new SubtaskScopeGuard.Allowlist(SubtaskId, "InProgress", ["read_file"], []) };
+        var always = new[] { "task_pipeline_status" };
+
+        // Without the bypass, a tool that tools/list always advertises to an Actor would be
+        // rejected here because the narrowed subtask grant does not name it.
+        Assert.NotNull(SubtaskScopeGuard.Reject("task_pipeline_status", null, lists, SubtaskId));
+        Assert.Null(SubtaskScopeGuard.Reject("task_pipeline_status", null, lists, SubtaskId, always));
+        Assert.Null(SubtaskScopeGuard.Reject("read_file", null, lists, SubtaskId, always));
+    }
+
+    [Fact]
     public void BeaconPrefix_MatchesToolName()
     {
         var lists = new[] { new SubtaskScopeGuard.Allowlist(SubtaskId, "InProgress", ["beacon_read_file"], ["src"]) };
@@ -444,5 +457,54 @@ public sealed class SubtaskScopeGuardTests
         var lists = SubtaskScopeGuard.ParsePipeline(
             """{"subtasks": [{"id": "11111111-1111-1111-1111-111111111111", "status": "InProgress", "allowedMcpTools": [], "allowedPaths": []}]}""");
         Assert.Null(SubtaskScopeGuard.Reject("write_file", ["src/a.cs"], lists, null));
+    }
+
+    // ── Workspace note split: legacy grant compatibility ──────────────────
+
+    [Fact]
+    public void LegacyWorkspaceWriteGrant_CoversTheSplitNoteTools()
+    {
+        var lists = new[] { new SubtaskScopeGuard.Allowlist(SubtaskId, "InProgress", ["workspace_write"], []) };
+
+        Assert.Null(SubtaskScopeGuard.Reject("workspace_create_note", null, lists, null));
+        Assert.Null(SubtaskScopeGuard.Reject("workspace_append_note", null, lists, null));
+        Assert.Null(SubtaskScopeGuard.Reject("workspace_replace_note", null, lists, null));
+        Assert.NotNull(SubtaskScopeGuard.Reject("read_file", null, lists, null));
+    }
+
+    [Fact]
+    public void WorkspaceNoteTools_MatchByExactName_WithoutLegacyGrant()
+    {
+        var lists = new[] { new SubtaskScopeGuard.Allowlist(SubtaskId, "InProgress", ["workspace_append_note"], []) };
+
+        Assert.Null(SubtaskScopeGuard.Reject("workspace_append_note", null, lists, null));
+        Assert.NotNull(SubtaskScopeGuard.Reject("workspace_create_note", null, lists, null));
+        Assert.NotNull(SubtaskScopeGuard.Reject("workspace_write", null, lists, null));
+    }
+
+    [Fact]
+    public void FilterTools_LegacyWorkspaceGrant_ExposesTheSplitNoteTools()
+    {
+        // The legacy name is no longer a registered tool, so the real tools array never
+        // contains it; the guard only ever sees the three split note tools.
+        var tools = new System.Text.Json.Nodes.JsonArray
+        {
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "workspace_create_note" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "workspace_append_note" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "workspace_replace_note" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "read_file" }
+        };
+        var allowlists = new[]
+        {
+            new SubtaskScopeGuard.Allowlist(SubtaskId, "InProgress", ["workspace_write"], [])
+        };
+
+        var names = SubtaskScopeGuard.FilterTools(tools, allowlists, SubtaskId)
+            .Select(tool => tool?["name"]?.GetValue<string>())
+            .ToArray();
+
+        Assert.Equal(
+            new[] { "workspace_create_note", "workspace_append_note", "workspace_replace_note" },
+            names);
     }
 }

@@ -100,6 +100,26 @@ public sealed class McpToolCatalogTests
     }
 
     [Fact]
+    public void WorkspaceNoteTools_AreSplitApiDescriptorsAndLegacyWriteHasNoDescriptor()
+    {
+        foreach (var name in new[]
+        {
+            McpToolNames.WorkspaceCreateNote,
+            McpToolNames.WorkspaceAppendNote,
+            McpToolNames.WorkspaceReplaceNote
+        })
+        {
+            var descriptor = McpToolCatalog.Get(name);
+            Assert.Equal(McpToolScope.Write, descriptor.Scope);
+            Assert.Equal(ProjectBeacon.Domain.Enums.ApiTokenCapability.TaskWrite, descriptor.Capability);
+            Assert.Equal(McpToolHandler.Api, descriptor.Handler);
+        }
+
+        Assert.False(McpToolCatalog.TryGet(McpToolNames.WorkspaceWrite, out _));
+        Assert.False(McpToolCatalog.TryResolve(McpToolNames.WorkspaceWrite, out _));
+    }
+
+    [Fact]
     public void KnowledgeDraftTools_ReflectTheirActualHarnessTokenRequirements()
     {
         Assert.Equal(

@@ -65,7 +65,12 @@ public static class SubtaskScopeGuard
         return filtered;
     }
 
-    public static string? Reject(string tool, IReadOnlyList<string>? requestedPaths, IReadOnlyList<Allowlist> subtasks, Guid? explicitSubtaskId)
+    public static string? Reject(
+        string tool,
+        IReadOnlyList<string>? requestedPaths,
+        IReadOnlyList<Allowlist> subtasks,
+        Guid? explicitSubtaskId,
+        IReadOnlyList<string>? alwaysAllowedTools = null)
     {
         var active = Resolve(subtasks, explicitSubtaskId, out var error);
         if (error is not null)
@@ -73,7 +78,9 @@ public static class SubtaskScopeGuard
         if (active is null)
             return null;
 
-        if (active.Value.Tools.Count > 0 && !ToolAllowed(active.Value.Tools, tool))
+        if (active.Value.Tools.Count > 0 && !ToolAllowed(active.Value.Tools, tool)
+            && (alwaysAllowedTools is null
+                || !alwaysAllowedTools.Contains(tool, StringComparer.OrdinalIgnoreCase)))
             return $"tool '{tool}' is not allowed for this subtask";
 
         if (active.Value.Paths.Count == 0 || !UsesPath(tool))
@@ -120,6 +127,8 @@ public static class SubtaskScopeGuard
 
     private static bool ToolAllowed(IReadOnlyList<string> tools, string tool)
     {
+        if (PipelineToolPolicy.LegacyWorkspaceGrantCovers(tools, tool))
+            return true;
         var aliases = McpToolCatalog.TryGet(tool, out var descriptor)
             ? descriptor!.Aliases
             : [$"beacon_{tool}"];

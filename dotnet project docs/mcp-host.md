@@ -112,11 +112,11 @@ For non-human ContextRead tokens (Planner/Actor/Review), `list_context_nodes` an
 Pipeline actions that the task page has and the six database tools do not:
 
 - `pipeline_start` `{ taskId? }`
-- `pipeline_start_actor` `{ subtaskId, taskId? }`
+- `pipeline_start_actor` `{ subtaskId, taskId? }` — the dispatcher normally starts actors automatically; this manual recovery action is rejected for Actor sessions and subtask-scoped callers
 - `pipeline_launch_session` `{ sessionId }`
 - `pipeline_fail_subtask` `{ subtaskId?, reason, taskId? }` — Actor sessions default to their assigned subtask ID
 - `pipeline_start_review` `{ taskId? }`
-- `pipeline_approve` `{ note?, taskId? }`
+- `pipeline_approve` `{ note?, taskId? }` — requires a verified human session; pipeline agent tokens (Planner/Actor/Review) are rejected. Reviewers record `task_review_verdict` and the landing request; a human approves and closes
 - `pipeline_force_close` `{ reason?, taskId? }` — API token needs Admin. The actor is the authenticated principal.
 
 Agents page writes that are not `model_bind` / `model_status`:

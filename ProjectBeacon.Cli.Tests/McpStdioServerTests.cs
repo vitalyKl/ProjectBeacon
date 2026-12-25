@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Application.Common;
 using Domain.Common;
 using ProjectBeacon.Cli.Mcp;
@@ -517,7 +518,7 @@ public sealed class McpStdioServerTests
             Assert.Contains("read_file", toolNames);
             Assert.Contains("task_pipeline_status", toolNames);
             Assert.Contains("task_review_verdict", toolNames);
-            Assert.Contains("pipeline_approve", toolNames);
+            Assert.DoesNotContain("pipeline_approve", toolNames);
             Assert.Contains("get_task_version_impact", toolNames);
             Assert.Contains("version_check", toolNames);
             Assert.Contains("release_context", toolNames);
@@ -795,6 +796,54 @@ public sealed class McpStdioServerTests
             Assert.DoesNotContain(McpToolNames.ApplyPatch, names);
             Assert.DoesNotContain(McpToolNames.TaskReviewVerdict, names);
             Assert.DoesNotContain(McpToolNames.PipelineApprove, names);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task ToolsList_ActorWithLegacyWorkspaceGrantExposesTheSplitNoteTools()
+    {
+        var taskId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var subtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_SUBTASK_ID", subtaskId.ToString("D")),
+            ("BEACON_PIPELINE_ROLE", "Actor"),
+            ("BEACON_PROJECT_ID", Guid.NewGuid().ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"subtasks":[{"id":"SUBTASK_ID","status":"InProgress","allowedMcpTools":["workspace_write"],"allowedPaths":[]}]}"""
+                    .Replace("SUBTASK_ID", subtaskId.ToString("D"), StringComparison.Ordinal),
+                Encoding.UTF8,
+                "application/json")
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Single(frames);
+            var toolsJson = frames[0]["result"]!["tools"]!.ToJsonString();
+            Assert.Contains("workspace_create_note", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("workspace_append_note", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("workspace_replace_note", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"workspace_write\"", toolsJson, StringComparison.Ordinal);
         }
         finally
         {
@@ -1187,6 +1236,56 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public async Task ActorReadOnlyAlwaysTool_IsCallableInsideRestrictedSubtaskScope()
+    {
+        var taskId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var ownSubtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_SUBTASK_ID", ownSubtaskId.ToString("D")),
+            ("BEACON_PIPELINE_ROLE", "Actor"),
+            ("BEACON_PROJECT_ID", Guid.NewGuid().ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            // The narrowed grant deliberately excludes task_pipeline_status, which
+            // tools/list always advertises to an Actor.
+            var pipeline = """{"subtasks":[{"id":"SUBTASK_ID","status":"InProgress","allowedMcpTools":["read_file","subtask_report_result"],"allowedPaths":[]}]}"""
+                .Replace("SUBTASK_ID", ownSubtaskId.ToString("D"), StringComparison.Ordinal);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(pipeline, Encoding.UTF8, "application/json")
+            };
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-actor-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_pipeline_status","arguments":{}}}""");
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+
+            Assert.Single(frames);
+            var response = frames[0].ToJsonString();
+            Assert.DoesNotContain("\"isError\":true", response, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("not allowed for this subtask", response, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task ToolsList_EmptySubtaskListExposesPlannerTools()
     {
         var taskId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -1324,8 +1423,7 @@ public sealed class McpStdioServerTests
             Assert.Contains("write_file", toolsJson, StringComparison.Ordinal);
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
             Assert.Contains("apply_patch", toolsJson, StringComparison.Ordinal);
-            Assert.DoesNotContain("shell", toolsJson, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("exec", toolsJson, StringComparison.OrdinalIgnoreCase);
+            AssertNoShellOrExecTools(toolsJson);
         }
         finally
         {
@@ -1438,8 +1536,7 @@ public sealed class McpStdioServerTests
             Assert.Contains("get_tree", toolsJson, StringComparison.Ordinal);
             Assert.Contains("search_code", toolsJson, StringComparison.Ordinal);
             Assert.Contains("get_changed_scope", toolsJson, StringComparison.Ordinal);
-            Assert.DoesNotContain("shell", toolsJson, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("exec", toolsJson, StringComparison.OrdinalIgnoreCase);
+            AssertNoShellOrExecTools(toolsJson);
 
             var tree = frames[1].ToJsonString();
             Assert.Contains("# Tree (2 entries)", tree, StringComparison.Ordinal);
@@ -1904,5 +2001,20 @@ public sealed class McpStdioServerTests
             if (node is not null)
                 frames.Add(node);
         }
+    }
+
+    // Catalog guard: the tools list must not advertise shell/exec capabilities. A raw
+    // "exec" substring check also trips on legitimate prose (the Executing pipeline
+    // stage), so prose is checked whole-word and tool names are checked by substring.
+    private static void AssertNoShellOrExecTools(string toolsJson)
+    {
+        Assert.DoesNotContain("shell", toolsJson, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Regex.IsMatch(toolsJson, @"(?i)\bexec\b"),
+            "The tool catalog must not advertise exec-style capabilities.");
+        var tools = JsonNode.Parse(toolsJson)?["result"]?["tools"]?.AsArray();
+        Assert.NotNull(tools);
+        Assert.All(tools!, tool =>
+            Assert.DoesNotContain("exec", tool?["name"]?.GetValue<string>() ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase));
     }
 }

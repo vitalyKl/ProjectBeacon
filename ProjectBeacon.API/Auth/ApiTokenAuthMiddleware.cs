@@ -416,7 +416,13 @@ public sealed class ApiTokenAuthMiddleware
             }
 
             if (TaskWorkspaceToolForRequest(segments, scopedTaskId, method) is { } workspaceTool)
-                return IsMcpToolGranted(allowedMcpTools, workspaceTool);
+            {
+                // The POST /workspace route predates the workspace note split and maps to the
+                // legacy sentinel; any note-tool grant (or the legacy grant) covers the route.
+                return workspaceTool == McpToolNames.WorkspaceWrite
+                    ? IsWorkspaceNoteGranted(allowedMcpTools)
+                    : IsMcpToolGranted(allowedMcpTools, workspaceTool);
+            }
 
             return method == HttpMethods.Post
                 && segments.Length == 6
@@ -644,6 +650,9 @@ public sealed class ApiTokenAuthMiddleware
         };
     }
 
+    // POST /workspace returns the legacy WorkspaceWrite sentinel: the route cannot tell which
+    // of the three workspace note tools the caller used, so write grants are checked as a set
+    // (IsWorkspaceNoteGranted). Read routes map to their canonical catalog names.
     private static string? TaskWorkspaceToolForRequest(string[] segments, Guid taskId, string method)
     {
         if (segments.Length < 4 || segments[0] != "v1"
@@ -666,6 +675,11 @@ public sealed class ApiTokenAuthMiddleware
             string.Equals(grant, tool, StringComparison.OrdinalIgnoreCase)
             || descriptor!.Aliases.Any(alias => string.Equals(grant, alias, StringComparison.OrdinalIgnoreCase)));
     }
+
+    private static bool IsWorkspaceNoteGranted(IReadOnlyList<string>? grants) =>
+        grants is not null
+        && (PipelineToolPolicy.WorkspaceNoteTools.Any(tool => IsMcpToolGranted(grants, tool))
+            || grants.Any(grant => string.Equals(grant, McpToolNames.WorkspaceWrite, StringComparison.OrdinalIgnoreCase)));
 
     private static bool IsReadOnlyProjectRequest(
         string[] segments,

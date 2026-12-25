@@ -84,13 +84,26 @@ public static class PipelineToolPolicy
         McpToolNames.TaskCreateSubtask, McpToolNames.TaskPipelineStatus, McpToolNames.PipelineStartReview,
         McpToolNames.PipelineLandRequest, McpToolNames.PipelineLandRevert, McpToolNames.PipelineLandStatus
     });
+    // pipeline_approve requires a verified human session, so it is deliberately absent from
+    // the Review role: reviewers record the verdict and landing request; a human approves.
     public static IReadOnlyList<string> ReviewerSupervisorTools { get; } = Array.AsReadOnly(new[]
     {
         McpToolNames.TaskPipelineStatus, McpToolNames.TaskReviewVerdict,
         McpToolNames.PipelineLandRequest, McpToolNames.PipelineLandStatus,
-        McpToolNames.PipelineApprove, McpToolNames.GetTaskVersionImpact,
+        McpToolNames.GetTaskVersionImpact,
         McpToolNames.VersionCheck, McpToolNames.ReleaseContext, McpToolNames.ReviewVersionImpact
     });
+    // The workspace note tools replaced the legacy single workspace_write tool. Allowlists
+    // persisted before the split still name workspace_write; the CLI guard, the CLI tool scope,
+    // and the API middleware treat that legacy grant as covering all three notes.
+    public static IReadOnlyList<string> WorkspaceNoteTools { get; } = Array.AsReadOnly(new[]
+    {
+        McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote
+    });
+    public static bool LegacyWorkspaceGrantCovers(IReadOnlyList<string>? grants, string tool) =>
+        grants is not null
+        && WorkspaceNoteTools.Contains(tool, StringComparer.OrdinalIgnoreCase)
+        && grants.Any(grant => string.Equals(grant, McpToolNames.WorkspaceWrite, StringComparison.OrdinalIgnoreCase));
     public static IReadOnlyList<string> PlannerTools { get; } = Array.AsReadOnly(ReadOnlyWorkspaceTools
         .Concat(new[]
         {
@@ -99,7 +112,8 @@ public static class PipelineToolPolicy
             McpToolNames.ListConstraints, McpToolNames.GetConstraint, McpToolNames.ListDecisions,
             McpToolNames.GetDecision, McpToolNames.ListMilestones,
             McpToolNames.GetTaskVersionImpact,
-            McpToolNames.ListLabels, McpToolNames.MatchLabel, McpToolNames.WorkspaceWrite
+            McpToolNames.ListLabels, McpToolNames.MatchLabel,
+            McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote
         }).Concat(PlannerSupervisorTools).Distinct(StringComparer.Ordinal).ToArray());
     public static IReadOnlyList<string> ReviewerTools { get; } = Array.AsReadOnly(ReadOnlyWorkspaceTools
         .Concat(new[]
@@ -117,7 +131,8 @@ public static class PipelineToolPolicy
         McpToolNames.ListContextNodes, McpToolNames.GetContextNode,
         McpToolNames.TaskPipelineStatus, McpToolNames.WorkspaceIndex, McpToolNames.WorkspaceRead,
         McpToolNames.GetTaskVersionImpact,
-        McpToolNames.WorkspaceWrite, McpToolNames.TaskAttachFile,
+        McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote,
+        McpToolNames.TaskAttachFile,
         McpToolNames.TaskListAttachments, McpToolNames.TaskReadAttachment,
         McpToolNames.ContextCreateDraft, McpToolNames.ConstraintPropose, McpToolNames.DecisionPropose,
         McpToolNames.KnowledgePropose, McpToolNames.KnowledgeProposals, McpToolNames.KnowledgeWithdraw,
@@ -157,7 +172,7 @@ public static class PipelineToolPolicy
         McpToolNames.ApplyPatch, McpToolNames.WriteFile
     });
     public static IReadOnlyList<string> AgentProfileRequiredTools { get; } = Array.AsReadOnly(ActorTerminalTools
-        .Concat(new[] { McpToolNames.WorkspaceWrite }).Distinct(StringComparer.Ordinal).ToArray());
+        .Concat(WorkspaceNoteTools).Distinct(StringComparer.Ordinal).ToArray());
     public static IReadOnlyList<string> InteractivePlanTools { get; } = Array.AsReadOnly(new[]
     {
         McpToolNames.ReadFile, McpToolNames.GetTree, McpToolNames.SearchCode, McpToolNames.GetChangedScope,
