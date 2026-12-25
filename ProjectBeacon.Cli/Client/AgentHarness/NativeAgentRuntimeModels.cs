@@ -43,7 +43,33 @@ internal sealed class NativeAgentSessionState
     public List<NativeToolJournalEntry> ToolJournal { get; set; } = [];
     public CancellationTokenSource? ActiveTurn { get; set; }
     public Task? ActiveTask { get; set; }
+
+    // Transient runtime telemetry (context compaction, overflow recovery) for the control-plane
+    // activity feed. Deliberately not part of PersistedSession: it describes this process's
+    // turns, not durable transcript state.
+    private const int MaxHarnessEvents = 128;
+    private readonly List<NativeHarnessEvent> _harnessEvents = [];
+    private readonly object _harnessEventsSync = new();
+
+    public void RecordHarnessEvent(string kind, string message)
+    {
+        lock (_harnessEventsSync)
+        {
+            _harnessEvents.Add(new NativeHarnessEvent(kind, message, DateTimeOffset.UtcNow));
+            if (_harnessEvents.Count > MaxHarnessEvents)
+                _harnessEvents.RemoveRange(0, _harnessEvents.Count - MaxHarnessEvents);
+        }
+    }
+
+    public IReadOnlyList<NativeHarnessEvent> ReadHarnessEvents()
+    {
+        lock (_harnessEventsSync)
+            return _harnessEvents.ToArray();
+    }
 }
+
+/// <summary>One bounded runtime telemetry entry surfaced to the control-plane activity feed.</summary>
+internal sealed record NativeHarnessEvent(string Kind, string Message, DateTimeOffset RecordedAt);
 
 /// <summary>Transient form state and the callback used to resume a queued turn after approval.</summary>
 internal sealed class NativePendingFormState(AgentRuntimeForm form, TaskCompletionSource<string> completion)

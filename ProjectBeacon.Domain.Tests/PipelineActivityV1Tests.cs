@@ -83,4 +83,31 @@ public sealed class PipelineActivityV1Tests
         Assert.False(PipelineActivityV1.TryParse("not-json", out var parsed));
         Assert.Null(parsed);
     }
+
+    [Fact]
+    public void Parse_HarnessEventsRoundTripAndLegacySnapshotsDefaultToEmpty()
+    {
+        const string recordedAt = "2026-12-25T10:00:00+00:00";
+        var snapshot = new PipelineActivityV1
+        {
+            State = "running",
+            HarnessEvents =
+            [
+                new PipelineActivityHarnessEventV1
+                {
+                    Kind = "compaction",
+                    Message = "about 3000 of 8192 tokens used; summarized 6 messages and kept 2",
+                    RecordedAt = DateTimeOffset.Parse(recordedAt)
+                }
+            ]
+        };
+
+        var roundTripped = PipelineActivityV1.Parse(snapshot.ToJson());
+        Assert.Single(roundTripped.HarnessEvents);
+        Assert.Equal("compaction", roundTripped.HarnessEvents[0].Kind);
+        Assert.Equal(DateTimeOffset.Parse(recordedAt), roundTripped.HarnessEvents[0].RecordedAt);
+
+        var legacy = PipelineActivityV1.Parse("""{"state":"running"}""");
+        Assert.Empty(legacy.HarnessEvents);
+    }
 }

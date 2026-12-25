@@ -618,6 +618,20 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 };
             }).ToArray();
 
+            // Runtime telemetry (context compaction, overflow recovery) is bounded, clipped, and
+            // deliberately excluded from the progress signature: it explains the turn, it is not
+            // proof that the turn is alive.
+            IReadOnlyList<AgentHarnessTelemetryEvent> harnessEvents =
+                _gate.Runtime is IAgentHarnessTelemetry telemetry
+                    ? await telemetry.ReadHarnessEventsAsync(externalSessionId, tokenCt)
+                    : Array.Empty<AgentHarnessTelemetryEvent>();
+            var harnessEventItems = harnessEvents.TakeLast(8).Select(entry => new
+            {
+                kind = entry.Kind,
+                message = ClipActivityText(entry.Message, 300),
+                recordedAt = entry.RecordedAt
+            }).ToArray();
+
             // A human question is a durable pause, not an idle agent. Suspend both idle and
             // absolute turn timeouts while the form remains pending; resume the cap after reply.
             if (forms.Count > 0)
@@ -689,7 +703,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 error = turnStatus?.Error,
                 updatedAt = _timing.TimeProvider.GetUtcNow(),
                 parts,
-                forms = formItems
+                forms = formItems,
+                harnessEvents = harnessEventItems
             }, DaemonJson.Camel);
 
             try

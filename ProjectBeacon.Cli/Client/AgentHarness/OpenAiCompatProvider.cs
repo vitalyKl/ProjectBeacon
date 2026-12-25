@@ -365,7 +365,34 @@ internal sealed class ChatProviderException(string message, int statusCode, bool
             || value.Contains("input exceeds", StringComparison.OrdinalIgnoreCase)
             || value.Contains("too many tokens", StringComparison.OrdinalIgnoreCase)
             || value.Contains("request exceeds the model's context", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("maximum input length", StringComparison.OrdinalIgnoreCase);
+            || value.Contains("maximum input length", StringComparison.OrdinalIgnoreCase)
+            // llama.cpp server: exceed_context_size_error type plus its request-stage and
+            // decode-stage messages, and the context-shift refusals that leave the prompt
+            // oversized. Without these the rejection is mistaken for a generic failure.
+            || value.Contains("exceed_context_size_error", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("max context size", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("exceeds the available context size", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("context size has been exceeded", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("context shift is disabled", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("context shift cannot be used", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Walks the exception chain for a provider context-length rejection: an HTTP 413 or any
+    /// message (provider marker, local diagnostic body, or SSE error text) that matches the
+    /// known overflow vocabulary. Shared by the native step runner and the MAF runtime so both
+    /// harnesses recover from the same set of provider rejections.
+    /// </summary>
+    public static bool IsContextLengthExceeded(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is HttpRequestException { StatusCode: { } status } && (int)status == 413)
+                return true;
+            if (IsContextLengthExceededText(current.Message))
+                return true;
+        }
+        return false;
     }
 
     private static string? ReadErrorText(JsonElement element, string property)

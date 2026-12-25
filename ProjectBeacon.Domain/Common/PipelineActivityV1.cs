@@ -26,6 +26,9 @@ public sealed record PipelineActivityV1
     public IReadOnlyList<PipelineActivityPartV1> Parts { get; init; } = [];
     public IReadOnlyList<PipelineActivityFormV1> Forms { get; init; } = [];
 
+    /// <summary>Bounded runtime telemetry (context compaction, overflow recovery) from the workstation agent.</summary>
+    public IReadOnlyList<PipelineActivityHarnessEventV1> HarnessEvents { get; init; } = [];
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 
@@ -46,7 +49,8 @@ public sealed record PipelineActivityV1
         return snapshot with
         {
             Parts = snapshot.Parts ?? [],
-            Forms = snapshot.Forms ?? []
+            Forms = snapshot.Forms ?? [],
+            HarnessEvents = snapshot.HarnessEvents ?? []
         };
     }
 
@@ -120,6 +124,16 @@ public sealed record PipelineActivityFormV1
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? Answer { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
+}
+
+public sealed record PipelineActivityHarnessEventV1
+{
+    public string? Kind { get; init; }
+    public string? Message { get; init; }
+    public DateTimeOffset? RecordedAt { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }

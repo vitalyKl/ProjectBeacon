@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Localization;
 using ProjectBeacon.Infrastructure.Http;
 using ProjectBeacon.Web.Components;
@@ -64,7 +63,7 @@ public static class MiddlewareExtensions
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode();
 
-        app.MapGet("/logout", async (HttpContext ctx) =>
+        app.MapGet("/logout", async ctx =>
         {
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             ctx.Response.Redirect("/login");

@@ -91,6 +91,19 @@ public interface IAgentRuntimeCapabilities
     Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct);
 }
 
+/// <summary>One bounded runtime telemetry entry (context compaction, overflow recovery) from an agent session.</summary>
+public sealed record AgentHarnessTelemetryEvent(string Kind, string Message, DateTimeOffset RecordedAt);
+
+/// <summary>
+/// Optional runtime telemetry source for the daemon activity feed. Implementations serve the
+/// process's in-memory events only and must never load a transcript from disk for a session
+/// that is not already in memory.
+/// </summary>
+public interface IAgentHarnessTelemetry
+{
+    Task<IReadOnlyList<AgentHarnessTelemetryEvent>> ReadHarnessEventsAsync(string sessionId, CancellationToken ct);
+}
+
 /// <summary>Creates an agent session, sends a prompt, streams parts, reports turn state, aborts, and reads usage.</summary>
 public interface IAgentRuntime : IAsyncDisposable
 {

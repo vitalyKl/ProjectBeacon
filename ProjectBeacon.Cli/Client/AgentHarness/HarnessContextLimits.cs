@@ -43,6 +43,9 @@ internal static class HarnessContextLimits
     /// <summary>Threshold passed to the older-tool-result elision step during compaction.</summary>
     public const int ElidedToolResultThreshold = 2_000;
 
+    /// <summary>Stricter elision threshold used by the aggressive compaction pass after a provider rejection.</summary>
+    public const int AggressiveElidedToolResultThreshold = 500;
+
     /// <summary>Maximum characters kept from each message on the first summary-input pass.</summary>
     public const int SummaryInputItemCharacters = 2_000;
 

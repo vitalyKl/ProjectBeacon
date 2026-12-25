@@ -166,7 +166,7 @@ internal sealed class NativeAgentModelStepRunner(
                     $"native usage turn={turnNumber} step={stepOrdinal + 1} attempt={attempt} " +
                     $"prompt={promptForLog} completion={requestCompletionTokens} source={usageSource}");
             }
-            catch (Exception ex) when (IsContextLengthExceeded(ex)
+            catch (Exception ex) when (ChatProviderException.IsContextLengthExceeded(ex)
                 && attempt < MaxAttempts
                 && !contextOverflowRetryUsed
                 && !stepEmittedContent
@@ -184,10 +184,13 @@ internal sealed class NativeAgentModelStepRunner(
                 _log?.Invoke(
                     $"native provider rejected turn={turnNumber} step={stepOrdinal + 1} attempt={attempt} " +
                     $"for context length (prompt about {rejectedPromptTokens} tokens); compacting and retrying once");
+                session.RecordHarnessEvent("context-overflow-retry",
+                    $"provider rejected turn {turnNumber} step {stepOrdinal + 1} for context length " +
+                    $"(prompt about {rejectedPromptTokens} tokens); compacting and retrying once");
                 request = request with
                 {
                     Messages = await _contextBuilder.BuildMessagesAsync(
-                        session, model, controls, tools, summarize, ct, forceCompaction: true)
+                        session, model, controls, tools, summarize, ct, forceCompaction: true, aggressive: true)
                 };
                 requestMessageCount = request.Messages.Count;
             }
@@ -213,18 +216,6 @@ internal sealed class NativeAgentModelStepRunner(
             finishReason,
             firstTokenAt,
             emittedContent);
-    }
-
-    private static bool IsContextLengthExceeded(Exception ex)
-    {
-        for (var current = ex; current is not null; current = current.InnerException!)
-        {
-            if (current is HttpRequestException { StatusCode: { } status } && (int)status == 413)
-                return true;
-            if (ChatProviderException.IsContextLengthExceededText(current.Message))
-                return true;
-        }
-        return false;
     }
 
     private static bool IsRetryable(Exception ex) =>

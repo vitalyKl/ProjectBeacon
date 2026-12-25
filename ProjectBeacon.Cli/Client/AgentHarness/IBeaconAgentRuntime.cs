@@ -7,7 +7,7 @@ using ProjectBeacon.Application.Runtime;
 /// managed processes. Implementations must preserve the authorization and cleanup guarantees of
 /// the Beacon tool executor.
 /// </summary>
-internal interface IBeaconAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilities
+internal interface IBeaconAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilities, IAgentHarnessTelemetry
 {
     string RuntimeId { get; }
     string RuntimeVersion { get; }

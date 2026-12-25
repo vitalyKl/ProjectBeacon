@@ -198,7 +198,7 @@ public static class ServiceCollectionExtensions
                 ValidIssuer = "ProjectBeacon",
                 ValidAudience = "ProjectBeaconAPI",
                 IssuerSigningKey = new SymmetricSecurityKey(
-                    Encoding.UTF8.GetBytes(jwtSecret.PadRight(64).Substring(0, 64)))
+                    Encoding.UTF8.GetBytes(jwtSecret.PadRight(64)[..64]))
             };
         });
 

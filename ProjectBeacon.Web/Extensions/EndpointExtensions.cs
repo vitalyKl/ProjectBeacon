@@ -298,7 +298,7 @@ public static class EndpointExtensions
 
                 var returnUrl = ctx.Request.Query["returnUrl"].ToString();
                 if (string.IsNullOrWhiteSpace(returnUrl)
-                    || !returnUrl.StartsWith("/", StringComparison.Ordinal)
+                    || !returnUrl.StartsWith('/')
                     || returnUrl.StartsWith("//", StringComparison.Ordinal))
                     return Results.Redirect("/dashboard");
                 return Results.Redirect(returnUrl);
@@ -314,7 +314,7 @@ public static class EndpointExtensions
                     "switch active project",
                     new
                     {
-                        UserId = ActorContextFactory.FromPrincipal(ctx.User).UserId,
+                        ActorContextFactory.FromPrincipal(ctx.User).UserId,
                         ProjectId = ctx.Request.Query["projectId"].ToString()
                     });
                 return Results.Redirect(

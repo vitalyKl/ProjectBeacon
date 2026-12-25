@@ -467,6 +467,16 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
         return Task.FromResult(limit);
     }
 
+    public Task<IReadOnlyList<AgentHarnessTelemetryEvent>> ReadHarnessEventsAsync(string sessionId, CancellationToken ct)
+    {
+        if (!_sessionStore.TryGetSession(sessionId, out var session) || session is null)
+            return Task.FromResult<IReadOnlyList<AgentHarnessTelemetryEvent>>([]);
+        return Task.FromResult<IReadOnlyList<AgentHarnessTelemetryEvent>>(
+            session.ReadHarnessEvents()
+                .Select(entry => new AgentHarnessTelemetryEvent(entry.Kind, entry.Message, entry.RecordedAt))
+                .ToArray());
+    }
+
     public async ValueTask DisposeAsync()
     {
         _disposed = true;

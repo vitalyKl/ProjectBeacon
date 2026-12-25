@@ -129,6 +129,34 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ActivityPanel_RendersHarnessTelemetryEventsFromTheSnapshot()
+    {
+        var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,
+            """{"state":"running","activity":"Working","harnessEvents":[{"kind":"compaction","message":"about 3000 of 8192 tokens used; summarized 6 messages and kept 2","recordedAt":"2026-12-25T10:00:00+00:00"},{"kind":"context-overflow-retry","message":"provider rejected turn 1 for context length; compacting and retrying once","recordedAt":"2026-12-25T10:01:00+00:00"}]}""");
+
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+            .Add(component => component.TaskId, session.TaskId)
+            .Add(component => component.Session, session));
+
+        Assert.Contains("beacon-pipeline-harness-events", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("compaction: about 3000 of 8192 tokens used", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("context-overflow-retry: provider rejected turn 1 for context length", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ActivityPanel_WithoutHarnessEvents_RendersNoTelemetrySection()
+    {
+        var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,
+            """{"state":"running","activity":"Working"}""");
+
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+            .Add(component => component.TaskId, session.TaskId)
+            .Add(component => component.Session, session));
+
+        Assert.DoesNotContain("beacon-pipeline-harness-events", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ActivityPanel_ShowsTheModelNameAlongsideTheSessionRole()
     {
         var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,

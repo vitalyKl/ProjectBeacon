@@ -137,6 +137,49 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
     }
 
+    [Fact]
+    public async Task ForcedCompactionCompactsDownToTheFloorRegardlessOfTokenEstimates()
+    {
+        const string taskPrompt = "Implement the assigned change and verify it with tests.";
+        const string followUpPrompt = "Also cover the restart recovery path.";
+        var index = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: true);
+        // The window is far larger than any framework token estimate for this history, so the
+        // threshold-based stages would never fire. The provider still rejected the prompt, so the
+        // forced retry pass must compact regardless of those estimates.
+        var strategy = new PipelineTaskPreservingCompactionStrategy(1_048_576, 128, taskPrompt, forced: true);
+
+        var compacted = await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(compacted);
+        var included = index.GetIncludedMessages().ToList();
+        var userPrompts = included
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text ?? string.Empty)
+            .ToArray();
+        Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
+        Assert.DoesNotContain(included, message => message.Text?.Contains("history-", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task ForcedCompactionWithoutTaskPromptStillProtectsUserRequests()
+    {
+        const string followUpPrompt = "Continue with the remaining verification.";
+        var index = CreateLongHistory(followUpPrompt, followUpPrompt, includeOriginalTask: false);
+        // Chat retries have no pipeline task prompt; the strategy must still protect every user
+        // request without rehydrating a task anchor.
+        var strategy = new PipelineTaskPreservingCompactionStrategy(1_048_576, 128, null, forced: true);
+
+        await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        var included = index.GetIncludedMessages().ToList();
+        var userPrompts = included
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text ?? string.Empty)
+            .ToArray();
+        Assert.Equal(new[] { followUpPrompt }, userPrompts);
+        Assert.DoesNotContain(included, message => message.Text?.Contains("history-00", StringComparison.Ordinal) == true);
+    }
+
     private static CompactionMessageIndex CreateLongHistory(
         string taskPrompt,
         string followUpPrompt,

@@ -416,6 +416,9 @@ public sealed class WorkstationEvalRuntimeTests
         public Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct)
             => Task.FromResult<int?>(null);
 
+        public Task<IReadOnlyList<AgentHarnessTelemetryEvent>> ReadHarnessEventsAsync(string sessionId, CancellationToken ct)
+            => Task.FromResult<IReadOnlyList<AgentHarnessTelemetryEvent>>([]);
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

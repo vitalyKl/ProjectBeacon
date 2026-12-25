@@ -20,6 +20,15 @@ internal sealed class NativeAgentSessionStore(
 
     public IEnumerable<NativeAgentSessionState> Sessions => _sessions.Values;
 
+    /// <summary>In-memory lookup only; never loads a transcript from disk.</summary>
+    public bool TryGetSession(string id, out NativeAgentSessionState? state)
+    {
+        state = null;
+        if (!Guid.TryParseExact(id, "N", out var parsed) || parsed == Guid.Empty)
+            return false;
+        return _sessions.TryGetValue(parsed.ToString("N"), out state);
+    }
+
     public NativeAgentSessionState CreateNew(string title, Guid workstationId = default)
     {
         var settings = _loadSettings();

@@ -10,28 +10,35 @@ using Microsoft.Extensions.Logging;
 /// Wraps the framework's context-window compaction while protecting every user request in a scoped run.
 /// The framework compacts old tool results and truncates old non-system groups; Beacon temporarily
 /// moves all user groups to the protected tail and restores their exact relative placement afterwards.
+/// A forced instance runs after a provider context-length rejection: its stages ignore the framework's
+/// token estimates (which can undercount against the provider's real window) and compact down to the
+/// protected floor instead.
 /// </summary>
 internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrategy
 {
     private readonly int _maxContextWindowTokens;
     private readonly int _maxOutputTokens;
-    private readonly string _originalTaskPrompt;
+    private readonly string? _originalTaskPrompt;
+    private readonly bool _forced;
 
     public PipelineTaskPreservingCompactionStrategy(
         int maxContextWindowTokens,
         int maxOutputTokens,
-        string originalTaskPrompt)
+        string? originalTaskPrompt = null,
+        bool forced = false)
         : base(CompactionTriggers.Always)
     {
         if (maxContextWindowTokens <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxContextWindowTokens));
         if (maxOutputTokens < 0 || maxOutputTokens >= maxContextWindowTokens)
             throw new ArgumentOutOfRangeException(nameof(maxOutputTokens));
-        ArgumentException.ThrowIfNullOrWhiteSpace(originalTaskPrompt);
+        if (!forced)
+            ArgumentException.ThrowIfNullOrWhiteSpace(originalTaskPrompt);
 
         _maxContextWindowTokens = maxContextWindowTokens;
         _maxOutputTokens = maxOutputTokens;
         _originalTaskPrompt = originalTaskPrompt;
+        _forced = forced;
     }
 
     protected override async ValueTask<bool> CompactCoreAsync(
@@ -41,22 +48,27 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
     {
         // A prior MAF history reducer may have removed the initial task request. Rehydrate that
         // Beacon-owned user message before compaction so the task contract cannot silently vanish.
-        var taskAnchor = index.Groups.FirstOrDefault(group =>
-            group.Kind == CompactionGroupKind.User
-            && group.Messages.Any(message =>
-                message.Role == ChatRole.User
-                && string.Equals(message.Text, _originalTaskPrompt, StringComparison.Ordinal)));
-
+        // Chat retries have no pipeline task prompt; every user request is still protected below.
+        CompactionMessageGroup? taskAnchor = null;
         var insertedTaskAnchor = false;
-        if (taskAnchor is null)
+        if (_originalTaskPrompt is not null)
         {
-            var systemPrefixCount = index.Groups.TakeWhile(group => group.Kind == CompactionGroupKind.System).Count();
-            taskAnchor = index.InsertGroup(
-                systemPrefixCount,
-                CompactionGroupKind.User,
-                [new ChatMessage(ChatRole.User, _originalTaskPrompt)],
-                turnIndex: 1);
-            insertedTaskAnchor = true;
+            taskAnchor = index.Groups.FirstOrDefault(group =>
+                group.Kind == CompactionGroupKind.User
+                && group.Messages.Any(message =>
+                    message.Role == ChatRole.User
+                    && string.Equals(message.Text, _originalTaskPrompt, StringComparison.Ordinal)));
+
+            if (taskAnchor is null)
+            {
+                var systemPrefixCount = index.Groups.TakeWhile(group => group.Kind == CompactionGroupKind.System).Count();
+                taskAnchor = index.InsertGroup(
+                    systemPrefixCount,
+                    CompactionGroupKind.User,
+                    [new ChatMessage(ChatRole.User, _originalTaskPrompt)],
+                    turnIndex: 1);
+                insertedTaskAnchor = true;
+            }
         }
 
         // Capture every user group, not only the first task prompt. Recovery/follow-up requests
@@ -138,12 +150,16 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
 
         // These are the same two stages and default thresholds used by
         // ContextWindowCompactionStrategy; only the protected-group floor differs.
+        // A forced pass replaces the token-count triggers with Always: the framework tokenizer
+        // can undercount against the provider's real window, so a retry must compact regardless
+        // of its estimates. The default target (inverse of the trigger) then compacts down to
+        // the hard minimumPreservedGroups floor, which keeps the result bounded.
         return new PipelineCompactionStrategy(
             new ToolResultCompactionStrategy(
-                CompactionTriggers.TokensExceed(toolEvictionThreshold),
+                _forced ? CompactionTriggers.Always : CompactionTriggers.TokensExceed(toolEvictionThreshold),
                 minimumPreservedGroups),
             new TruncationCompactionStrategy(
-                CompactionTriggers.TokensExceed(truncationThreshold),
+                _forced ? CompactionTriggers.Always : CompactionTriggers.TokensExceed(truncationThreshold),
                 minimumPreservedGroups));
     }
 

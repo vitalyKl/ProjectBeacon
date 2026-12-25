@@ -29,7 +29,8 @@ internal sealed class NativeAgentContextBuilder(
         JsonArray tools,
         Func<ChatProviderRequest, CancellationToken, Task<string>> summarize,
         CancellationToken ct,
-        bool forceCompaction = false)
+        bool forceCompaction = false,
+        bool aggressive = false)
     {
         List<JsonObject> snapshot;
         List<NativeToolJournalEntry> toolJournal;
@@ -73,6 +74,47 @@ internal sealed class NativeAgentContextBuilder(
             }
             if (announce)
                 _log?.Invoke($"native context compaction is off: no context limit is known for model '{model}'; set the context size of its model backend");
+
+            // The provider rejected the request but no window is known to budget against, and a
+            // summary model call cannot be sized safely. The deterministic fallback checkpoint
+            // with a minimal retained tail is the only bounded compaction available here.
+            if (forceCompaction)
+            {
+                var emergencyPrefixCount = controls?.HarnessAuthorization?.PipelineRole is null ? 1 : 2;
+                if (snapshot.Count > emergencyPrefixCount)
+                {
+                    var emergencySplitAt = Math.Max(emergencyPrefixCount,
+                        FindSafeContextSplitIndex(snapshot, snapshot.Count - 2));
+                    var emergencyKeep = snapshot.Skip(emergencySplitAt).ToList();
+                    var emergencyOld = snapshot.Skip(emergencyPrefixCount)
+                        .Take(emergencySplitAt - emergencyPrefixCount).ToList();
+                    if (emergencyOld.Any(m => !IsCheckpointMessage(m)))
+                    {
+                        var emergencyJournal = toolJournal.TakeLast(FallbackJournalEntries)
+                            .Select(entry => entry with
+                            {
+                                Result = entry.Result.Length <= FallbackJournalEntryCharacters
+                                    ? entry.Result
+                                    : entry.Result[..FallbackJournalEntryCharacters] + " [fallback journal entry clipped]"
+                            }).ToArray();
+                        var emergencyCompacted = snapshot.Take(emergencyPrefixCount)
+                            .Select(message => (JsonObject)message.DeepClone()).ToList();
+                        emergencyCompacted.Add(new JsonObject
+                        {
+                            ["role"] = "user",
+                            ["content"] = CheckpointHeader + "\n" + BuildFallbackCheckpoint(emergencyOld, emergencyJournal)
+                        });
+                        emergencyCompacted.AddRange(emergencyKeep);
+                        snapshot = emergencyCompacted;
+                        changed = true;
+                        contextCompacted = true;
+                        ElideOlderToolResults(snapshot, ElidedToolResultThreshold);
+                        _log?.Invoke($"native context emergency compaction: no context limit is known for model '{model}'; summarized {emergencyOld.Count} messages into a deterministic fallback checkpoint");
+                        session.RecordHarnessEvent("compaction-emergency",
+                            $"no context limit is known for model '{model}'; compacted {emergencyOld.Count} messages into a deterministic fallback checkpoint after a provider context-length rejection");
+                    }
+                }
+            }
         }
         else
         {
@@ -85,7 +127,9 @@ internal sealed class NativeAgentContextBuilder(
                 && snapshot.Count > (controls?.HarnessAuthorization?.PipelineRole is null ? 3 : 4))
             {
                 var protectedPrefixCount = controls?.HarnessAuthorization?.PipelineRole is null ? 1 : 2;
-                var preserve = Math.Min(6, snapshot.Count - protectedPrefixCount);
+                // An aggressive pass follows a provider rejection: keep only the newest exchange
+                // so the retry has the best chance of fitting the window it was just denied by.
+                var preserve = Math.Min(aggressive ? 2 : 6, snapshot.Count - protectedPrefixCount);
                 var splitAt = Math.Max(protectedPrefixCount,
                     FindSafeContextSplitIndex(snapshot, snapshot.Count - preserve));
                 var keep = snapshot.Skip(splitAt).ToList();
@@ -146,6 +190,8 @@ internal sealed class NativeAgentContextBuilder(
                             }).ToArray();
                         summary.Append(BuildFallbackCheckpoint(old, fallbackJournal));
                         _log?.Invoke("native context compaction used a deterministic fallback checkpoint (summary was empty, truncated, or invalid)");
+                        session.RecordHarnessEvent("compaction-fallback",
+                            "the continuation summary was empty, truncated, or invalid; used a deterministic fallback checkpoint");
                     }
 
                     var compacted = snapshot.Take(protectedPrefixCount).Select(message => (JsonObject)message.DeepClone()).ToList();
@@ -157,15 +203,20 @@ internal sealed class NativeAgentContextBuilder(
                     snapshot = compacted;
                     changed = true;
                     contextCompacted = true;
+                    session.RecordHarnessEvent("compaction",
+                        $"about {promptTokens} of {limit} tokens used; summarized {old.Count} messages and kept {keep.Count}{(aggressive ? " (aggressive pass)" : string.Empty)}");
                 }
 
                 // The retained tail can still be too large (parallel reads, big tool results). Older tool
                 // results are replaced by a pointer so the next step does not immediately compact again.
+                var elisionThreshold = aggressive ? AggressiveElidedToolResultThreshold : ElidedToolResultThreshold;
                 if (EstimatePromptTokens(snapshot, toolTokens, 0, 0) > (int)(limit * CompactionTargetRatio)
-                    && ElideOlderToolResults(snapshot, ElidedToolResultThreshold) > 0)
+                    && ElideOlderToolResults(snapshot, elisionThreshold) is var elided and > 0)
                 {
                     changed = true;
                     contextCompacted = true;
+                    session.RecordHarnessEvent("compaction-elide",
+                        $"elided {elided} older tool results to fit the context window");
                 }
 
                 if (contextCompacted)

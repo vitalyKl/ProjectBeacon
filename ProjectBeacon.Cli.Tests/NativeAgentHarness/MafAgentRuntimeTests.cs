@@ -492,6 +492,94 @@ public sealed class MafAgentRuntimeTests
         }
     }
 
+    [Fact]
+    public async Task ContextOverflowRejectionRetriesOnceWithForcedCompactionAndRecordsTelemetry()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-overflow-retry-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var provider = new OverflowThenTextProvider();
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => provider);
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("MAF overflow retry", CancellationToken.None);
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Finish the task even if the first request is rejected.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, null, null) { ContextLimit = 4096 });
+
+            var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+
+            Assert.Equal("stop", status.Finish);
+            Assert.Equal(2, provider.RequestCount);
+            var telemetry = await runtime.ReadHarnessEventsAsync(sessionId, CancellationToken.None);
+            Assert.Contains(telemetry, entry => entry.Kind == "context-overflow-retry");
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ContextOverflowAfterEmittedContentDoesNotRetryTheTurn()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-overflow-emitted-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var provider = new EmitThenOverflowProvider();
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => provider);
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("MAF overflow after emission", CancellationToken.None);
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Stream some output and then reject the request.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, null, null) { ContextLimit = 4096 });
+
+            var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+
+            Assert.Equal("error", status.Finish);
+            Assert.Equal(1, provider.RequestCount);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
     private static async Task<AgentTurnStatus> WaitForTurnAsync(
         MafAgentRuntime runtime,
         string sessionId,
@@ -640,6 +728,51 @@ public sealed class MafAgentRuntimeTests
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 12, CompletionTokens: 5);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class OverflowThenTextProvider : IChatProvider
+    {
+        public int RequestCount { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            RequestCount++;
+            if (RequestCount == 1)
+            {
+                await Task.CompletedTask;
+                throw new ChatProviderException(
+                    "context_length_exceeded: maximum context length exceeded",
+                    400,
+                    retryable: false);
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Completed after forced compaction.");
+            await Task.Yield();
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class EmitThenOverflowProvider : IChatProvider
+    {
+        public int RequestCount { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            RequestCount++;
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial output before the rejection.");
+            await Task.Yield();
+            throw new ChatProviderException(
+                "context_length_exceeded: maximum context length exceeded",
+                400,
+                retryable: false);
         }
     }
 

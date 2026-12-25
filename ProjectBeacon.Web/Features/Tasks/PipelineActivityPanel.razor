@@ -53,6 +53,17 @@
             {
                 <ChatPartView Part="part" PipelineTaskId="TaskId" PipelineSessionId="Session.Id" />
             }
+            @if (HarnessEvents.Count > 0)
+            {
+                <div class="beacon-pipeline-harness-events d-flex flex-column gap-1 mt-2">
+                    @foreach (var harnessEvent in HarnessEvents)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @($"{harnessEvent.Kind}: {harnessEvent.Message}")
+                        </MudText>
+                    }
+                </div>
+            }
         </ChildContent>
     </MudExpansionPanel>
 </MudExpansionPanels>
@@ -72,6 +83,7 @@
     private string _state = string.Empty;
     private string _activity = string.Empty;
     private List<ChatPartDto> Parts { get; set; } = [];
+    private List<PipelineActivityHarnessEventV1> HarnessEvents { get; set; } = [];
     private string SnapshotKey { get; set; } = string.Empty;
     private string _snapshotCulture = string.Empty;
     private string? _snapshotErrorDiagnosticId;
@@ -176,6 +188,7 @@
             _snapshotErrorDiagnosticId = null;
 
         Parts = [];
+        HarnessEvents = [];
         _snapshotErrorMessage = null;
         _state = string.Empty;
         _activity = string.Empty;
@@ -184,6 +197,7 @@
             var snapshot = PipelineActivityV1.Parse(body);
             _state = snapshot.State ?? string.Empty;
             _activity = snapshot.Activity ?? string.Empty;
+            HarnessEvents.AddRange(snapshot.HarnessEvents);
             var sort = 0;
             foreach (var part in snapshot.Parts)
             {

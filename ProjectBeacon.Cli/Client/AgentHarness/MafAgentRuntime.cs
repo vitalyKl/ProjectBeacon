@@ -332,6 +332,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             var toolCatalog = _toolCatalog.Build(session.AgentMode, controls, mcpClient);
             chatClient = new MafChatClient(providerSession);
+            // Capture the definitely-assigned client: nullable flow analysis treats
+            // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
+            var turnChatClient = chatClient;
             var toolBatch = toolCatalog.Tools.Count > 0
                 ? new MafBeaconToolBatchFunction(
                     _toolCoordinator,
@@ -364,67 +367,96 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 ? BuildRunPrompt(prompt, previousTurnStatus, interruptedUserPrompt, interruptedToolEvidence)
                 : prompt;
             var continuationCount = 0;
+            var overflowRetryUsed = false;
+            var attemptEmittedContent = false;
             while (true)
             {
-                var runFinish = "stop";
-                await foreach (var update in agent.RunStreamingAsync(runPrompt, frameworkSession, cancellationToken: ct)
-                    .WithCancellation(ct).ConfigureAwait(false))
+                try
                 {
-                    if (firstTokenAt == 0 && chatClient is not null)
+                    var runFinish = "stop";
+                    attemptEmittedContent = false;
+                    await foreach (var update in agent.RunStreamingAsync(runPrompt, frameworkSession, cancellationToken: ct)
+                        .WithCancellation(ct).ConfigureAwait(false))
                     {
-                        var firstOutputTimestamp = chatClient.FirstOutputTimestamp;
-                        if (firstOutputTimestamp > 0)
-                            firstTokenAt = firstOutputTimestamp;
-                    }
-                    if (firstTokenAt == 0 && update.Contents.Any(content => content is not UsageContent))
-                        firstTokenAt = Stopwatch.GetTimestamp();
-
-                    if (!string.IsNullOrWhiteSpace(update.MessageId))
-                        messageIds.Add(update.MessageId);
-
-                    var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
-                        ? messageId
-                        : update.MessageId;
-
-                    foreach (var content in update.Contents)
-                    {
-                        switch (content)
+                        if (firstTokenAt == 0 && chatClient is not null)
                         {
-                            case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
-                                await _turnFinalizer.AppendDeltaAsync(
-                                    session, turnNumber, updateMessageId, "text",
-                                    GetPartOrdinal(updateMessageId, "text"), textContent.Text, ct);
-                                break;
-
-                            case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
-                                await _turnFinalizer.AppendDeltaAsync(
-                                    session, turnNumber, updateMessageId, "reasoning",
-                                    GetPartOrdinal(updateMessageId, "reasoning"), reasoningContent.Text, ct);
-                                break;
+                            var firstOutputTimestamp = chatClient.FirstOutputTimestamp;
+                            if (firstOutputTimestamp > 0)
+                                firstTokenAt = firstOutputTimestamp;
                         }
+                        if (firstTokenAt == 0 && update.Contents.Any(content => content is not UsageContent))
+                            firstTokenAt = Stopwatch.GetTimestamp();
+
+                        if (!string.IsNullOrWhiteSpace(update.MessageId))
+                            messageIds.Add(update.MessageId);
+
+                        var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
+                            ? messageId
+                            : update.MessageId;
+
+                        foreach (var content in update.Contents)
+                        {
+                            if (content is not UsageContent)
+                                attemptEmittedContent = true;
+
+                            switch (content)
+                            {
+                                case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
+                                    await _turnFinalizer.AppendDeltaAsync(
+                                        session, turnNumber, updateMessageId, "text",
+                                        GetPartOrdinal(updateMessageId, "text"), textContent.Text, ct);
+                                    break;
+
+                                case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
+                                    await _turnFinalizer.AppendDeltaAsync(
+                                        session, turnNumber, updateMessageId, "reasoning",
+                                        GetPartOrdinal(updateMessageId, "reasoning"), reasoningContent.Text, ct);
+                                    break;
+                            }
+                        }
+
+                        if (update.FinishReason is { } finishReason)
+                            runFinish = finishReason.Value;
                     }
 
-                    if (update.FinishReason is { } finishReason)
-                        runFinish = finishReason.Value;
-                }
+                    finish = runFinish;
+                    if (!string.Equals(runFinish, "length", StringComparison.OrdinalIgnoreCase))
+                        break;
 
-                finish = runFinish;
-                if (!string.Equals(runFinish, "length", StringComparison.OrdinalIgnoreCase))
-                    break;
+                    if (continuationCount >= MaxOutputContinuations)
+                    {
+                        finish = "error";
+                        error = "The model repeatedly reached its output-token limit. The answer may be incomplete; increase the response token limit or split the task.";
+                        _log?.Invoke(
+                            $"MAF output reached provider token limit {MaxOutputContinuations + 1} times; marking the turn incomplete");
+                        break;
+                    }
 
-                if (continuationCount >= MaxOutputContinuations)
-                {
-                    finish = "error";
-                    error = "The model repeatedly reached its output-token limit. The answer may be incomplete; increase the response token limit or split the task.";
+                    continuationCount++;
+                    runPrompt = OutputContinuationPrompt;
                     _log?.Invoke(
-                        $"MAF output reached provider token limit {MaxOutputContinuations + 1} times; marking the turn incomplete");
-                    break;
+                        $"MAF output reached provider token limit; continuing response ({continuationCount}/{MaxOutputContinuations})");
                 }
-
-                continuationCount++;
-                runPrompt = OutputContinuationPrompt;
-                _log?.Invoke(
-                    $"MAF output reached provider token limit; continuing response ({continuationCount}/{MaxOutputContinuations})");
+                catch (Exception ex) when (ChatProviderException.IsContextLengthExceeded(ex)
+                    && !ct.IsCancellationRequested
+                    && !overflowRetryUsed
+                    && !attemptEmittedContent)
+                {
+                    // The provider rejected the prompt before streaming anything, so this attempt
+                    // left no transcript deltas or tool side effects behind. Rebuild the agent with
+                    // forced compaction and retry exactly once; a second rejection ends the turn
+                    // like any other provider failure. Retrying after emitted content or executed
+                    // tools would replay the prompt against a session that already moved on.
+                    overflowRetryUsed = true;
+                    session.RecordHarnessEvent("context-overflow-retry",
+                        $"provider rejected turn {turnNumber} for context length; forced compaction and one bounded retry");
+                    _log?.Invoke(
+                        $"MAF provider rejected turn={turnNumber} for context length; forcing compaction and retrying once");
+                    agent = new HarnessAgent(
+                        turnChatClient,
+                        BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch, forcedCompaction: true));
+                    continue;
+                }
             }
 
             // Persist only a fully completed agent session. A failed/incomplete turn must not
@@ -630,7 +662,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         NativeAgentProviderSession providerSession,
         AgentPromptControls? controls,
         NativeAgentToolCatalogResult toolCatalog,
-        MafBeaconToolBatchFunction? toolBatch = null)
+        MafBeaconToolBatchFunction? toolBatch = null,
+        bool forcedCompaction = false)
     {
         var settings = _loadSettings();
         var contextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : null;
@@ -710,12 +743,13 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         {
             options.MaxContextWindowTokens = contextLimit;
             options.MaxOutputTokens = maxOutputTokens;
-            if (!string.IsNullOrWhiteSpace(originalTaskPrompt))
+            if (forcedCompaction || !string.IsNullOrWhiteSpace(originalTaskPrompt))
             {
                 options.CompactionStrategy = new PipelineTaskPreservingCompactionStrategy(
                     contextLimit.Value,
                     maxOutputTokens.Value,
-                    originalTaskPrompt);
+                    originalTaskPrompt,
+                    forcedCompaction);
             }
         }
 #pragma warning restore MAAI001
@@ -932,6 +966,16 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             .Select(session => session.ContextLimit)
             .FirstOrDefault(value => value is > 0);
         return Task.FromResult(limit);
+    }
+
+    public Task<IReadOnlyList<AgentHarnessTelemetryEvent>> ReadHarnessEventsAsync(string sessionId, CancellationToken ct)
+    {
+        if (!_sessionStore.TryGetSession(sessionId, out var session) || session is null)
+            return Task.FromResult<IReadOnlyList<AgentHarnessTelemetryEvent>>([]);
+        return Task.FromResult<IReadOnlyList<AgentHarnessTelemetryEvent>>(
+            session.ReadHarnessEvents()
+                .Select(entry => new AgentHarnessTelemetryEvent(entry.Kind, entry.Message, entry.RecordedAt))
+                .ToArray());
     }
 
     public async ValueTask DisposeAsync()
