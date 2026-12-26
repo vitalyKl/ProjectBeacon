@@ -14,6 +14,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="SharpToken" />
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>

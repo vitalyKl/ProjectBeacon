@@ -57,4 +57,46 @@ internal static class HarnessContextLimits
 
     /// <summary>Minimum summary input budget in tokens, whatever the ratio computes.</summary>
     public const int SummaryInputBudgetFloorTokens = 2_048;
+
+    /// <summary>
+    /// Safety margin kept between the prompt budget and the effective context limit so chat-template
+    /// overhead, tool schemas, and tokenizer mismatch cannot push a preflighted request over the window.
+    /// </summary>
+    public const double ContextSafetyMarginRatio = 0.05;
+
+    /// <summary>Minimum absolute safety margin in tokens for small context windows.</summary>
+    public const int ContextSafetyMarginFloorTokens = 128;
+
+    /// <summary>Additional provider attempts after the first context-length rejection of one request.</summary>
+    public const int MaxContextRequestRetries = 2;
+
+    /// <summary>Fraction of the prompt budget targeted by the first post-rejection compaction pass.</summary>
+    public const double ContextRetryFirstTargetRatio = 0.65;
+
+    /// <summary>Fraction of the prompt budget targeted by the final post-rejection compaction pass.</summary>
+    public const double ContextRetryFinalTargetRatio = 0.4;
+
+    /// <summary>Messages at the newest edge that request-level compaction never touches (preflight pass).</summary>
+    public const int ContextPreflightTailMessages = 6;
+
+    /// <summary>Retained newest messages after an aggressive post-rejection compaction pass.</summary>
+    public const int ContextRetryAggressiveTailMessages = 4;
+
+    /// <summary>Retained newest messages for the minimal last-resort compaction pass.</summary>
+    public const int ContextRetryMinimalTailMessages = 2;
+
+    /// <summary>Per-message token overhead (role markers, template boundaries) added to message estimates.</summary>
+    public const int ContextRequestMessageOverheadTokens = 8;
+
+    /// <summary>Fixed chat-template overhead added once per request estimate.</summary>
+    public const int ContextRequestTemplateOverheadTokens = 16;
+
+    /// <summary>Upper bound on compaction passes for one request so the loop always terminates.</summary>
+    public const int MaxRequestCompactionPasses = 8;
+
+    /// <summary>Assistant text longer than this (outside the retained tail) is clipped during request compaction.</summary>
+    public const int ContextAssistantTextClipCharacters = 400;
+
+    /// <summary>User message content longer than this is clipped only in the minimal last-resort pass.</summary>
+    public const int ContextUserMessageClipCharacters = 300;
 }

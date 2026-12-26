@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 internal enum ChatProviderEventKind
 {
@@ -90,6 +91,10 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
             var diagnostic = string.Empty;
             var responseBody = await ChatProviderException.ReadBoundedErrorPayloadAsync(response.Content, ct);
             var contextExceeded = status == 413 || ChatProviderException.IsContextLengthExceededPayload(responseBody);
+            int? reportedContextWindow = null;
+            int? reportedPromptTokens = null;
+            if (contextExceeded)
+                ChatProviderException.TryReadOverflowNumbers(responseBody, out reportedContextWindow, out reportedPromptTokens);
             if (_endpoint.IsLoopback && !string.IsNullOrWhiteSpace(responseBody))
             {
                 var safeLocalBody = responseBody.Replace('\r', ' ').Replace('\n', ' ').Trim();
@@ -106,7 +111,11 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
             throw new ChatProviderException(
                 $"Chat provider returned HTTP {status}.{diagnostic}",
                 (int)response.StatusCode,
-                retryable);
+                retryable)
+            {
+                ReportedContextWindow = reportedContextWindow,
+                ReportedPromptTokens = reportedPromptTokens
+            };
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -191,11 +200,19 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
                             || ChatProviderException.IsContextLengthExceededText(ReadString(error, "type"))
                             || ChatProviderException.IsContextLengthExceededText(ReadString(error, "message")));
                 var marker = contextExceeded ? " context_length_exceeded" : string.Empty;
+                int? reportedContextWindow = null;
+                int? reportedPromptTokens = null;
+                if (contextExceeded)
+                    ChatProviderException.TryReadOverflowNumbers(payload, out reportedContextWindow, out reportedPromptTokens);
                 // Never echo provider-controlled SSE error details; some gateways include request data.
                 throw new ChatProviderException(
                     $"OpenAI-compatible stream returned an error.{marker}",
                     (int)HttpStatusCode.BadRequest,
-                    retryable: false);
+                    retryable: false)
+                {
+                    ReportedContextWindow = reportedContextWindow,
+                    ReportedPromptTokens = reportedPromptTokens
+                };
             }
 
             if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
@@ -308,6 +325,59 @@ internal sealed class ChatProviderException(string message, int statusCode, bool
     : HttpRequestException(message, inner, (HttpStatusCode)statusCode)
 {
     public bool Retryable { get; } = retryable;
+
+    /// <summary>Context window the provider reported with a context-length rejection, when its payload carried one.</summary>
+    public int? ReportedContextWindow { get; init; }
+
+    /// <summary>Prompt size the provider reported with a context-length rejection, when its payload carried one.</summary>
+    public int? ReportedPromptTokens { get; init; }
+
+    private static readonly Regex[] ContextWindowPatterns =
+    [
+        new("\"n_ctx\"\\s*:\\s*(\\d+)", RegexOptions.None),
+        new("maximum context length is\\s+(\\d+)", RegexOptions.IgnoreCase),
+        new("maximum context window[^0-9]{0,10}(\\d+)", RegexOptions.IgnoreCase),
+        new("max context length[^0-9]{0,10}(\\d+)", RegexOptions.IgnoreCase)
+    ];
+
+    private static readonly Regex[] PromptTokenPatterns =
+    [
+        new("\"n_prompt_tokens\"\\s*:\\s*(\\d+)", RegexOptions.None),
+        new("resulted in\\s+(\\d+)\\s+tokens", RegexOptions.IgnoreCase),
+        new("requested\\s+(\\d+)\\s+tokens", RegexOptions.IgnoreCase),
+        new("prompt is\\s+(\\d+)\\s+tokens", RegexOptions.IgnoreCase)
+    ];
+
+    /// <summary>
+    /// Extracts the context window and prompt size a provider embedded in an overflow payload.
+    /// Only bounded integers are read; no payload text is surfaced. Best effort: both stay null
+    /// when the provider reports no numbers.
+    /// </summary>
+    internal static void TryReadOverflowNumbers(string? payload, out int? contextWindow, out int? promptTokens)
+    {
+        contextWindow = null;
+        promptTokens = null;
+        if (string.IsNullOrWhiteSpace(payload))
+            return;
+
+        contextWindow = FirstMatch(payload, ContextWindowPatterns);
+        promptTokens = FirstMatch(payload, PromptTokenPatterns);
+    }
+
+    private static int? FirstMatch(string payload, Regex[] patterns)
+    {
+        foreach (var pattern in patterns)
+        {
+            var match = pattern.Match(payload);
+            if (match.Success
+                && int.TryParse(match.Groups[1].Value, out var value)
+                && value > 0
+                && value < 1_000_000_000)
+                return value;
+        }
+
+        return null;
+    }
 
     public static async Task<string> ReadBoundedErrorPayloadAsync(HttpContent content, CancellationToken ct)
     {

@@ -264,6 +264,68 @@ public sealed class OpenAiCompatProviderTests
         Assert.Contains("tool call arguments failed schema validation", ex.Message);
     }
 
+    [Fact]
+    public async Task AttachesOverflowNumbersFromARemoteRejectionWithoutExposingTheBody()
+    {
+        const string privateDetail = "private prompt fragment";
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                error = new
+                {
+                    message = $"This model's maximum context length is 4096 tokens. However, your messages resulted in 5000 tokens ({privateDetail}).",
+                    code = "context_length_exceeded"
+                }
+            }))
+        }));
+        var provider = new OpenAiCompatProvider(http, "https://example.test/v1", "private-key");
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        Assert.Equal(4096, ex.ReportedContextWindow);
+        Assert.Equal(5000, ex.ReportedPromptTokens);
+        Assert.DoesNotContain(privateDetail, ex.Message);
+    }
+
+    [Fact]
+    public async Task AttachesLlamaCppOverflowNumbersFromTheLoopbackBody()
+    {
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(
+                """{"error":{"type":"exceed_context_size_error","message":"input is too long","n_ctx":8192,"n_prompt_tokens":9216}}""")
+        }));
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        Assert.Equal(8192, ex.ReportedContextWindow);
+        Assert.Equal(9216, ex.ReportedPromptTokens);
+    }
+
+    [Fact]
+    public void OverflowNumberParsingStaysNullWithoutNumbers()
+    {
+        ChatProviderException.TryReadOverflowNumbers("context length exceeded", out var window, out var prompt);
+        Assert.Null(window);
+        Assert.Null(prompt);
+
+        ChatProviderException.TryReadOverflowNumbers(null, out window, out prompt);
+        Assert.Null(window);
+        Assert.Null(prompt);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public string? LastAuthorization { get; private set; }

@@ -229,6 +229,75 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
 
     private bool IsRunning => SkipRealProcess ? _runningFake : _process is { HasExited: false };
 
+    private readonly object _contextWindowCacheSync = new();
+    private readonly Dictionary<string, int> _contextWindowCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads the context window a running llama-server actually allocated (<c>/props</c> n_ctx).
+    /// Cached per model+endpoint and invalidated when the loaded model set changes, so a swap
+    /// can never serve a stale window. Returns null when the server is unreachable or reports no
+    /// window; callers fall back to the configured limit.
+    /// </summary>
+    internal async Task<int?> ProbeContextWindowAsync(string model, string baseUrl, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            return null;
+
+        var cacheKey = $"{model.Trim()}|{baseUrl.TrimEnd('/')}";
+        lock (_contextWindowCacheSync)
+        {
+            if (_contextWindowCache.TryGetValue(cacheKey, out var cached))
+                return cached;
+        }
+
+        try
+        {
+            var root = baseUrl.TrimEnd('/');
+            if (root.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+                root = root[..^3];
+
+            var contextWindow = ParseContextWindow(await _http.GetStringAsync($"{root}/props", ct));
+            if (contextWindow is > 0)
+            {
+                lock (_contextWindowCacheSync)
+                    _contextWindowCache[cacheKey] = contextWindow.Value;
+                return contextWindow;
+            }
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // The probe is best effort: a missing /props (external llama-swap, cold server) must
+            // never break the turn that needs the window estimate.
+        }
+
+        return null;
+    }
+
+    internal static int? ParseContextWindow(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("n_ctx", out var value)
+                && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out var parsed)
+                && parsed > 0
+                    ? parsed
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal void InvalidateContextWindowCache()
+    {
+        lock (_contextWindowCacheSync)
+            _contextWindowCache.Clear();
+    }
+
     private string PortBusyMessage() =>
         _portBusyHolder > 0
             ? $"port {_port} is in use by another process (pid {_portBusyHolder}); llama-swap cannot start. Stop that process or change the port."
@@ -304,6 +373,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         if (process is null)
             return;
         await ProcessControl.KillAsync(process);
+        InvalidateContextWindowCache();
         try { process.Dispose(); } catch { }
     }
 
@@ -325,7 +395,10 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
             var loaded = await FetchLoadedAsync(ct);
             var joined = loaded.Count > 0 ? string.Join(", ", loaded.Select(m => m.Name)) : null;
             if (joined is not null && joined != _lastLoaded)
+            {
                 _lastSwap = DateTime.UtcNow;
+                InvalidateContextWindowCache();
+            }
             _lastLoaded = joined;
             _externalCrashes = 0;
             Status = new LlamaSwapStatusDto(true, true, joined, await FetchMemoryAsync(ct), _lastSwap, null, loaded);

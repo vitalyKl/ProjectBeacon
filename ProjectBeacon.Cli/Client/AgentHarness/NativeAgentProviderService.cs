@@ -118,6 +118,28 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
     public string Model => _resolved.Model;
 
+    /// <summary>
+    /// The context window the running local model actually allocated, probed from its server.
+    /// Remote providers and unreachable or cold servers report null so callers fall back to the
+    /// configured limit. Never throws: a probe failure must not break the turn.
+    /// </summary>
+    public async Task<int?> ProbeContextWindowAsync(CancellationToken ct)
+    {
+        if (!_resolved.IsLocal)
+            return null;
+
+        try
+        {
+            var baseUrl = _llama.GetLocalModelBaseUrl(_resolved.Model);
+            return await _llama.ProbeContextWindowAsync(_resolved.Model, baseUrl, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested
+            && ex is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     internal void MarkFirstOutput() => _metrics.MarkFirstOutput();
 
     public IChatProvider CreateProvider()

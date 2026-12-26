@@ -3,6 +3,7 @@ namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.AgentHarness;
@@ -315,5 +316,316 @@ public sealed class MafChatClientTests
         public Task UnloadAsync(CancellationToken ct) => Task.CompletedTask;
         public Task SyncNowAsync(CancellationToken ct) => Task.CompletedTask;
         public void Release() { }
+    }
+
+    [Fact]
+    public async Task PreflightCompactsOversizedRequestsBeforeTheFirstSend()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new SimpleTextProvider("Done.");
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
+
+        await foreach (var _ in client.GetStreamingResponseAsync(
+            BuildOversizedMessages(),
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.Equal(1, client.PreflightCompactionCount);
+        var sent = provider.Requests[0];
+        var assistantTexts = sent.Messages.OfType<JsonObject>()
+            .Where(m => m["role"]?.GetValue<string>() == "assistant")
+            .Select(m => m["content"]?.GetValue<string>())
+            .Where(text => text is not null)
+            .ToList();
+        Assert.Equal(6, assistantTexts.Count);
+        // The three newest assistants sit inside the protected tail (ContextPreflightTailMessages = 6
+        // over 13 messages) and must stay untouched; only the older assistant text is clipped.
+        Assert.All(assistantTexts.Skip(3), text => Assert.Equal(1200, text!.Length));
+        Assert.All(assistantTexts.Take(3), text => Assert.True(text!.Length <= 500));
+    }
+
+    [Fact]
+    public async Task RetriesACompactedRequestAfterAContextLengthRejection()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new OverflowOnceProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
+
+        var recovered = false;
+        await foreach (var update in client.GetStreamingResponseAsync(
+            BuildOversizedMessages(),
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            recovered |= update.Contents.OfType<TextContent>().Any(content => content.Text == "recovered");
+        }
+
+        Assert.True(recovered);
+        Assert.Equal(2, provider.Requests.Count);
+        Assert.Equal(1, client.ContextRequestRetryCount);
+        Assert.True(provider.Requests[1].Messages.Count < provider.Requests[0].Messages.Count);
+    }
+
+    [Fact]
+    public async Task LongTaskWithRepeatedCompactionRecoversAndRecordsWhyEachRequestChanged()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new OverflowTwiceProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        var logged = new List<string>();
+        using var client = new MafChatClient(
+            providerSession,
+            HarnessContextBudget.Create(1024, null),
+            diagnosticLog: logged.Add);
+
+        var recovered = false;
+        await foreach (var update in client.GetStreamingResponseAsync(
+            BuildOversizedMessages(),
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            recovered |= update.Contents.OfType<TextContent>().Any(content => content.Text == "recovered");
+        }
+
+        Assert.True(recovered);
+        // One preflight reduction plus two post-rejection retries: the repeated compaction of one
+        // long task, and the turn survives every rejection without replaying emitted content.
+        Assert.Equal(3, provider.Requests.Count);
+        Assert.Equal(1, client.PreflightCompactionCount);
+        Assert.Equal(2, client.ContextRequestRetryCount);
+        Assert.True(provider.Requests[1].Messages.Count < provider.Requests[0].Messages.Count);
+        Assert.True(provider.Requests[2].Messages.Count < provider.Requests[1].Messages.Count);
+
+        // Diagnostic records explain each reduction: estimate vs budget for the preflight pass,
+        // then the provider rejection with the applied compaction level, target, and retry index.
+        var diagnostics = client.ContextGuardDiagnostics;
+        Assert.Equal(logged, diagnostics);
+        Assert.Equal(3, diagnostics.Count);
+        Assert.Contains("reduced before send", diagnostics[0], StringComparison.Ordinal);
+        Assert.Contains("level=Preflight", diagnostics[0], StringComparison.Ordinal);
+        Assert.Contains("level=Aggressive", diagnostics[1], StringComparison.Ordinal);
+        Assert.Contains("retry 1/", diagnostics[1], StringComparison.Ordinal);
+        Assert.Contains("level=Minimal", diagnostics[2], StringComparison.Ordinal);
+        Assert.Contains("retry 2/", diagnostics[2], StringComparison.Ordinal);
+    }
+
+    private sealed class OverflowTwiceProvider : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            if (Requests.Count <= 2)
+                throw new ChatProviderException(
+                    "Chat provider returned HTTP 400. context_length_exceeded",
+                    400,
+                    retryable: false);
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "recovered");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    [Fact]
+    public async Task DoesNotRetryAContextRejectionAfterContentWasEmitted()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new EmitThenOverflowProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
+
+        await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(
+                BuildOversizedMessages(),
+                cancellationToken: TestContext.Current.CancellationToken))
+            {
+            }
+        });
+
+        Assert.Single(provider.Requests);
+        Assert.Equal(0, client.ContextRequestRetryCount);
+    }
+
+    [Fact]
+    public async Task StopsRequestLevelRetriesAtTheConfiguredLimit()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new AlwaysOverflowProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
+
+        await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(
+                BuildOversizedMessages(),
+                cancellationToken: TestContext.Current.CancellationToken))
+            {
+            }
+        });
+
+        Assert.Equal(HarnessContextLimits.MaxContextRequestRetries + 1, provider.Requests.Count);
+        Assert.Equal(HarnessContextLimits.MaxContextRequestRetries, client.ContextRequestRetryCount);
+        Assert.Contains(
+            client.ContextGuardDiagnostics,
+            text => text.Contains("context length exceeded persisting after", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CalibratesTheEstimatorFromProviderUsage()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new UsageReportingProvider(4000);
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        var estimator = new HarnessTokenEstimator();
+        using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(8192, null), estimator);
+
+        await foreach (var _ in client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "A small message.")],
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.Single(provider.Requests);
+        Assert.True(estimator.CalibrationFactor > 1.5);
+    }
+
+    private static List<ChatMessage> BuildOversizedMessages()
+    {
+        var messages = new List<ChatMessage> { new(ChatRole.User, "start") };
+        for (var index = 0; index < 6; index++)
+        {
+            messages.Add(new ChatMessage(ChatRole.Assistant, new string('a', 1200)));
+            messages.Add(new ChatMessage(ChatRole.User, new string('u', 200)));
+        }
+
+        return messages;
+    }
+
+    private sealed class SimpleTextProvider(string text) : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: text);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class OverflowOnceProvider : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            if (Requests.Count == 1)
+                throw new ChatProviderException(
+                    "Chat provider returned HTTP 400. context_length_exceeded",
+                    400,
+                    retryable: false);
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "recovered");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class EmitThenOverflowProvider : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "partial");
+            throw new ChatProviderException(
+                "Chat provider returned HTTP 400. context_length_exceeded",
+                400,
+                retryable: false);
+        }
+    }
+
+    private sealed class AlwaysOverflowProvider : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            // An inert event with no finish reason satisfies the iterator contract without
+            // emitting content, so the client-side overflow guard still treats this as a
+            // pre-emission rejection.
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: null);
+            throw new ChatProviderException(
+                "Chat provider returned HTTP 400. context_length_exceeded",
+                400,
+                retryable: false);
+        }
+    }
+
+    private sealed class UsageReportingProvider(int promptTokens) : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            yield return new ChatProviderEvent(
+                ChatProviderEventKind.Usage,
+                PromptTokens: promptTokens,
+                CompletionTokens: 5);
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Done.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
     }
 }

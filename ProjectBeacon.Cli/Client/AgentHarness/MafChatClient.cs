@@ -20,20 +20,79 @@ internal sealed record MafChatClientMetrics(
     double? FirstOutputLatencyMilliseconds,
     IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
 
-internal sealed class MafChatClient(NativeAgentProviderSession providerSession) : IChatClient
+internal sealed class MafChatClient : IChatClient
 {
     internal const int MaxBufferedUpdates = 64;
 
-    private readonly NativeAgentProviderSession _providerSession = providerSession;
+    /// <summary>Bound on the per-request context-guard diagnostic records so one turn cannot grow them without limit.</summary>
+    internal const int MaxContextGuardDiagnostics = 16;
+
+    private readonly NativeAgentProviderSession _providerSession;
+    private readonly HarnessContextBudget? _contextBudget;
+    private readonly HarnessTokenEstimator _tokenEstimator;
+    private readonly Action<string>? _diagnosticLog;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
     private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private readonly object _diagnosticsLock = new();
+    private readonly List<string> _contextGuardDiagnostics = [];
     private int _providerRequestCount;
     private long _firstProviderRequestStartedAt;
     private long _firstOutputTimestamp;
+    private int _preflightCompactionCount;
+    private int _contextRequestRetryCount;
+
+    internal MafChatClient(NativeAgentProviderSession providerSession)
+        : this(providerSession, null)
+    {
+    }
+
+    internal MafChatClient(
+        NativeAgentProviderSession providerSession,
+        HarnessContextBudget? contextBudget,
+        HarnessTokenEstimator? tokenEstimator = null,
+        Action<string>? diagnosticLog = null)
+    {
+        _providerSession = providerSession;
+        _contextBudget = contextBudget;
+        _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
+        _diagnosticLog = diagnosticLog;
+    }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+
+    /// <summary>Requests shrunk by the preflight context guard before their first send.</summary>
+    internal int PreflightCompactionCount => Volatile.Read(ref _preflightCompactionCount);
+
+    /// <summary>Provider requests resent after a context-length rejection with no emitted content.</summary>
+    internal int ContextRequestRetryCount => Volatile.Read(ref _contextRequestRetryCount);
+
+    /// <summary>
+    /// Bounded per-request records (oldest first) explaining why a context-guard request was
+    /// reduced or rejected: the estimate versus the budget, the provider's rejection, the
+    /// compaction level and target applied, or the reason no further reduction was possible.
+    /// </summary>
+    internal IReadOnlyList<string> ContextGuardDiagnostics
+    {
+        get
+        {
+            lock (_diagnosticsLock)
+                return _contextGuardDiagnostics.ToArray();
+        }
+    }
+
+    private void RecordContextGuardDiagnostic(string reason)
+    {
+        lock (_diagnosticsLock)
+        {
+            _contextGuardDiagnostics.Add(reason);
+            if (_contextGuardDiagnostics.Count > MaxContextGuardDiagnostics)
+                _contextGuardDiagnostics.RemoveAt(0);
+        }
+
+        _diagnosticLog?.Invoke(reason);
+    }
 
     internal MafChatClientMetrics ReadMetrics()
     {
@@ -106,6 +165,32 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var request = BuildRequest(messages, options);
+
+        // The wire-level context guard: estimate the exact payload, shrink it before the first
+        // send when the budget is known, and keep the raw count so provider usage can calibrate
+        // the estimator. Without a known window the guard stays out of the way.
+        var sentEstimate = _tokenEstimator.EstimateMessages(request.Messages, request.Tools, out var sentRawEstimate);
+        if (_contextBudget is { } budget && sentEstimate > budget.PromptBudget)
+        {
+            var compacted = HarnessRequestCompactor.Compact(
+                request, HarnessRequestCompactionLevel.Preflight, budget.PromptBudget, _tokenEstimator);
+            if (compacted is not null)
+            {
+                request = compacted;
+                _tokenEstimator.EstimateMessages(request.Messages, request.Tools, out sentRawEstimate);
+                Interlocked.Increment(ref _preflightCompactionCount);
+                RecordContextGuardDiagnostic(
+                    $"context guard: reduced before send: estimated {sentEstimate} tokens exceeds the " +
+                    $"{budget.PromptBudget}-token prompt budget; level=Preflight; new estimate {sentRawEstimate} tokens");
+            }
+            else
+            {
+                RecordContextGuardDiagnostic(
+                    $"context guard: not reduced before send: estimated {sentEstimate} tokens exceeds the " +
+                    $"{budget.PromptBudget}-token prompt budget but level=Preflight could reduce nothing; sending unchanged");
+            }
+        }
+
         // Transcript persistence and Harness orchestration can be slower than provider token
         // delivery. Keep a bounded queue so a fast local model cannot accumulate an unbounded
         // number of pending text/reasoning updates in memory.
@@ -118,144 +203,229 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
             });
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
+        var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
         {
-            var requestStartedAt = Stopwatch.GetTimestamp();
-            lock (_metricsLock)
+            var currentRequest = initialRequest;
+            var currentRawEstimate = sentRawEstimate;
+            var contextRetries = 0;
+            while (true)
             {
-                _providerRequestCount++;
-                if (_firstProviderRequestStartedAt == 0)
-                    _firstProviderRequestStartedAt = requestStartedAt;
-            }
-
-            try
-            {
-                var provider = _providerSession.CreateProvider();
-                var toolCalls = new SortedDictionary<int, NativeToolCallAccumulator>();
-                string? finishReason = null;
-                var streamCompleted = false;
-
-                await foreach (var item in provider.StreamAsync(request, requestCts.Token)
-                    .WithCancellation(requestCts.Token).ConfigureAwait(false))
+                var requestStartedAt = Stopwatch.GetTimestamp();
+                lock (_metricsLock)
                 {
-                    requestCts.Token.ThrowIfCancellationRequested();
+                    _providerRequestCount++;
+                    if (_firstProviderRequestStartedAt == 0)
+                        _firstProviderRequestStartedAt = requestStartedAt;
+                }
 
-                    switch (item.Kind)
+                // Per-request emission flag: the harness-level retry cannot see this boundary, so
+                // an overflow on a later tool iteration of one agent loop used to kill the whole
+                // turn. A provider rejection before this request emitted anything is safe to
+                // resend as a compacted copy of the same messages.
+                var emittedContent = false;
+                var overflowCompacted = false;
+                try
+                {
+                    var provider = _providerSession.CreateProvider();
+                    var toolCalls = new SortedDictionary<int, NativeToolCallAccumulator>();
+                    string? finishReason = null;
+                    var streamCompleted = false;
+
+                    await foreach (var item in provider.StreamAsync(currentRequest, requestCts.Token)
+                        .WithCancellation(requestCts.Token).ConfigureAwait(false))
                     {
-                        case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
-                            MarkFirstOutput();
-                            await channel.Writer.WriteAsync(
-                                new ChatResponseUpdate(ChatRole.Assistant, item.Text),
-                                requestCts.Token);
-                            break;
+                        requestCts.Token.ThrowIfCancellationRequested();
 
-                        case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
-                            MarkFirstOutput();
-                            await channel.Writer.WriteAsync(
-                                new ChatResponseUpdate(
-                                    ChatRole.Assistant,
-                                    new List<AIContent> { new TextReasoningContent(item.Text) }),
-                                requestCts.Token);
-                            break;
-
-                        case ChatProviderEventKind.ToolCallDelta:
-                            {
+                        switch (item.Kind)
+                        {
+                            case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
                                 MarkFirstOutput();
-                                var index = item.ToolIndex ?? 0;
-                                if (!toolCalls.TryGetValue(index, out var accumulator))
-                                {
-                                    accumulator = new NativeToolCallAccumulator(index);
-                                    toolCalls.Add(index, accumulator);
-                                }
-
-                                accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
+                                emittedContent = true;
+                                await channel.Writer.WriteAsync(
+                                    new ChatResponseUpdate(ChatRole.Assistant, item.Text),
+                                    requestCts.Token);
                                 break;
-                            }
 
-                        case ChatProviderEventKind.Usage:
-                            {
-                                var details = new UsageDetails
-                                {
-                                    InputTokenCount = item.PromptTokens,
-                                    OutputTokenCount = item.CompletionTokens,
-                                    TotalTokenCount = item.PromptTokens is { } input
-                                        && item.CompletionTokens is { } output
-                                            ? input + output
-                                            : null
-                                };
-                                lock (_usageLock)
-                                    _usage.Add(details);
-
+                            case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                                MarkFirstOutput();
+                                emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(
                                         ChatRole.Assistant,
-                                        new List<AIContent> { new UsageContent(details) }),
+                                        new List<AIContent> { new TextReasoningContent(item.Text) }),
                                     requestCts.Token);
                                 break;
+
+                            case ChatProviderEventKind.ToolCallDelta:
+                                {
+                                    MarkFirstOutput();
+                                    emittedContent = true;
+                                    var index = item.ToolIndex ?? 0;
+                                    if (!toolCalls.TryGetValue(index, out var accumulator))
+                                    {
+                                        accumulator = new NativeToolCallAccumulator(index);
+                                        toolCalls.Add(index, accumulator);
+                                    }
+
+                                    accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
+                                    break;
+                                }
+
+                            case ChatProviderEventKind.Usage:
+                                {
+                                    var details = new UsageDetails
+                                    {
+                                        InputTokenCount = item.PromptTokens,
+                                        OutputTokenCount = item.CompletionTokens,
+                                        TotalTokenCount = item.PromptTokens is { } input
+                                            && item.CompletionTokens is { } output
+                                                ? input + output
+                                                : null
+                                    };
+                                    lock (_usageLock)
+                                        _usage.Add(details);
+
+                                    if (item.PromptTokens is > 0)
+                                        _tokenEstimator.Calibrate(currentRawEstimate, item.PromptTokens.Value);
+
+                                    await channel.Writer.WriteAsync(
+                                        new ChatResponseUpdate(
+                                            ChatRole.Assistant,
+                                            new List<AIContent> { new UsageContent(details) }),
+                                        requestCts.Token);
+                                    break;
+                                }
+
+                            case ChatProviderEventKind.Finished:
+                                if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                                    streamCompleted = true;
+                                else if (!string.IsNullOrWhiteSpace(item.FinishReason))
+                                    finishReason = item.FinishReason;
+                                break;
+                        }
+                    }
+
+                    // Do not hand incomplete text or tool-call state to MAF. Built-in providers
+                    // enforce their own wire terminators; this adapter guard keeps the IChatProvider
+                    // contract fail-closed for alternate and test providers as well.
+                    if (!streamCompleted)
+                        throw new InvalidDataException("Chat provider stream ended before its completion marker.");
+
+                    if (toolCalls.Count > 0)
+                    {
+                        emittedContent = true;
+                        var functionCalls = new List<AIContent>();
+                        foreach (var call in toolCalls.Values)
+                        {
+                            if (!call.TryReadArguments(out var parsedArguments)
+                                || string.IsNullOrWhiteSpace(call.Id)
+                                || string.IsNullOrWhiteSpace(call.Name))
+                            {
+                                throw new InvalidDataException(
+                                    "The model returned an incomplete or malformed tool call.");
                             }
 
-                        case ChatProviderEventKind.Finished:
-                            if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
-                                streamCompleted = true;
-                            else if (!string.IsNullOrWhiteSpace(item.FinishReason))
-                                finishReason = item.FinishReason;
-                            break;
-                    }
-                }
-
-                // Do not hand incomplete text or tool-call state to MAF. Built-in providers
-                // enforce their own wire terminators; this adapter guard keeps the IChatProvider
-                // contract fail-closed for alternate and test providers as well.
-                if (!streamCompleted)
-                    throw new InvalidDataException("Chat provider stream ended before its completion marker.");
-
-                if (toolCalls.Count > 0)
-                {
-                    var functionCalls = new List<AIContent>();
-                    foreach (var call in toolCalls.Values)
-                    {
-                        if (!call.TryReadArguments(out var parsedArguments)
-                            || string.IsNullOrWhiteSpace(call.Id)
-                            || string.IsNullOrWhiteSpace(call.Name))
-                        {
-                            throw new InvalidDataException(
-                                "The model returned an incomplete or malformed tool call.");
+                            var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(
+                                parsedArguments!.ToJsonString()) ?? new Dictionary<string, object?>();
+                            functionCalls.Add(new FunctionCallContent(call.Id!, call.Name!, arguments));
                         }
 
-                        var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(
-                            parsedArguments!.ToJsonString()) ?? new Dictionary<string, object?>();
-                        functionCalls.Add(new FunctionCallContent(call.Id!, call.Name!, arguments));
+                        await channel.Writer.WriteAsync(
+                            new ChatResponseUpdate(ChatRole.Assistant, functionCalls)
+                            {
+                                FinishReason = ChatFinishReason.ToolCalls
+                            },
+                            requestCts.Token);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(finishReason))
+                    {
+                        await channel.Writer.WriteAsync(
+                            new ChatResponseUpdate(ChatRole.Assistant, (string?)null)
+                            {
+                                FinishReason = MapFinishReason(finishReason)
+                            },
+                            requestCts.Token);
                     }
 
-                    await channel.Writer.WriteAsync(
-                        new ChatResponseUpdate(ChatRole.Assistant, functionCalls)
-                        {
-                            FinishReason = ChatFinishReason.ToolCalls
-                        },
-                        requestCts.Token);
+                    channel.Writer.TryComplete();
                 }
-                else if (!string.IsNullOrWhiteSpace(finishReason))
+                catch (Exception ex) when (contextRetries < HarnessContextLimits.MaxContextRequestRetries
+                    && !emittedContent
+                    && _contextBudget is not null
+                    && !requestCts.IsCancellationRequested
+                    && ChatProviderException.IsContextLengthExceeded(ex))
                 {
-                    await channel.Writer.WriteAsync(
-                        new ChatResponseUpdate(ChatRole.Assistant, (string?)null)
-                        {
-                            FinishReason = MapFinishReason(finishReason)
-                        },
-                        requestCts.Token);
+                    // The provider rejected this request before it emitted anything, so no update
+                    // reached the consumer. Shrink the same messages and resend under the held
+                    // model lease; a rejection after emitted content would replay the turn.
+                    contextRetries++;
+                    if (ex is ChatProviderException { ReportedPromptTokens: > 0 } overflow)
+                        _tokenEstimator.Calibrate(currentRawEstimate, overflow.ReportedPromptTokens.Value);
+
+                    var compactionLevel = contextRetries == 1
+                        ? HarnessRequestCompactionLevel.Aggressive
+                        : HarnessRequestCompactionLevel.Minimal;
+                    var compactionTarget = _contextBudget!.RetryTarget(contextRetries - 1);
+                    var reportedPromptTokens = ex is ChatProviderException { ReportedPromptTokens: > 0 } retryOverflow
+                        ? retryOverflow.ReportedPromptTokens!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : "unreported";
+                    RecordContextGuardDiagnostic(
+                        $"context guard: reduced after rejection: the provider reported context length " +
+                        $"exceeded before any output (reported prompt tokens: {reportedPromptTokens}); " +
+                        $"level={compactionLevel}; target={compactionTarget} tokens; " +
+                        $"retry {contextRetries}/{HarnessContextLimits.MaxContextRequestRetries}");
+
+                    var compacted = HarnessRequestCompactor.Compact(
+                        currentRequest,
+                        compactionLevel,
+                        compactionTarget,
+                        _tokenEstimator);
+                    if (compacted is null)
+                    {
+                        RecordContextGuardDiagnostic(
+                            $"context guard: rejected: context length exceeded and level={compactionLevel} " +
+                            "could reduce nothing further; failing the request");
+                        channel.Writer.TryComplete(ex);
+                        throw;
+                    }
+
+                    currentRequest = compacted;
+                    _tokenEstimator.EstimateMessages(
+                        compacted.Messages, compacted.Tools, out currentRawEstimate);
+                    Interlocked.Increment(ref _contextRequestRetryCount);
+                    overflowCompacted = true;
+                }
+                catch (Exception ex) when (ChatProviderException.IsContextLengthExceeded(ex)
+                    && !requestCts.IsCancellationRequested)
+                {
+                    // A context-length rejection the retry path declined to absorb: record why, so
+                    // the diagnostic trail explains the failure instead of only the raw provider error.
+                    var reason = emittedContent
+                        ? "context length exceeded after content was emitted; not retrying to avoid replaying side effects"
+                        : contextRetries >= HarnessContextLimits.MaxContextRequestRetries
+                            ? $"context length exceeded persisting after {HarnessContextLimits.MaxContextRequestRetries} bounded retries; failing the request"
+                            : _contextBudget is null
+                                ? "context length exceeded and no context budget is known; failing the request"
+                                : "context length exceeded during an in-flight retry window; failing the request";
+                    RecordContextGuardDiagnostic($"context guard: rejected: {reason}");
+                    channel.Writer.TryComplete(ex);
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    channel.Writer.TryComplete(ex);
+                    throw;
+                }
+                finally
+                {
+                    var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                    lock (_metricsLock)
+                        _providerRequestDurationsMilliseconds.Add(duration);
                 }
 
-                channel.Writer.TryComplete();
-            }
-            catch (Exception ex)
-            {
-                channel.Writer.TryComplete(ex);
-                throw;
-            }
-            finally
-            {
-                var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
-                lock (_metricsLock)
-                    _providerRequestDurationsMilliseconds.Add(duration);
+                if (!overflowCompacted)
+                    break;
             }
         }, requestCts.Token);
 

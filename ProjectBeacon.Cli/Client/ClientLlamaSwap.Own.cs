@@ -257,8 +257,8 @@ public sealed partial class ClientLlamaSwap
         var loadedModel = active?.Name;
         if (loadedModel != null && loadedModel != _lastLoaded)
         {
-            _lastLoaded = loadedModel;
             _lastSwap = DateTime.UtcNow;
+            InvalidateContextWindowCache();
         }
 
         var reported = backends.Where(b => b.VramFootprintMb > 0).Sum(b => b.VramFootprintMb);
