@@ -7,6 +7,7 @@ using ProjectBeacon.Application.Devices;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
+using ProjectBeacon.Cli.Client.TaskMemory;
 
 /// <summary>
 /// Executes one already-parsed tool call. It owns command authorization, approval flow,
@@ -16,7 +17,8 @@ internal sealed class NativeAgentToolExecutor(
     Func<WorkstationSettings> loadSettings,
     NativeServiceManager services,
     NativeAgentCommandApprovalService commandApproval,
-    Action<string>? log)
+    Action<string>? log,
+    TaskMemoryToolExecutor? taskMemoryTools = null)
 {
     private const int MaxToolResultCharacters = 16 * 1024;
 
@@ -24,6 +26,7 @@ internal sealed class NativeAgentToolExecutor(
     private readonly NativeServiceManager _services = services;
     private readonly NativeAgentCommandApprovalService _commandApproval = commandApproval;
     private readonly Action<string>? _log = log;
+    private readonly TaskMemoryToolExecutor? _taskMemoryTools = taskMemoryTools;
 
     public async Task<NativeExecutedToolCall> ExecuteAsync(
         NativeToolExecutionContext context,
@@ -84,6 +87,32 @@ internal sealed class NativeAgentToolExecutor(
                 {
                     isError = true;
                     toolResult = "Tool error: the model returned malformed JSON arguments. Return a valid JSON object and try again.";
+                }
+                else if (TaskMemoryToolCatalog.IsTaskMemoryTool(call.Name))
+                {
+                    var harnessAuthorization = controls?.HarnessAuthorization;
+                    var taskMemoryTaskId = harnessAuthorization?.TaskId;
+                    if (_taskMemoryTools is not null
+                        && taskMemoryTaskId is { } taskMemoryTaskIdValue
+                        && harnessAuthorization is not null
+                        && harnessAuthorization.ProjectId != Guid.Empty)
+                    {
+                        var taskMemoryResult = await _taskMemoryTools.ExecuteAsync(
+                            harnessAuthorization.ProjectId,
+                            taskMemoryTaskIdValue,
+                            harnessAuthorization.SubtaskId,
+                            call.Name!,
+                            parsedArguments!,
+                            ct,
+                            harnessAuthorization.GitWorkspace?.WorktreeRoot);
+                        isError = taskMemoryResult.IsError;
+                        toolResult = taskMemoryResult.Content;
+                    }
+                    else
+                    {
+                        isError = true;
+                        toolResult = "Tool error: Task Memory tools require an authorized task session.";
+                    }
                 }
                 else if (string.Equals(call.Name, "repo_status", StringComparison.Ordinal))
                 {

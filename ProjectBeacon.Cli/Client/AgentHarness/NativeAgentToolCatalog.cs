@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Domain.Common;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.TaskMemory;
 
 /// <summary>
 /// Builds the exact tool catalog exposed for one native turn, applying task-role and agent-mode
@@ -77,6 +78,13 @@ internal sealed class NativeAgentToolCatalog(Func<WorkstationSettings> loadSetti
             else
                 tools = NativeAgentToolPolicy.FilterPlanTools(tools);
         }
+
+        // Task Memory tools are local task-scoped tools, added after plan-mode filtering so they
+        // survive it; they are advertised only for authorized pipeline task sessions (TaskId set),
+        // never for interactive chat. Identity comes from the authorization, not from tool arguments.
+        if (controls?.HarnessAuthorization is { TaskId: not null })
+            foreach (var tool in TaskMemoryToolCatalog.Definitions())
+                tools.Add(tool);
 
         return new NativeAgentToolCatalogResult(tools, manifestFingerprint, manifestTrustedAtTurnStart);
     }
