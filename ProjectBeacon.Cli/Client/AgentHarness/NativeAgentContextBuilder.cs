@@ -390,7 +390,7 @@ internal sealed class NativeAgentContextBuilder(
         return clone;
     }
 
-    private static string ClipText(string text, int maxChars, string note)
+    internal static string ClipText(string text, int maxChars, string note)
     {
         if (text.Length <= maxChars)
             return text;
