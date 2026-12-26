@@ -10,6 +10,7 @@ using Microsoft.Extensions.AI;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
+using ProjectBeacon.Cli.Client.TaskMemory;
 
 /// <summary>
 /// Experimental workstation-local Microsoft Agent Framework Harness runtime.
@@ -35,6 +36,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
     private readonly NativeAgentToolCatalog _toolCatalog;
     private readonly NativeAgentToolCoordinator _toolCoordinator;
     private readonly NativeAgentTurnFinalizer _turnFinalizer;
+    private readonly TaskMemoryService _taskMemoryService;
     private readonly Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>> _mcpClientFactory;
     private volatile bool _disposed;
 
@@ -63,7 +65,14 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         _toolCatalog = new NativeAgentToolCatalog(_loadSettings);
 
         var commandApproval = new NativeAgentCommandApprovalService(_log);
-        var toolExecutor = new NativeAgentToolExecutor(_loadSettings, _services, commandApproval, _log);
+        var taskMemoryStore = new TaskMemoryStore(() => TaskMemoryStore.ResolveDataRoot(_loadSettings().AgentDataDir));
+        _taskMemoryService = new TaskMemoryService(taskMemoryStore);
+        var taskMemoryTools = new TaskMemoryToolExecutor(
+            _taskMemoryService,
+            new TaskMemoryKnowledgeService(taskMemoryStore),
+            _log,
+            WorktreeStateProbe.CaptureAsync);
+        var toolExecutor = new NativeAgentToolExecutor(_loadSettings, _services, commandApproval, _log, taskMemoryTools);
         _toolCoordinator = new NativeAgentToolCoordinator(_sessionStore, toolExecutor, _turnFinalizer);
         _mcpClientFactory = mcpClientFactory ?? StartMcpClientAsync;
     }
@@ -186,6 +195,11 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             activeTaskCompletion.TrySetResult(true);
             throw;
         }
+
+        // Task Memory bootstrap: a task-bound session durably records its original request at the
+        // start of execution, before the turn is scheduled. Best-effort; never blocks the turn.
+        await TaskMemoryContextSync.EnsureContractAsync(
+            _taskMemoryService, controls?.HarnessAuthorization, session, _log, ct);
 
         var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
         var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
@@ -330,8 +344,18 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             if (controls?.HarnessAuthorization is { } authorization)
                 mcpClient = await _mcpClientFactory(authorization, ct);
 
+            // The running server's allocated window wins over the configured one for local
+            // models: a stale backend ContextSize is exactly the overflow the wire guard must
+            // prevent. Remote providers have no probe and keep the configured limit.
+            var effectiveContextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : session.ContextLimit;
+            var probedContextWindow = await providerSession.ProbeContextWindowAsync(ct);
+            if (probedContextWindow is > 0)
+                effectiveContextLimit = probedContextWindow;
+
+            var maxOutputTokens = ResolveMaxOutputTokens(effectiveContextLimit, controls);
+            var contextBudget = HarnessContextBudget.Create(effectiveContextLimit, maxOutputTokens);
             var toolCatalog = _toolCatalog.Build(session.AgentMode, controls, mcpClient);
-            chatClient = new MafChatClient(providerSession);
+            chatClient = new MafChatClient(providerSession, contextBudget, diagnosticLog: _log);
             // Capture the definitely-assigned client: nullable flow analysis treats
             // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
             var turnChatClient = chatClient;
@@ -352,7 +376,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             // implementation delegates every nested call back through NativeAgentToolCoordinator.
             var agent = new HarnessAgent(
                 chatClient,
-                BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
+                BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch, contextLimit: effectiveContextLimit));
             var loadedSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
             var frameworkSession = loadedSession.Session;
 
@@ -454,7 +478,14 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                         $"MAF provider rejected turn={turnNumber} for context length; forcing compaction and retrying once");
                     agent = new HarnessAgent(
                         turnChatClient,
-                        BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch, forcedCompaction: true));
+                        BuildHarnessOptions(
+                            session,
+                            providerSession,
+                            controls,
+                            toolCatalog,
+                            toolBatch,
+                            forcedCompaction: true,
+                            contextLimit: effectiveContextLimit));
                     continue;
                 }
             }
@@ -533,6 +564,23 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             var metrics = chatClient?.ReadMetrics();
             var usage = chatClient?.ReadUsage();
+
+            if (chatClient is not null
+                && (chatClient.PreflightCompactionCount > 0
+                    || chatClient.ContextRequestRetryCount > 0
+                    || chatClient.ContextGuardDiagnostics.Count > 0))
+            {
+                // Per-request reasons let an operator answer "why was this exact request reduced
+                // or rejected" from the session telemetry; keep the most recent bounded records.
+                var diagnostics = chatClient.ContextGuardDiagnostics;
+                var recent = diagnostics.Count > 6
+                    ? diagnostics.Skip(diagnostics.Count - 6).ToArray()
+                    : diagnostics;
+                session.RecordHarnessEvent(
+                    "request-context-guard",
+                    $"wire-level compactions={chatClient.PreflightCompactionCount} overflow retries={chatClient.ContextRequestRetryCount}" +
+                    (recent.Count > 0 ? $"; reasons: {string.Join(" | ", recent)}" : string.Empty));
+            }
 
             if (mcpClient is not null)
             {
@@ -657,16 +705,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             .ToString();
     }
 
-    private HarnessAgentOptions BuildHarnessOptions(
-        NativeAgentSessionState session,
-        NativeAgentProviderSession providerSession,
-        AgentPromptControls? controls,
-        NativeAgentToolCatalogResult toolCatalog,
-        MafBeaconToolBatchFunction? toolBatch = null,
-        bool forcedCompaction = false)
+    private int? ResolveMaxOutputTokens(int? contextLimit, AgentPromptControls? controls)
     {
         var settings = _loadSettings();
-        var contextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : null;
         var maxOutputTokens = controls?.MaxTokens is > 0
             ? controls.MaxTokens
             : contextLimit is > 0
@@ -677,6 +718,20 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
         if (contextLimit is > 0 && maxOutputTokens is > 0)
             maxOutputTokens = Math.Clamp(maxOutputTokens.Value, 1, Math.Max(1, contextLimit.Value - 1));
+
+        return maxOutputTokens;
+    }
+
+    private HarnessAgentOptions BuildHarnessOptions(
+        NativeAgentSessionState session,
+        NativeAgentProviderSession providerSession,
+        AgentPromptControls? controls,
+        NativeAgentToolCatalogResult toolCatalog,
+        MafBeaconToolBatchFunction? toolBatch = null,
+        bool forcedCompaction = false,
+        int? contextLimit = null)
+    {
+        var maxOutputTokens = ResolveMaxOutputTokens(contextLimit, controls);
 
         var instructions = new StringBuilder(NativeAgentPromptCatalog.BuildSystemPrompt(session.AgentMode));
         if (!string.IsNullOrWhiteSpace(controls?.SystemPromptAddition))

@@ -358,6 +358,213 @@ public sealed class MafAgentRuntimeTests
     }
 
     [Fact]
+    public async Task LegacyVersionOneMafSidecarLoadsConservativelyAndRecoversWithoutMigration()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-legacy-sidecar-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        var blocking = new BlockingProvider();
+        var providerCalls = 0;
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
+            {
+                1 => new TextProvider("The first turn completed."),
+                2 => blocking,
+                _ => throw new InvalidOperationException("The restarted runtime must use its own provider factory.")
+            });
+
+        string? sessionId = null;
+        string? mafSessionPath = null;
+        var runtimeDisposed = false;
+        try
+        {
+            sessionId = await runtime.CreateSessionAsync("MAF legacy sidecar", CancellationToken.None);
+            var transcriptPath = Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(settings.AgentDataDir))!,
+                "sessions",
+                sessionId + ".json");
+            mafSessionPath = transcriptPath + ".maf-session.json";
+
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Complete the initial task.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+            Assert.Equal("stop", (await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15))).Finish);
+
+            // The second turn is interrupted, so the restarted session must recover conservatively.
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Start a task that will be interrupted.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+            await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await runtime.AbortAsync(sessionId, CancellationToken.None);
+            Assert.True((await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None))!.Ended);
+
+            // Rewrite the committed sidecar into the legacy version 1 shape: no turn marker,
+            // the same framework payload. An old session must load without a full migration.
+            var sidecar = JsonNode.Parse(
+                    await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken))!
+                .AsObject();
+            sidecar["version"] = 1;
+            sidecar.Remove("turnNumber");
+            await File.WriteAllTextAsync(
+                mafSessionPath, sidecar.ToJsonString(), TestContext.Current.CancellationToken);
+
+            await runtime.DisposeAsync();
+            runtimeDisposed = true;
+
+            string? observedPrompt = null;
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            var restartedRuntime = new MafAgentRuntime(
+                control,
+                restartedLlama,
+                new StubLlamaSync(),
+                loadSettings,
+                providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
+                {
+                    observedPrompt = request.Messages
+                        .Select(message => message?["content"]?.GetValue<string>() ?? string.Empty)
+                        .FirstOrDefault(value => value.Contains("## Current user request", StringComparison.Ordinal));
+                }));
+
+            try
+            {
+                await restartedRuntime.SendPromptAsync(
+                    sessionId,
+                    "Continue with the current task.",
+                    "beacon-local/test-model",
+                    CancellationToken.None);
+                var resumedStatus = await WaitForTurnAsync(restartedRuntime, sessionId, TimeSpan.FromSeconds(15));
+
+                Assert.Equal("stop", resumedStatus.Finish);
+                Assert.NotNull(observedPrompt);
+                Assert.Contains("## Interrupted previous request", observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("Start a task that will be interrupted.", observedPrompt, StringComparison.Ordinal);
+
+                // Only after the turn succeeded is the sidecar rewritten as the current version:
+                // the legacy payload was deserialized in place and never deleted beforehand.
+                var rewritten = JsonNode.Parse(
+                        await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken))!
+                    .AsObject();
+                Assert.Equal(2, rewritten["version"]?.GetValue<int>());
+                Assert.NotNull(rewritten["turnNumber"]);
+            }
+            finally
+            {
+                await restartedRuntime.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (!runtimeDisposed)
+                await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task FutureVersionMafSidecarIsRejectedWithoutDeletingTheStoredSession()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-future-sidecar-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => new TextProvider("The first turn completed."));
+
+        string? sessionId = null;
+        string? mafSessionPath = null;
+        var runtimeDisposed = false;
+        try
+        {
+            sessionId = await runtime.CreateSessionAsync("MAF future sidecar", CancellationToken.None);
+            var transcriptPath = Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(settings.AgentDataDir))!,
+                "sessions",
+                sessionId + ".json");
+            mafSessionPath = transcriptPath + ".maf-session.json";
+
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Complete the initial task.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+            Assert.Equal("stop", (await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15))).Finish);
+
+            var sidecar = JsonNode.Parse(
+                    await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken))!
+                .AsObject();
+            sidecar["version"] = 99;
+            await File.WriteAllTextAsync(
+                mafSessionPath, sidecar.ToJsonString(), TestContext.Current.CancellationToken);
+
+            await runtime.DisposeAsync();
+            runtimeDisposed = true;
+
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            var restartedRuntime = new MafAgentRuntime(
+                control,
+                restartedLlama,
+                new StubLlamaSync(),
+                loadSettings,
+                providerFactory: (_, _, _) => new TextProvider("Never reached."));
+
+            try
+            {
+                await restartedRuntime.SendPromptAsync(
+                    sessionId,
+                    "Continue with the current task.",
+                    "beacon-local/test-model",
+                    CancellationToken.None);
+                var status = await WaitForTurnAsync(restartedRuntime, sessionId, TimeSpan.FromSeconds(15));
+
+                Assert.Equal("error", status.Finish);
+                Assert.Contains("does not match", status.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+                // A rejected unknown version stays on disk untouched: migration failures are
+                // diagnosable and never delete the stored session as a side effect.
+                var onDisk = JsonNode.Parse(
+                        await File.ReadAllTextAsync(mafSessionPath, TestContext.Current.CancellationToken))!
+                    .AsObject();
+                Assert.Equal(99, onDisk["version"]?.GetValue<int>());
+            }
+            finally
+            {
+                await restartedRuntime.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (!runtimeDisposed)
+                await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task RecoveryPromptIncludesSafeToolJournalEvidenceWithoutReplayingMcpPayloads()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-tool-recovery-" + Guid.NewGuid().ToString("N"));

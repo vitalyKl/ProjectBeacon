@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
+using ProjectBeacon.Cli.Client.TaskMemory;
 
 /// <summary>
 /// Workstation-local IAgentRuntime adapter. It composes focused session and turn services and owns
@@ -21,6 +22,7 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
     private readonly NativeAgentSessionStore _sessionStore;
     private readonly NativeAgentTurnFinalizer _turnFinalizer;
     private readonly NativeAgentTurnCoordinator _turnCoordinator;
+    private readonly TaskMemoryService _taskMemoryService;
     private volatile bool _disposed;
 
     public NativeAgentRuntime(
@@ -48,11 +50,19 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
             contextBuilder,
             _turnFinalizer.AppendDeltaAsync,
             _log);
+        var taskMemoryStore = new TaskMemoryStore(() => TaskMemoryStore.ResolveDataRoot(_loadSettings().AgentDataDir));
+        _taskMemoryService = new TaskMemoryService(taskMemoryStore);
+        var taskMemoryTools = new TaskMemoryToolExecutor(
+            _taskMemoryService,
+            new TaskMemoryKnowledgeService(taskMemoryStore),
+            _log,
+            WorktreeStateProbe.CaptureAsync);
         var toolExecutor = new NativeAgentToolExecutor(
             _loadSettings,
             _services,
             commandApproval,
-            _log);
+            _log,
+            taskMemoryTools);
         var toolCoordinator = new NativeAgentToolCoordinator(
             _sessionStore,
             toolExecutor,
@@ -197,6 +207,11 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
             activeTaskCompletion.TrySetResult(true);
             throw;
         }
+
+        // Task Memory bootstrap: a task-bound session durably records its original request at the
+        // start of execution, before the turn is scheduled. Best-effort; never blocks the turn.
+        await TaskMemoryContextSync.EnsureContractAsync(
+            _taskMemoryService, controls?.HarnessAuthorization, session, _log, ct);
 
         var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
         var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
