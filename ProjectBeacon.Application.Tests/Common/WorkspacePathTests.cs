@@ -312,6 +312,34 @@ public sealed class WorkspacePathTests
         }
     }
 
+    // TZ §13.6: foreign AppData directories are never reachable through the file boundary.
+    // The absolute path is rejected before any file system access; nothing is created.
+    [Fact]
+    public void FileWorkspace_RejectsAbsoluteAppDataPath()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-ws-appdata-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var outside = Path.Combine(appData, "beacon-appdata-escape-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            var workspace = new FileWorkspace(root);
+            var write = workspace.WriteFile(outside, "must not escape");
+            Assert.False(write.Success);
+            Assert.Equal(WorkspacePath.RelativePathRequired, write.Error);
+
+            var read = workspace.ReadFile(outside);
+            Assert.False(read.Success);
+            Assert.Equal(WorkspacePath.RelativePathRequired, read.Error);
+
+            Assert.False(File.Exists(outside));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public void ApplyPatch_RequiresExactMatch()
     {

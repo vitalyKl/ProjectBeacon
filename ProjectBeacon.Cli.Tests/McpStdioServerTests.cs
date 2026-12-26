@@ -1510,6 +1510,58 @@ public sealed class McpStdioServerTests
         }
     }
 
+    // TZ §13.6: an absolute path outside the assigned worktree (for example a foreign
+    // AppData directory) must be rejected before any file system access, on every file tool.
+    [Fact]
+    public async Task FileTools_WithAbsoluteOutsidePath_AreRejected_AndNothingIsCreated()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        // Stay on the root's drive so the version-source pre-check computes a relative path
+        // deterministically; the boundary rejection itself is drive-independent.
+        var outside = Path.Combine(
+            Path.GetPathRoot(root)!,
+            "beacon-absolute-escape-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new { name = "write_file", arguments = new { path = outside, content = "bad" } }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new { name = "read_file", arguments = new { path = outside } }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 3,
+                method = "tools/call",
+                @params = new { name = "apply_patch", arguments = new { path = outside, oldText = "a", newText = "b" } }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(3, frames.Count);
+            foreach (var frame in frames)
+                Assert.Equal(WorkspacePath.RelativePathRequired, ContentText(frame));
+            Assert.False(File.Exists(outside));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public async Task IndexTools_AreListed_AndTreeSearchWork()
     {

@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Tests;
 
 using Domain.Common;
 using ProjectBeacon.Cli.Client.AgentHarness;
+using ProjectBeacon.Cli.Client.TaskMemory;
 
 public sealed class NativeAgentToolPolicyTests
 {
@@ -67,5 +68,40 @@ public sealed class NativeAgentToolPolicyTests
         Assert.True(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "git_commit"]));
         Assert.False(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "search_code"]));
     }
+
+    // TZ §13.6/§14.3: file, workspace, Git-structure, service-inspection and Task Memory
+    // tools execute under the scoped authorization alone. Only command execution may ask
+    // the user for consent, and that command policy never substitutes for file authority.
+    [Theory]
+    [InlineData(McpToolNames.ReadFile)]
+    [InlineData(McpToolNames.WriteFile)]
+    [InlineData(McpToolNames.ApplyPatch)]
+    [InlineData(McpToolNames.GetTree)]
+    [InlineData(McpToolNames.SearchCode)]
+    [InlineData(McpToolNames.HashFile)]
+    [InlineData(McpToolNames.HashRange)]
+    [InlineData("repo_status")]
+    [InlineData("repo_sync")]
+    [InlineData("git_info")]
+    [InlineData("git_commit")]
+    [InlineData("git_integrate")]
+    [InlineData("git_publish")]
+    [InlineData(PipelineToolPolicy.GitPullRequest)]
+    [InlineData(TaskMemoryToolCatalog.PlanRead)]
+    [InlineData(TaskMemoryToolCatalog.KnowledgeSave)]
+    [InlineData(TaskMemoryToolCatalog.Checkpoint)]
+    [InlineData("run_log")]
+    [InlineData("service_status")]
+    [InlineData("service_logs")]
+    [InlineData("service_stop")]
+    public void FileAndWorkspaceTools_NeverRequestUserConsent(string tool)
+        => Assert.False(NativeAgentToolPolicy.MayRequestUserInput(tool));
+
+    [Theory]
+    [InlineData("suggest_command_prefixes")]
+    [InlineData("run_command")]
+    [InlineData("service_start")]
+    public void OnlyCommandExecutionTools_AreConsentGated(string tool)
+        => Assert.True(NativeAgentToolPolicy.MayRequestUserInput(tool));
 
 }
