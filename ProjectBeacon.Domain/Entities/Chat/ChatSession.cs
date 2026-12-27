@@ -10,7 +10,7 @@ public class ChatSession : Entity, IProjectScoped
 
     public Guid ProjectId { get; private set; }
     public Guid DeviceId { get; private set; }
-    /// <summary>Optional task this private chat is bound to. Null keeps a project-wide free chat.</summary>
+    /// <summary>Optional task scope. Kept as a historical id after task deletion so the chat cannot silently become project-wide; null is an intentionally unbound chat.</summary>
     public Guid? TaskId { get; private set; }
     public string ExternalSessionId { get; private set; } = "";
     public string Title { get; private set; } = "";
