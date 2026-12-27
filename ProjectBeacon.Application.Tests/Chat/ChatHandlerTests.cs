@@ -388,6 +388,13 @@ public sealed class ChatHandlerTests : IDisposable
                 questionBody, "form:f1", Complete: true)), ct);
         Assert.True(question.Success, question.Error);
 
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
         var answer = JsonSerializer.Serialize(new { choice = "b" });
         var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
         var replied = await handler.HandleAsync(
@@ -433,6 +440,13 @@ public sealed class ChatHandlerTests : IDisposable
                 questionBody, "form:f-offline", Complete: true)), ct);
         Assert.True(question.Success, question.Error);
 
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
         var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
         var replied = await handler.HandleAsync(
             new ReplyChatFormCommand(new ReplyChatFormRequest(
@@ -445,6 +459,44 @@ public sealed class ChatHandlerTests : IDisposable
         var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
         using var body = JsonDocument.Parse(persisted.Body);
         Assert.False(body.RootElement.TryGetProperty("answer", out _));
+    }
+
+    [Fact]
+    public async Task ReplyChatForm_RejectsLateAnswerWhenSessionIsNoLongerStreaming()
+    {
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var questionBody = JsonSerializer.Serialize(new
+        {
+            id = "f-late",
+            title = "The turn has already ended",
+            fields = new[] { new { key = "choice", type = "string" } }
+        });
+        var question = await new AppendChatPartHandler(factory, new ChatEventSignal()).HandleAsync(
+            new AppendChatPartCommand(new AppendChatPartRequest(sessionId, deviceId, "assistant", "question",
+                questionBody, "form:f-late", Complete: true)), ct);
+        Assert.True(question.Success, question.Error);
+
+        var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
+        var replied = await handler.HandleAsync(
+            new ReplyChatFormCommand(new ReplyChatFormRequest(
+                sessionId, userId, "f-late", JsonSerializer.Serialize(new { choice = "late" }))), ct);
+
+        Assert.False(replied.Success);
+        Assert.Equal(ErrorKind.Conflict, replied.Kind);
+        Assert.Contains("no longer waiting for input", replied.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
+        using var body = JsonDocument.Parse(persisted.Body);
+        Assert.False(body.RootElement.TryGetProperty("answer", out _));
+        Assert.Empty(await check.WorkstationCommands
+            .Where(command => command.ProjectId == projectId && command.Kind == WorkstationCommandKind.ChatReplyForm)
+            .ToListAsync(ct));
     }
 
     [Fact]
