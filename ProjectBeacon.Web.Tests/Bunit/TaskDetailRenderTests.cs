@@ -48,7 +48,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     public void TaskDetail_OffersChatBoundToTheCurrentTask()
     {
         var task = DbContext.Tasks.First();
-        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         var link = cut.Find($"a[href='/chat?taskId={task.Id:D}']");
