@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @implements IDisposable
 @using System.Security.Claims
+@using System.Diagnostics
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Agents
@@ -301,6 +302,7 @@ else
     private List<AttentionItem> _attention = [];
     private PipelineStateDto? _lead;
     private List<PipelineStateDto> _runningPipelines = [];
+    private long _lastPipelineMetricsRefreshAt;
     private static readonly string[] StageKeys = ["StagePlanning", "StageExecuting", "StageReviewing", "StageApproved", "Closed"];
     private const int DevicePreviewLimit = 6;
     private bool _loading = true;
@@ -447,6 +449,12 @@ else
             while (await timer.WaitForNextTickAsync(_poll.Token))
             {
                 await RefreshHost(isBackground: true);
+                if (_pulse is not null
+                    && (_lastPipelineMetricsRefreshAt == 0
+                        || Stopwatch.GetElapsedTime(_lastPipelineMetricsRefreshAt) >= TimeSpan.FromSeconds(15)))
+                {
+                    await RefreshRunningPipelinesAsync(reportErrors: false);
+                }
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -460,37 +468,7 @@ else
         if (_pulse is null)
             return;
 
-        var running = await TasksByStatus.HandleAsync(
-            new ListTasksByStatusCommand(
-                new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress"),
-                _actorContext));
-        if (running.Success)
-            _running = running.Value?.Take(6).ToList() ?? [];
-        else
-        {
-            _running = [];
-            Notifications.Warning(Notifications.FormatFailure(
-                running, L["Dashboard"].Value, L["Load"].Value, new { Resource = "running tasks", ProjectId = _pulse.ProjectId }));
-        }
-
-        _lead = null;
-        _runningPipelines = [];
-        foreach (var runningTask in _running)
-        {
-            var pipeline = await Pipeline.HandleAsync(
-                new GetPipelineCommand(new GetPipelineRequest(runningTask.Id), _actorContext));
-            if (pipeline.Success && pipeline.Value?.Stage is not null && pipeline.Value.Stage != TaskPipelineStage.None)
-            {
-                _runningPipelines.Add(pipeline.Value);
-                _lead ??= pipeline.Value;
-            }
-            else if (!pipeline.Success)
-            {
-                Notifications.Warning(Notifications.FormatFailure(
-                    pipeline, L["Dashboard"].Value, L["Load"].Value,
-                    new { Resource = "task pipeline", TaskId = runningTask.Id }));
-            }
-        }
+        await RefreshRunningPipelinesAsync(reportErrors: true);
 
         var devices = await Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (devices.Success)
@@ -571,6 +549,54 @@ else
         TaskSubStage.Complete => 100,
         _ => 0
     };
+
+    private async Task RefreshRunningPipelinesAsync(bool reportErrors)
+    {
+        if (_pulse is null)
+            return;
+
+        var running = await TasksByStatus.HandleAsync(
+            new ListTasksByStatusCommand(
+                new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress"),
+                _actorContext));
+        if (!running.Success)
+        {
+            if (reportErrors)
+            {
+                _running = [];
+                _lead = null;
+                _runningPipelines = [];
+                Notifications.Warning(Notifications.FormatFailure(
+                    running, L["Dashboard"].Value, L["Load"].Value,
+                    new { Resource = "running tasks", ProjectId = _pulse.ProjectId }));
+            }
+
+            _lastPipelineMetricsRefreshAt = Stopwatch.GetTimestamp();
+            return;
+        }
+
+        _running = running.Value?.Take(6).ToList() ?? [];
+        _lead = null;
+        _runningPipelines = [];
+        foreach (var runningTask in _running)
+        {
+            var pipeline = await Pipeline.HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(runningTask.Id), _actorContext));
+            if (pipeline.Success && pipeline.Value?.Stage is not null && pipeline.Value.Stage != TaskPipelineStage.None)
+            {
+                _runningPipelines.Add(pipeline.Value);
+                _lead ??= pipeline.Value;
+            }
+            else if (!pipeline.Success && reportErrors)
+            {
+                Notifications.Warning(Notifications.FormatFailure(
+                    pipeline, L["Dashboard"].Value, L["Load"].Value,
+                    new { Resource = "task pipeline", TaskId = runningTask.Id }));
+            }
+        }
+
+        _lastPipelineMetricsRefreshAt = Stopwatch.GetTimestamp();
+    }
 
     private async Task RefreshHost(bool isBackground = false)
     {
