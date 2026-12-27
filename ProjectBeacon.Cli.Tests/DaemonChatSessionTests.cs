@@ -298,7 +298,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Prompt_SurfacesPendingFormOnceWhileTurnRuns()
+    public async Task Prompt_KeepsSessionStreamingUntilAnEndedTurnFormIsAnswered()
     {
         var chatId = Guid.NewGuid();
         var runtime = new LateEndRuntime();
@@ -306,7 +306,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         {
             ChatPollInterval = TimeSpan.FromMilliseconds(1),
             ChatIdleTimeout = TimeSpan.FromSeconds(10),
-            DelayAsync = (_, ct) => Task.CompletedTask
+            DelayAsync = (delay, ct) => Task.Delay(delay, ct)
         };
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
@@ -314,15 +314,34 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             new StubLlamaSync(),
             new StubState(),
             timing);
-        var (ok, _, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        var promptTask = chat.PromptAsync(_dir, JsonSerializer.Serialize(new
         {
             chatSessionId = chatId,
             externalSessionId = "native-session-1",
             text = "hello",
             model = (string?)null
         }), CancellationToken.None);
+
+        // The runtime reports its provider response as ended, but the ask_user tool call
+        // is still awaiting the human. The daemon must not mark the ChatSession idle yet.
+        await runtime.EndedWhileWaiting.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.False(promptTask.IsCompleted);
+        Assert.DoesNotContain(_posts, post => post.Path == $"/v1/chat/sessions/{chatId}/idle");
+
+        var (replyOk, _, replyError) = await chat.ReplyFormAsync(JsonSerializer.Serialize(new
+        {
+            externalSessionId = "native-session-1",
+            formId = "f1",
+            answerJson = """{"choice":"continue"}"""
+        }), CancellationToken.None);
+        Assert.True(replyOk, replyError);
+
+        var (ok, _, error) = await promptTask.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.True(ok, error);
-        // The form is polled at i=0 and i=8; the second poll must dedupe it.
+
+        // The same form is surfaced repeatedly while pending but is persisted only once.
         var questionPosts = _posts
             .Where(x => x.Path == $"/v1/chat/sessions/{chatId}/parts" && x.Body!.Contains("question"))
             .ToList();
@@ -334,8 +353,8 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         Assert.Equal("f1", body.RootElement.GetProperty("id").GetString());
         Assert.Equal("Pick an option", body.RootElement.GetProperty("title").GetString());
         Assert.Equal("string", body.RootElement.GetProperty("fields")[0].GetProperty("type").GetString());
-        // The question must land before idle so the user can answer while the turn is live.
-        Assert.True(_posts.IndexOf(questionPosts[0]) < _posts.IndexOf(_posts.Single(x => x.Path == $"/v1/chat/sessions/{chatId}/idle")));
+        Assert.True(_posts.IndexOf(questionPosts[0]) < _posts.IndexOf(
+            _posts.Single(x => x.Path == $"/v1/chat/sessions/{chatId}/idle")));
     }
 
     [Fact]
@@ -779,7 +798,10 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     /// i=8 both see the pending form and the second must dedupe it.</summary>
     private sealed class LateEndRuntime : IAgentRuntime, IAgentRuntimeCapabilities
     {
+        private int _formAnswered;
         public int StatusCalls;
+        public TaskCompletionSource<bool> EndedWhileWaiting { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool SupportsForms => true;
         public bool SupportsAgentSwitch => false;
         public bool SupportsReasoningEffort => true;
@@ -797,9 +819,14 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
         {
             var n = Interlocked.Increment(ref StatusCalls);
-            return Task.FromResult<AgentTurnStatus?>(n >= 10
-                ? new AgentTurnStatus(true, "stop", null, "m2")
-                : new AgentTurnStatus(false, null, null, "m1"));
+            if (Volatile.Read(ref _formAnswered) == 0 && n >= 10)
+            {
+                EndedWhileWaiting.TrySetResult(true);
+                return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(true, "stop", null, "m2"));
+            }
+            return Task.FromResult<AgentTurnStatus?>(Volatile.Read(ref _formAnswered) == 0
+                ? new AgentTurnStatus(false, null, null, "m1")
+                : new AgentTurnStatus(true, "stop", null, "m3"));
         }
 
         public Task<AgentRuntimeReadiness> EnsureReadyAsync(string? workingDirectory, CancellationToken ct)
@@ -811,12 +838,16 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             CancellationToken ct) => Task.CompletedTask;
 
         public Task<IReadOnlyList<AgentRuntimeForm>> ListPendingFormsAsync(string sessionId, CancellationToken ct)
-            => Task.FromResult<IReadOnlyList<AgentRuntimeForm>>([
-                new AgentRuntimeForm("f1", "Pick an option", "{}", @"[{""key"":""choice"",""type"":""string""}]")
-            ]);
+            => Task.FromResult<IReadOnlyList<AgentRuntimeForm>>(Volatile.Read(ref _formAnswered) == 0
+                ? [new AgentRuntimeForm("f1", "Pick an option", "{}", @"[{""key"":""choice"",""type"":""string""}]")]
+                : []);
 
         public Task<bool> ReplyFormAsync(string sessionId, string formId, string answerJson, CancellationToken ct)
-            => Task.FromResult(false);
+        {
+            if (formId != "f1" || Interlocked.Exchange(ref _formAnswered, 1) != 0)
+                return Task.FromResult(false);
+            return Task.FromResult(true);
+        }
 
         public Task SwitchAgentAsync(string sessionId, string agent, CancellationToken ct) => Task.CompletedTask;
         public Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct) => Task.FromResult<int?>(null);
