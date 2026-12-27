@@ -63,7 +63,7 @@ public sealed class SubtaskScopeGuardTests
     private static readonly Guid SubtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid OtherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    // ── UsesPath: all 9 path tools ──────────────────────────────────────────
+    // ── UsesPath: all 11 path tools ─────────────────────────────────────────
 
     [Theory]
     [InlineData("read_file")]
@@ -75,7 +75,9 @@ public sealed class SubtaskScopeGuardTests
     [InlineData("get_signatures")]
     [InlineData("get_callers")]
     [InlineData("hash_range")]
-    public void UsesPath_True_ForAllNinePathTools(string tool)
+    [InlineData("hash_file")]
+    [InlineData("task_attach_file")]
+    public void UsesPath_True_ForAllElevenPathTools(string tool)
     {
         Assert.True(SubtaskScopeGuard.UsesPath(tool));
     }
