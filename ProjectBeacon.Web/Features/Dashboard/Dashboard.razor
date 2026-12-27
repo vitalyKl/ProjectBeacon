@@ -159,16 +159,19 @@ else
                             </MudStack>
                         }
 
-                        @foreach (var activeSession in _lead.Sessions
-                            .Where(session => session.Status == SessionStatus.Active)
-                            .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
+                        @foreach (var activePipeline in _runningPipelines)
                         {
-                            var sessionUsage = PipelineUsageMetrics.ForSession(activeSession);
-                            if (sessionUsage?.AverageOutputTokensPerSecond is { } modelSpeed)
+                            @foreach (var activeSession in activePipeline.Sessions
+                                .Where(session => session.Status == SessionStatus.Active)
+                                .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
                             {
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                                    @PipelineSessionLabel(activeSession) · @string.Format(L["AgentUsageAverageSpeed"].Value, modelSpeed)
-                                </MudText>
+                                var sessionUsage = PipelineUsageMetrics.ForSession(activeSession);
+                                if (sessionUsage?.AverageOutputTokensPerSecond is { } modelSpeed)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @activePipeline.Title · @PipelineSessionLabel(activeSession) · @string.Format(L["AgentUsageAverageSpeed"].Value, modelSpeed)
+                                    </MudText>
+                                }
                             }
                         }
                     </div>
@@ -297,6 +300,7 @@ else
     private List<RecentTaskDto> _recent = [];
     private List<AttentionItem> _attention = [];
     private PipelineStateDto? _lead;
+    private List<PipelineStateDto> _runningPipelines = [];
     private static readonly string[] StageKeys = ["StagePlanning", "StageExecuting", "StageReviewing", "StageApproved", "Closed"];
     private const int DevicePreviewLimit = 6;
     private bool _loading = true;
@@ -470,14 +474,22 @@ else
         }
 
         _lead = null;
-        if (_running.Count > 0)
+        _runningPipelines = [];
+        foreach (var runningTask in _running)
         {
-            var lead = await Pipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(_running[0].Id), _actorContext));
-            if (lead.Success && lead.Value?.Stage is not null && lead.Value.Stage != TaskPipelineStage.None)
-                _lead = lead.Value;
-            else if (!lead.Success)
+            var pipeline = await Pipeline.HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(runningTask.Id), _actorContext));
+            if (pipeline.Success && pipeline.Value?.Stage is not null && pipeline.Value.Stage != TaskPipelineStage.None)
+            {
+                _runningPipelines.Add(pipeline.Value);
+                _lead ??= pipeline.Value;
+            }
+            else if (!pipeline.Success)
+            {
                 Notifications.Warning(Notifications.FormatFailure(
-                    lead, L["Dashboard"].Value, L["Load"].Value, new { Resource = "task pipeline", TaskId = _running[0].Id }));
+                    pipeline, L["Dashboard"].Value, L["Load"].Value,
+                    new { Resource = "task pipeline", TaskId = runningTask.Id }));
+            }
         }
 
         var devices = await Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
