@@ -291,6 +291,7 @@ else
             return;
 
         var generation = ++_queryParametersGeneration;
+        _hasAppliedQueryParameters = false;
         _selected = null;
         _parts = [];
         await LoadTaskContextAsync(_actorContext, requestedTaskId);
@@ -322,7 +323,7 @@ else
             if (boundSession is not null)
                 await Select(boundSession);
             else
-                await NewChat();
+                await NewChatForQueryAsync(generation);
         }
         else if (_sessions.Count > 0)
         {
@@ -419,18 +420,32 @@ else
             await Select(session);
     }
 
-    private async Task NewChat()
+    private Task NewChat() => NewChatForQueryAsync(expectedQueryGeneration: null);
+
+    private async Task NewChatForQueryAsync(int? expectedQueryGeneration)
     {
-        if (IsTaskContextUnavailable)
+        if (_busy || IsTaskContextUnavailable
+            || (expectedQueryGeneration is { } expected && expected != _queryParametersGeneration))
             return;
 
+        var taskId = _contextTaskId;
+        var taskTitle = _contextTaskTitle;
         _busy = true;
         try
         {
-            var title = _contextTaskTitle is { Length: > 0 } taskTitle
+            var title = taskTitle is { Length: > 0 }
                 ? $"{L["Chat"].Value} · {taskTitle}"
                 : L["Chat"].Value;
-            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title, _contextTaskId)));
+            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(
+                new CreateChatSessionRequest(_userId, title, taskId)));
+            if (expectedQueryGeneration is { } generation && generation != _queryParametersGeneration)
+            {
+                // The user navigated to a different task while session creation was in flight.
+                // Keep the new session in history, but never select it under the newer URL.
+                if (created.Success)
+                    await ReloadSessions();
+                return;
+            }
             if (!created.Success)
             {
                 _block = created.Error switch
@@ -446,6 +461,9 @@ else
             }
             _block = null;
             await ReloadSessions();
+            if (expectedQueryGeneration is { } currentGeneration
+                && currentGeneration != _queryParametersGeneration)
+                return;
             await Select(created.Value!);
         }
         finally
@@ -547,7 +565,11 @@ else
                 if (_sessionsLoadErrorMessage is not null)
                     await ReloadSessions();
 
-                if (_selected is null && _sessions.FirstOrDefault() is { } firstSession)
+                // Do not let the recovery poll auto-select an arbitrary project chat
+                // while a new task/session query is still being resolved, or after a task
+                // context failed verification.
+                if (_hasAppliedQueryParameters && !IsTaskContextUnavailable
+                    && _selected is null && _sessions.FirstOrDefault() is { } firstSession)
                     await Select(firstSession);
 
                 if (_proxyStatusErrorMessage is not null)
