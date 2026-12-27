@@ -151,14 +151,20 @@ public static partial class McpStdioServer
             string.Equals(role, PipelineRole.Planner.ToString(), StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, PipelineRole.Actor.ToString(), StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, PipelineRole.Review.ToString(), StringComparison.OrdinalIgnoreCase);
+        var isTaskBoundInteractiveChat =
+            string.IsNullOrWhiteSpace(role)
+            && string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase)
+            && environmentTaskId is not null;
         Guid? taskId;
-        if (isPipelineSession)
+        if (isPipelineSession || isTaskBoundInteractiveChat)
         {
             if (environmentTaskId is null)
-                return ToolError(id, "The pipeline session has no valid BEACON_TASK_ID scope.");
+                return ToolError(id, "The session has no valid BEACON_TASK_ID scope.");
             if (!string.IsNullOrWhiteSpace(requestedTaskId)
                 && (!Guid.TryParse(requestedTaskId, out var requestedId) || requestedId != environmentTaskId.Value))
-                return ToolError(id, "taskId must match BEACON_TASK_ID for the current pipeline session.");
+                return ToolError(id, isPipelineSession
+                    ? "taskId must match BEACON_TASK_ID for the current pipeline session."
+                    : "taskId must match BEACON_TASK_ID for the current task-bound chat.");
             taskId = environmentTaskId;
         }
         else if (!string.IsNullOrWhiteSpace(requestedTaskId))
