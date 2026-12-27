@@ -877,7 +877,7 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>用于启动 Basalt 服务器的命令行，例如 basalt serve。</value>
+    <value>启动 Basalt 服务器的命令行，例如 basalt serve --model pack.basalt。配置文件和端口由 Beacon 管理。</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
     <value>用于启动 Strata 的命令行，例如 strata launch --family qwen --model q2_0。</value>

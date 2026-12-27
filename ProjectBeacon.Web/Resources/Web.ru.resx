@@ -904,7 +904,7 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>Командная строка запуска сервера Basalt, например basalt serve.</value>
+    <value>Командная строка запуска сервера Basalt, например basalt serve --model pack.basalt. Файл конфига и порт создаёт Beacon.</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
     <value>Командная строка запуска Strata, например strata launch --family qwen --model q2_0.</value>

@@ -113,5 +113,16 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
             m.ContextSize,
             m.Ttl,
             m.ExtraFlags,
-            m.Concurrent))).ToList();
+            m.Concurrent), ParseEngine(m.Engine))).ToList();
+
+    /// <summary>
+    /// Maps the wire engine key onto the runtime adapter selector. An absent or unknown key is
+    /// llama.cpp: the legacy engine is the only safe default for pre-stage-6 control planes.
+    /// </summary>
+    internal static RuntimeEngine ParseEngine(string? engine) => engine switch
+    {
+        "basalt" => RuntimeEngine.Basalt,
+        "strata" => RuntimeEngine.Strata,
+        _ => RuntimeEngine.LlamaCpp
+    };
 }

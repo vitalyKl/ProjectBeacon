@@ -877,7 +877,7 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>Befehlszeile zum Starten des Basalt-Servers, z. B. basalt serve.</value>
+    <value>Befehlszeile zum Starten des Basalt-Servers, z. B. basalt serve --model pack.basalt. Konfigurationsdatei und Port kommen von Beacon.</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
     <value>Befehlszeile zum Starten von Strata, z. B. strata launch --family qwen --model q2_0.</value>

@@ -152,7 +152,7 @@ public sealed partial class ClientLlamaSwap
         }
 
         // The YAML shape stops here: everything downstream consumes the unified runtime spec.
-        _ownLastSpecs = legacy.Select(RuntimeModelSpec.FromLegacy).ToList();
+        _ownLastSpecs = legacy.Select(s => RuntimeModelSpec.FromLegacy(s)).ToList();
         await TickCoreAsync(_ownLastSpecs, port, ct);
     }
 
@@ -217,14 +217,7 @@ public sealed partial class ClientLlamaSwap
             if (backend is null)
             {
                 StartCount++;
-                backend = new LlamaServerBackend
-                {
-                    Name = name,
-                    Port = p,
-                    SkipRealProcess = SkipRealProcess,
-                    PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
-                    Log = Log
-                };
+                backend = CreateBackend(name, p, spec);
                 _own[name] = backend;
             }
             try
@@ -241,6 +234,38 @@ public sealed partial class ClientLlamaSwap
 
         Status = BuildOwnStatus();
     }
+
+    /// <summary>
+    /// Selects the runtime adapter for the spec's engine (TZ §7.2–§7.5). The engine key comes
+    /// from the device wire; llama.cpp stays the default adapter for legacy rows.
+    /// </summary>
+    internal IModelBackend CreateBackend(string name, int port, RuntimeModelSpec spec) => spec.Engine switch
+    {
+        RuntimeEngine.Basalt => new BasaltBackend
+        {
+            Name = name,
+            Port = port,
+            SkipRealProcess = SkipRealProcess,
+            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+            Log = Log
+        },
+        RuntimeEngine.Strata => new StrataBackend
+        {
+            Name = name,
+            Port = port,
+            SkipRealProcess = SkipRealProcess,
+            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+            Log = Log
+        },
+        _ => new LlamaServerBackend
+        {
+            Name = name,
+            Port = port,
+            SkipRealProcess = SkipRealProcess,
+            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+            Log = Log
+        }
+    };
 
     private LlamaSwapStatusDto BuildOwnStatus()
     {

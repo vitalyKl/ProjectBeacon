@@ -104,42 +104,57 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 - `ISessionSpawner.SessionFrom`: Basalt/Strata become process models like LlamaCpp (spawn a
   spec, not a provider ref). The llama-specific `--no-reasoning-preserve` suffix stays
   LlamaCpp-only.
-- `ILlamaSwapCatalog.BuildLaunchSpec` dispatches by engine:
+- `ILlamaSwapCatalog.BuildLaunchSpec` dispatches by engine (the `engine` parameter defaults to
+  `"llama.cpp"`, so every existing call keeps its behavior):
   - LlamaCpp: unchanged (`BuildCommand`).
-  - Basalt: the entity `LaunchCommand` names the binary (`basalt` or a full path); the adapter
-    receives `Name`, `ContextSize`, pack path (from ExtraFlags entry `--model <path>` or a
-    dedicated convention — see §7 Q1) and generates the config file client-side. The server
-    side emits `basalt serve --config ${BEACON_CONFIG} --port ${PORT}` style template only if
-    §7 Q1 resolves; otherwise the raw LaunchCommand passes through with `${PORT}` substitution.
+  - Basalt: the entity `LaunchCommand` names the binary plus optional serve flags; the pack
+    path rides the `--model <path>` / `--model=<path>` convention token in the launch command
+    or the extra flags. The command passes through trimmed; the client adapter owns the rest.
   - Strata: the entity `LaunchCommand` holds the `strata launch` invocation template
-    (`strata launch --family qwen --model q2_0 ${PORT_FLAG}`); the adapter appends
-    `--yes --no-tui --output json --port <port>` and runs it to completion.
+    (`strata launch --family qwen --model q2_0`); model-selection flags pass through, the
+    adapter re-adds the control form.
 - UI (`BackendDialog.razor`): new backend types with per-engine hint text; resx keys in all
   five locales (parity rule).
 
 ### 3.3 Client adapters
 
-- `BasaltBackend : IModelBackend` (Cli/Client/ModelSwapping):
-  - Start: write `basalt_config.json` (version 2; models[0] = {model: pack, alias: Name,
-    max-context: ContextSize}; server.port = assigned port) into a per-model cache dir under
-    the workstation data dir; launch `basalt serve --config <file>` via the same process
-    plumbing as `LlamaServerBackend` (CommandLineSplit, port-busy probe, SkipRealProcess test
-    seam, FakeHealthyProcess seam).
-  - Readiness: poll `/health` until `loaded: true` (or 503-with-progress mode); timeout fault.
-  - Stop: terminate with graceful timeout then force (no documented HTTP shutdown route);
-    optionally `POST /v1/unload` first when the caller only wants VRAM back.
-  - Metrics: `/metrics?format=prometheus` → `basalt_gpu_memory_used_bytes` sum → ActualVramMb;
-    `VramFootprintMb` = actual when > 0 else estimate (existing "est " convention).
-  - Supervision: same FSM/restart/backoff pattern as `LlamaServerBackend`; exit code 78
-    (refused config) is a permanent fault, not a restart candidate.
-- `StrataBackend : IModelBackend`:
-  - Start: run the CLI to completion (`--yes --no-tui --output json --port <port>`); parse the
-    JSON result leniently (log raw output on parse failure); then poll the endpoint.
-  - Readiness: `strata launch --status` + endpoint probe (OpenAI `/v1/models` or the address
-    the CLI printed). Exact health route unconfirmed — §7 Q3.
-  - Stop: `strata launch --stop` (engine's official contract); never kill a detached process
-    Beacon does not own.
-  - Metrics: `--status` output + estimate; no Prometheus confirmed — §7 Q3.
+- `BasaltBackend : IModelBackend` (Cli/Client/ModelSwapping) — implemented in 6c:
+  - Plan (`BasaltLaunchPlan.TryBuild`): split the launch command, collect the extra flags,
+    resolve the pack path from the `--model` convention token (extra flags scanned after
+    command args), strip `--model`, `--config`/`--config=`, `--port`/`--port=` from the serve
+    arguments (Beacon owns the config file and the API port), keep everything else.
+  - Start: write `{ModelsRoot}/<sanitized name>/basalt_config.json` (version 2; models[0] =
+    {model: pack, alias: Name, max-context: ContextSize when > 0}; server.port = assigned
+    port) under `WorkstationSettings.DefaultModelsRoot` (`%LOCALAPPDATA%/ProjectBeacon/models`), then
+    launch `<exe> <kept args> --config <file>` via `ProcessRunner.TryStart` with the
+    `SkipRealProcess` and `PortHolderProbe` seams. A missing pack path is a fail-closed fault
+    — Beacon never invents one (TZ §7.5).
+  - Readiness: poll `/health` until the JSON body reports `"loaded": true` (503 or an
+    unparsable body is not ready); `HealthPollDelay` 1 s, `HealthTimeout` 5 min (weights load
+    behind a live page), both injectable for tests.
+  - Stop: `ProcessControl.KillAsync` (no documented HTTP shutdown route); the footprint and
+    the permanent-fault flag reset.
+  - Exit code 78 (refused config) is a permanent fault: no supervision restart, and the next
+    start is refused until an explicit stop resets it.
+  - Supervision: the `LlamaServerBackend` FSM/restart/backoff pattern (max 5, 1–16 s), minus
+    the port-busy branch, plus the 78 rule.
+  - Metrics: 6e — `/metrics?format=prometheus` → `basalt_gpu_memory_used_bytes` sum →
+    ActualVramMb; until then the footprint is the estimate (existing "est " convention).
+- `StrataBackend : IModelBackend` — implemented in 6c:
+  - Plan (`StrataLaunchPlan.TryBuild`): split the launch command, strip the control verbs and
+    value flags Beacon must own (`--yes`, `--no-tui`, `--output[=]`, `--port[=]`, `--plan`,
+    `--status`, `--stop`, `--show-key`), keep the model-selection flags, append
+    `--yes --no-tui --output json --port <Port>`.
+  - Start: run the CLI to completion via `ProcessRunner.RunAsync` (`LaunchTimeout` 60 min —
+    the first launch downloads the engine and pack); non-zero exit or timeout is a fault with
+    a stderr excerpt; the launch JSON is logged leniently (first address-like property or a
+    raw excerpt, never a failure — §7 Q5). Readiness: poll `http://127.0.0.1:<Port>/v1/models`
+    (`HealthPollDelay` 1 s, `HealthTimeout` 2 min).
+  - Ready but not answering: fault, and the next configuration tick relaunches through the
+    CLI. No process handle is held, so there is no supervision loop.
+  - Stop: `strata launch --stop`, best effort (a server that already died answers non-zero);
+    never kill a detached process Beacon does not own.
+  - Metrics: 6e — `--status` output + estimate; no Prometheus confirmed — §7 Q3.
 - Factory dispatch in `ClientLlamaSwap.Own.TickCoreAsync` by `spec.Engine`:
   LlamaCpp → `LlamaServerBackend`, Basalt → `BasaltBackend`, Strata → `StrataBackend`.
   Port assignment (`AssignPort`, `${PORT}`) and the resident/swap group rules are unchanged —
@@ -207,22 +222,28 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 
 ## 7. Open questions (fail-closed until confirmed against an installed version)
 
-- **Q1 Basalt pack path:** where the `.basalt` pack path lives on the entity (ExtraFlags
-  `--model` convention vs a dedicated field). Decision: parse a `--model <path>` ExtraFlag /
-  LaunchCommand token client-side; no schema change until the UI needs it.
-- **Q2 Basalt config generation location:** server-side template vs client-side file write.
-  Decision: client-side write (paths are workstation-local; TZ §7.5 forbids machine-specific
-  paths in code/migrations/defaults).
-- **Q3 Strata health/metrics endpoints:** the OpenAI/Anthropic API is confirmed; a dedicated
-  `/health`-style route and any metrics endpoint are not. Decision: probe the printed address
-  (`/v1/models`) + `strata launch --status`; no Prometheus parsing until confirmed.
+- **Q1 Basalt pack path — RESOLVED (6c):** the `--model <path>` / `--model=<path>` convention
+  token in the launch command or the extra flags carries the pack path; `BasaltLaunchPlan`
+  resolves it and strips it from the serve arguments. No schema change until the UI needs a
+  dedicated field. A missing pack path faults the backend (never invented).
+- **Q2 Basalt config generation location — RESOLVED (6c):** client-side write into
+  `{ClientStore.DefaultModelsRoot}/<sanitized name>/basalt_config.json` (paths are
+  workstation-local; TZ §7.5 forbids machine-specific paths in code/migrations/defaults).
+- **Q3 Strata health/metrics endpoints — PARTIALLY RESOLVED (6c):** readiness probes the
+  confirmed OpenAI-compatible `/v1/models`; `strata launch --status` stays the lifecycle
+  surface. Metrics remain unconfirmed — 6e uses the estimate until a route is verified on an
+  installed version.
 - **Q4 Attached endpoint wire field:** whether attached local endpoints travel on the model
   wire or stay on provider connections. Decision for 6d: keep provider connections as the
   attached routing path; the model wire gains `Endpoint` only if 6d needs engine-flavored
   probing of attached models.
-- **Q5 Strata `--output json` result shape:** field names unconfirmed. Decision: lenient
-  parse (address/key by common names), log raw output on failure, never crash the adapter.
+- **Q5 Strata `--output json` result shape — RESOLVED (6c, lenient):** the adapter logs the
+  first address-like property (`url`, `address`, `baseUrl`, `base_url`, `endpoint`) or a raw
+  excerpt and never fails on the shape.
 - **Q6 Strata PLE / expert profile / expert cache / prefill flags (TZ §7.5):** exact flag
   names not confirmed in the docs read. Decision: pass through via ExtraFlags without
   interpretation; document that these ride the generic pass-through until verified on the
   installed version.
+- **Q7 Strata `--stop` with several servers:** `strata launch --stop` semantics when several
+  Strata backends run on different ports are unconfirmed. Decision (6c): best effort with the
+  exit code logged; no cross-backend coordination until confirmed on an installed version.

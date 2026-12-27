@@ -877,7 +877,7 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>Basalt サーバーを起動するコマンドライン（例: basalt serve）。</value>
+    <value>Basalt サーバーの起動コマンド（例: basalt serve --model pack.basalt）。設定ファイルとポートは Beacon が管理します。</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
     <value>Strata を起動するコマンドライン（例: strata launch --family qwen --model q2_0）。</value>

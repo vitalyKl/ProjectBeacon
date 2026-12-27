@@ -23,6 +23,17 @@ public enum ModelResidencyPolicy
 }
 
 /// <summary>
+/// Which local engine binary serves a model (TZ §7.3). The device wire engine key maps here;
+/// unknown or absent keys fall back to llama.cpp so pre-stage-6 control planes keep working.
+/// </summary>
+public enum RuntimeEngine
+{
+    LlamaCpp,
+    Basalt,
+    Strata
+}
+
+/// <summary>
 /// The internal unified model specification for the local runtime lifecycle (TZ §7.3). The
 /// llama-swap YAML shape stops at the parser boundary; backends and the scheduler consume
 /// this contract only.
@@ -34,6 +45,7 @@ public enum ModelResidencyPolicy
 /// <param name="ExtraFlags">Additional server flags carried by the catalog row.</param>
 /// <param name="Residency">Residency policy of the model.</param>
 /// <param name="MaxConcurrentRequests">Explicit simultaneous-request limit; null means no explicit limit.</param>
+/// <param name="Engine">The local engine that serves this model; selects the runtime adapter.</param>
 public sealed record RuntimeModelSpec(
     string Name,
     string LaunchCommand,
@@ -41,19 +53,21 @@ public sealed record RuntimeModelSpec(
     int TtlSeconds,
     IReadOnlyList<string> ExtraFlags,
     ModelResidencyPolicy Residency = ModelResidencyPolicy.Exclusive,
-    int? MaxConcurrentRequests = null)
+    int? MaxConcurrentRequests = null,
+    RuntimeEngine Engine = RuntimeEngine.LlamaCpp)
 {
     /// <summary>
     /// Maps a legacy catalog row: the concurrent flag meant the resident group and every other
     /// row was swap-exclusive. TTL rows keep exclusive behavior until on-demand eviction is
     /// wired; the ambiguity of the boolean is split into an explicit policy and count.
     /// </summary>
-    public static RuntimeModelSpec FromLegacy(LlamaSwapModelSpec spec) => new(
+    public static RuntimeModelSpec FromLegacy(LlamaSwapModelSpec spec, RuntimeEngine engine = RuntimeEngine.LlamaCpp) => new(
         spec.Name,
         spec.LaunchCommand,
         spec.ContextSize,
         spec.Ttl,
         spec.ExtraFlags,
         spec.Concurrent ? ModelResidencyPolicy.Resident : ModelResidencyPolicy.Exclusive,
-        spec.Concurrent ? null : 1);
+        spec.Concurrent ? null : 1,
+        engine);
 }

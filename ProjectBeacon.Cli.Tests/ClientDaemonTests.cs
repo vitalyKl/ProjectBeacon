@@ -601,6 +601,22 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
+    public void ToRuntimeSpecs_MapsEngineKeyToRuntimeEngine()
+    {
+        var specs = DaemonLlamaSync.ToRuntimeSpecs([
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "b", LaunchCommand = "basalt serve --model p.basalt", Engine = "basalt" },
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "s", LaunchCommand = "strata launch --model q2_0", Engine = "strata" },
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "l", LaunchCommand = "llama-server -m a.gguf" },
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "x", LaunchCommand = "llama-server -m b.gguf", Engine = "mystery" }
+        ]);
+
+        Assert.Equal(RuntimeEngine.Basalt, specs[0].Engine);
+        Assert.Equal(RuntimeEngine.Strata, specs[1].Engine);
+        Assert.Equal(RuntimeEngine.LlamaCpp, specs[2].Engine);
+        Assert.Equal(RuntimeEngine.LlamaCpp, specs[3].Engine);
+    }
+
+    [Fact]
     public async Task LlamaSync_ServerOutage_KeepsTheLastSyncedConfigAndServes()
     {
         var mode = 0;
