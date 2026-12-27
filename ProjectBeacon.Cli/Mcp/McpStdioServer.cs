@@ -342,6 +342,12 @@ public static partial class McpStdioServer
                 || resolvedTaskId != boundChatTaskId))
             return "task-bound chat subtask scope could not be loaded.";
 
+        // A task-bound human chat is not assigned to a subtask. The active grants are
+        // resolved from the task state, and a model-supplied subtaskId must never choose
+        // a different grant set (including an otherwise unrestricted sibling subtask).
+        if (isTaskBoundChat && arguments?.ContainsKey("subtaskId") == true)
+            return "Task-bound chat cannot select an explicit subtask scope.";
+
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -380,7 +386,12 @@ public static partial class McpStdioServer
 
         Guid? explicitId = null;
         var fromEnv = env.Get("BEACON_SUBTASK_ID");
-        if (string.Equals(role, "Actor", StringComparison.OrdinalIgnoreCase))
+        if (isTaskBoundChat)
+        {
+            // Human chat resolves only the unambiguous active-task grant set.
+            explicitId = null;
+        }
+        else if (string.Equals(role, "Actor", StringComparison.OrdinalIgnoreCase))
         {
             // Never let a tool argument pick the Actor's security scope. It must come
             // from the immutable authorization created for this pipeline command.
