@@ -46,6 +46,7 @@ internal sealed class MafChatClient : IChatClient
     private long _firstOutputTimestamp;
     private int _preflightCompactionCount;
     private int _contextRequestRetryCount;
+    private int _disposed;
 
     internal MafChatClient(NativeAgentProviderSession providerSession)
         : this(providerSession, null)
@@ -512,6 +513,9 @@ internal sealed class MafChatClient : IChatClient
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         // Stop any provider request still owned by this client before releasing the bridge.
         _turnCancellationRegistration.Dispose();
         try
