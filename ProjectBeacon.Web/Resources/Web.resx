@@ -2313,6 +2313,9 @@ No Beacon-hosted coding agent.</value>
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Answered</value>
   </data>
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Provide an answer before submitting.</value>
+  </data>
 <data name="ChatAnswer" xml:space="preserve">
     <value>Send answer</value>
   </data>
