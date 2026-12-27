@@ -24,6 +24,52 @@ public static class SubtaskScopeGuard
 
     public static bool UsesPath(string tool) => PathTools.Contains(tool);
 
+    /// <summary>
+    /// Verifies the complete task subtask-scope payload before a task-bound chat relies on it.
+    /// ParsePipeline intentionally tolerates malformed rows for legacy generic clients; a
+    /// task-bound chat must not turn a malformed grant/path list into an unrestricted scope.
+    /// </summary>
+    public static bool HasValidPipelineScope(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("subtasks", out var subtasks)
+                || subtasks.ValueKind != JsonValueKind.Array)
+                return false;
+
+            foreach (var item in subtasks.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object
+                    || !item.TryGetProperty("id", out var id)
+                    || id.ValueKind != JsonValueKind.String
+                    || !Guid.TryParse(id.GetString(), out var parsedId)
+                    || parsedId == Guid.Empty
+                    || !item.TryGetProperty("status", out var status)
+                    || status.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(status.GetString())
+                    || !IsStringArray(item, "allowedMcpTools")
+                    || !IsStringArray(item, "allowedPaths"))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsStringArray(JsonElement parent, string propertyName)
+    {
+        if (!parent.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.Array)
+            return false;
+        return value.EnumerateArray().All(item =>
+            item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()));
+    }
+
     public static IReadOnlyList<Allowlist> ParsePipeline(string json)
     {
         try
