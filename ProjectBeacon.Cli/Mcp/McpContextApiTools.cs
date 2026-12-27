@@ -78,10 +78,20 @@ internal static partial class McpApiTools
         }
         else
         {
-            taskId = requestedTask ?? environmentTask;
-            if (!string.IsNullOrWhiteSpace(taskId)
-                && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
-                return new McpToolText(true, "taskId must be a non-empty GUID.");
+            if (Guid.TryParse(environmentTask, out var boundTaskId) && boundTaskId != Guid.Empty)
+            {
+                if (!string.IsNullOrWhiteSpace(requestedTask)
+                    && (!Guid.TryParse(requestedTask, out var requestedTaskId) || requestedTaskId != boundTaskId))
+                    return new McpToolText(true, "taskId must match BEACON_TASK_ID for the current task-bound chat.");
+                taskId = boundTaskId.ToString("D");
+            }
+            else
+            {
+                taskId = requestedTask ?? environmentTask;
+                if (!string.IsNullOrWhiteSpace(taskId)
+                    && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
+                    return new McpToolText(true, "taskId must be a non-empty GUID.");
+            }
         }
 
         if (args?.ContainsKey("repoId") == true && Text(args, "repoId") is null)

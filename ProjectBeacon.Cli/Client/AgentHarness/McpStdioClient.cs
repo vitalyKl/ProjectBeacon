@@ -385,6 +385,7 @@ internal sealed class McpStdioClient : IMcpToolClient
         start.Environment["BEACON_API_URL"] = authorization.ApiBaseUrl;
         start.Environment["BEACON_API_TOKEN"] = authorization.ApiToken;
         start.Environment["BEACON_PROJECT_ID"] = authorization.ProjectId.ToString("D");
+        start.Environment["BEACON_INTERACTIVE_CHAT"] = authorization.IsInteractiveChat ? "true" : "false";
         if (authorization.TaskId is { } taskId && taskId != Guid.Empty)
             start.Environment["BEACON_TASK_ID"] = taskId.ToString("D");
         if (authorization.SubtaskId is { } subtaskId && subtaskId != Guid.Empty)

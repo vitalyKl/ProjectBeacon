@@ -10,6 +10,8 @@ public class ChatSession : Entity, IProjectScoped
 
     public Guid ProjectId { get; private set; }
     public Guid DeviceId { get; private set; }
+    /// <summary>Optional task this private chat is bound to. Null keeps a project-wide free chat.</summary>
+    public Guid? TaskId { get; private set; }
     public string ExternalSessionId { get; private set; } = "";
     public string Title { get; private set; } = "";
     public string AgentMode { get; private set; } = "build";
@@ -28,11 +30,12 @@ public class ChatSession : Entity, IProjectScoped
 
     public ICollection<ChatPart> Parts { get; private set; } = [];
 
-    public static ChatSession Create(Guid projectId, Guid deviceId, string title, string localRoot)
+    public static ChatSession Create(Guid projectId, Guid deviceId, string title, string localRoot, Guid? taskId = null)
     {
         var session = Entity.New<ChatSession>();
         session.ProjectId = projectId;
         session.DeviceId = deviceId;
+        session.TaskId = taskId;
         session.Title = string.IsNullOrWhiteSpace(title) ? "Chat" : title.Trim();
         session.LocalRoot = localRoot;
         session.Status = ChatSessionStatus.Idle;

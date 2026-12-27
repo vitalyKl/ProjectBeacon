@@ -101,6 +101,12 @@
                 }
                 else
                 {
+                @if (_session.TaskId is { } linkedTaskId)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/task/{linkedTaskId:D}")">
+                        @L["TaskDetail"]
+                    </MudButton>
+                }
                 <ChatPane
                     QuickAccess
                     Session="_session"
@@ -235,9 +241,15 @@
         {
             var query = new List<string>();
             if (_session is { } session)
+            {
                 query.Add($"sessionId={session.Id:D}");
-            if (_contextTaskId is { } taskId)
+                if (session.TaskId is { } sessionTaskId)
+                    query.Add($"taskId={sessionTaskId:D}");
+            }
+            else if (_contextTaskId is { } taskId)
+            {
                 query.Add($"taskId={taskId:D}");
+            }
             return query.Count == 0 ? "/chat" : $"/chat?{string.Join("&", query)}";
         }
     }
@@ -446,7 +458,7 @@
                 ? _draft
                 : $"Automatic ProjectBeacon workspace context (location only):\nPage: {_contextPageLabel}\nRoute: /{_contextRoute}\n\nUser message:\n{_draft}";
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
-                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, null, _contextTaskId)));
+                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, null, _session.TaskId)));
             if (!sent.Success)
             {
                 _failed = true;

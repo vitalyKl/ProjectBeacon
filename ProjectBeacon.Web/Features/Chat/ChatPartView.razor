@@ -112,6 +112,10 @@
                         {
                             <MudTextField T="string" Value="GetString(f.Key)" ValueChanged="v => SetString(f.Key, v)" Label="@FieldLabel(f)" Placeholder="@f.Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         }
+                        else if (f.Type == "textarea")
+                        {
+                            <MudTextField T="string" Value="GetString(f.Key)" ValueChanged="v => SetString(f.Key, v)" Label="@FieldLabel(f)" Placeholder="@f.Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" />
+                        }
                         else if (f.Type == "number" || f.Type == "integer")
                         {
                             <MudNumericField T="double?" Value="GetNumber(f.Key)" ValueChanged="v => SetNumber(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -329,7 +333,7 @@
             QAnswer = (JsonObject)ans.DeepClone();
         foreach (var f in QFields)
         {
-            if (f.Type == "string")
+            if (f.Type is "string" or "textarea")
                 _str[f.Key] = f.Default is JsonValue sv && sv.GetValueKind() == JsonValueKind.String ? sv.GetValue<string>() : null;
             else if (f.Type == "number" || f.Type == "integer")
                 _num[f.Key] = f.Default is JsonValue nv && nv.GetValueKind() == JsonValueKind.Number ? nv.GetValue<double>() : (double?)null;
@@ -388,6 +392,7 @@
                 switch (f.Type)
                 {
                     case "string":
+                    case "textarea":
                         var s = _str.GetValueOrDefault(f.Key);
                         if (!string.IsNullOrWhiteSpace(s))
                             answer[f.Key] = s;

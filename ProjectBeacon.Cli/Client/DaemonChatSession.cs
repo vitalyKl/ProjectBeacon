@@ -267,13 +267,13 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var normalizedEffort = string.IsNullOrWhiteSpace(effort) || string.Equals(effort, "default", StringComparison.OrdinalIgnoreCase)
             ? null
             : effort;
-        var controls = normalizedEffort is null && configuredContextLimit is not > 0 && harnessAuthorization is null
-            ? null
-            : new AgentPromptControls(null, normalizedEffort, null)
-            {
-                ContextLimit = configuredContextLimit,
-                HarnessAuthorization = harnessAuthorization
-            };
+        var turnBudget = new ChatTurnTimeBudget(_timing.ChatMaxDuration, _timing.TimeProvider);
+        var controls = new AgentPromptControls(null, normalizedEffort, null)
+        {
+            ContextLimit = configuredContextLimit,
+            HarnessAuthorization = harnessAuthorization,
+            ChatTurnRemainingSecondsProvider = turnBudget.GetRemainingSeconds
+        };
         var normalizedAgentMode = agentMode?.Trim().ToLowerInvariant();
         if (normalizedAgentMode is "build" or "plan")
         {
@@ -344,6 +344,7 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 // Surface model questions: v2 forms live outside the message list, so poll them
                 // while the turn runs instead of waiting for the durable parts.
                 var waitingForUser = await SurfacePendingFormsAsync(capabilities, externalId, chatId, projectId, seenForms, ct);
+                turnBudget.SetPaused(waitingForUser);
                 if (harnessAuthorization is { } chatAuthorization)
                     await ReportPromptProgressAsync(chatAuthorization, waitingForUser, ct);
                 if (waitingForUser)

@@ -88,6 +88,21 @@ internal sealed class NativeAgentToolExecutor(
                     isError = true;
                     toolResult = "Tool error: the model returned malformed JSON arguments. Return a valid JSON object and try again.";
                 }
+                else if (string.Equals(call.Name, "ask_user", StringComparison.Ordinal))
+                {
+                    if (controls?.HarnessAuthorization is not { IsolatedWorkspace: true } askAuthorization
+                        || !NativeAgentToolPolicy.IsInteractiveChatAuthorization(askAuthorization))
+                    {
+                        isError = true;
+                        toolResult = "Tool error: ask_user is available only in an authorized interactive chat.";
+                    }
+                    else
+                    {
+                        var answer = await _commandApproval.RequestUserAnswerAsync(session, parsedArguments!, taskLease, ct);
+                        isError = answer.IsError;
+                        toolResult = answer.IsError ? "Tool error: " + answer.Text : answer.Text;
+                    }
+                }
                 else if (TaskMemoryToolCatalog.IsTaskMemoryTool(call.Name))
                 {
                     var harnessAuthorization = controls?.HarnessAuthorization;

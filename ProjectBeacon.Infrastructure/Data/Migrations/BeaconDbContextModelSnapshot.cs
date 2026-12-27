@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216233537_AddTaskReviewerAssignments";
+    public override string LastMigrationId => "20261227190000_AddChatSessionTaskBinding";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -586,6 +586,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text");
@@ -620,7 +623,17 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ProjectId", "CreatedAt");
 
+                b.HasIndex("TaskId");
+
                 b.ToTable("ChatSessions");
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>

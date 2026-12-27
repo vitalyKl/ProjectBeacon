@@ -119,7 +119,7 @@ internal sealed class NativeAgentContextBuilder(
         else
         {
             // The tool definitions travel with every request, so they count against the window too.
-            var toolTokens = EstimateToolTokens(tools);
+            var toolTokens = EstimateToolTokens(tools) + (controls?.ChatTurnRemainingSecondsProvider is null ? 0 : 64);
             var promptTokens = EstimatePromptTokens(snapshot, toolTokens, lastPromptTokens, lastPromptMessageCount);
             var configuredReserve = Math.Max(0, _loadSettings().ContextResponseReserveTokens);
             var promptBudget = CalculatePromptBudget(limit, configuredReserve);
@@ -235,6 +235,27 @@ internal sealed class NativeAgentContextBuilder(
                 session.LastPromptMessageCount = 0;
             }
             await _persistAsync(session, ct);
+        }
+
+        if (controls?.ChatTurnRemainingSecondsProvider?.Invoke() is { } remainingSeconds)
+        {
+            var budgetInstruction = remainingSeconds <= 45
+                ? $"CHAT TURN DEADLINE: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Do not start new broad work. Finish the most important current action, preserve any partial result, and give the user a concise status plus the next concrete step now."
+                : $"CHAT TURN BUDGET: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Plan the remaining work to finish within this budget and leave time for a concise user-facing summary. User-input form waits are excluded from this budget.";
+            var system = snapshot.FirstOrDefault(message =>
+                string.Equals(message["role"]?.GetValue<string>(), "system", StringComparison.OrdinalIgnoreCase));
+            if (system is null)
+            {
+                system = new JsonObject { ["role"] = "system", ["content"] = budgetInstruction };
+                snapshot.Insert(0, system);
+            }
+            else
+            {
+                var current = system["content"] is JsonValue content && content.TryGetValue<string>(out var text)
+                    ? text
+                    : system["content"]?.ToJsonString() ?? string.Empty;
+                system["content"] = current + Environment.NewLine + Environment.NewLine + budgetInstruction;
+            }
         }
 
         var result = new JsonArray();

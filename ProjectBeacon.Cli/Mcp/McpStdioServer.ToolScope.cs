@@ -13,7 +13,14 @@ public static partial class McpStdioServer
         if (string.Equals(role, "Eval", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, EvalAllowedTools) });
 
-        if (api is null || !Guid.TryParse(env.Get("BEACON_TASK_ID"), out var taskId) || taskId == Guid.Empty)
+        var hasBoundTask = Guid.TryParse(env.Get("BEACON_TASK_ID"), out var taskId) && taskId != Guid.Empty;
+        var isInteractiveChat = string.Equals(
+            env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(role) && hasBoundTask && !isInteractiveChat)
+            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat && hasBoundTask && api is null)
+            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        if (api is null || !hasBoundTask)
         {
             if (IsPipelineRole(role))
                 return Result(id, new JsonObject { ["tools"] = new JsonArray() });
@@ -31,10 +38,28 @@ public static partial class McpStdioServer
         if (string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, PipelineToolPolicy.ToolsForRole("Review")) });
 
+        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat)
+        {
+            // This is a human-directed chat bound to a task, not a pipeline Actor turn.
+            // Its explicit task allowlist is narrower than the project catalog, while
+            // server-side API authorization pins every task operation to BEACON_TASK_ID.
+            // Pipeline SubtaskScopeGuard remains exclusive to actual pipeline roles.
+            var taskTools = FilterToolsByName(tools, TaskBoundChatTools);
+            return Result(id, new JsonObject { ["tools"] = taskTools });
+        }
+
         if (allowlists.Count == 0)
         {
-            // Planner and Reviewer were handled by their explicit role allowlists above.
-            // With no valid subtask scope and no supervisor role, fail closed.
+            // A task-bound interactive chat is human-directed, not a pipeline Actor.
+            // It receives a deliberately bounded task toolbox; every task API call is
+            // still pinned to the server-issued BEACON_TASK_ID by McpApiWire and the API.
+            if (string.IsNullOrWhiteSpace(role)
+                && string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase)
+                && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundTaskId)
+                && boundTaskId != Guid.Empty)
+                return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, TaskBoundChatTools) });
+
+            // Pipeline roles must have a readable server-authorized task/subtask scope.
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
         }
 
@@ -74,6 +99,25 @@ public static partial class McpStdioServer
 
         return Result(id, new JsonObject { ["tools"] = filtered });
     }
+
+    private static readonly IReadOnlyList<string> TaskBoundChatTools = Array.AsReadOnly(new[]
+    {
+        McpToolNames.GetProject, McpToolNames.GetTask, McpToolNames.ListTaskSteps,
+        McpToolNames.UpdateTask, McpToolNames.SetTaskStatus, McpToolNames.SetTaskSubstage,
+        McpToolNames.ClaimTask, McpToolNames.TaskAttachFile,
+        McpToolNames.TaskListAttachments, McpToolNames.TaskReadAttachment, McpToolNames.SetTaskDependencies,
+        McpToolNames.AddReviewNotes, McpToolNames.AddTaskStep,
+        McpToolNames.FinishWork, McpToolNames.VersionCheck,
+        McpToolNames.VersionImpact, McpToolNames.ReleaseContext, McpToolNames.GetTaskVersionImpact,
+        McpToolNames.ContextCompile, McpToolNames.ListContextNodes,
+        McpToolNames.GetContextNode, McpToolNames.ExportAgentsMd, McpToolNames.ListConstraints,
+        McpToolNames.GetConstraint, McpToolNames.ListDecisions, McpToolNames.GetDecision,
+        McpToolNames.TaskPipelineStatus, McpToolNames.WorkspaceIndex, McpToolNames.WorkspaceRead,
+        McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote,
+        McpToolNames.ReadFile, McpToolNames.WriteFile, McpToolNames.ApplyPatch, McpToolNames.GetTree,
+        McpToolNames.SearchCode, McpToolNames.GetChangedScope, McpToolNames.GetSignatures,
+        McpToolNames.GetCallers, McpToolNames.HashRange, McpToolNames.HashFile, McpToolNames.HashText
+    });
 
     private static readonly IReadOnlyList<string> ReadOnlyWorkspaceTools = PipelineToolPolicy.ReadOnlyWorkspaceTools;
     private static readonly IReadOnlyList<string> PlannerSupervisorTools = PipelineToolPolicy.PlannerSupervisorTools;
@@ -191,6 +235,15 @@ public static partial class McpStdioServer
     private static string? ValidatePipelineRoleTool(string tool, McpEnvironment env)
     {
         var role = env.Get("BEACON_PIPELINE_ROLE");
+        if (string.IsNullOrWhiteSpace(role)
+            && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundTaskId)
+            && boundTaskId != Guid.Empty)
+        {
+            if (!string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase))
+                return "Task-scoped MCP tools require an explicitly authorized interactive chat.";
+            if (!TaskBoundChatTools.Contains(tool, StringComparer.OrdinalIgnoreCase))
+                return $"Tool '{tool}' is not available in a task-bound interactive chat.";
+        }
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase))
             return PipelineToolPolicy.ToolsForRole("Planner").Contains(tool, StringComparer.OrdinalIgnoreCase)
                 ? null

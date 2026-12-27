@@ -109,10 +109,19 @@ else
             }
         </div>
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-pane">
-            @if (_contextTaskId is not null && _contextTaskTitle is not null)
+            @if (_selected?.TaskId is { } boundTaskId)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
-                    @L["TaskDetail"]: @_contextTaskTitle
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudText Typo="Typo.body2">@L["TaskDetail"]: @boundTaskId.ToString("N")[..8]</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/task/{boundTaskId:D}")">@L["TaskDetail"]</MudButton>
+                    </MudStack>
+                </MudAlert>
+            }
+            else if (_contextTaskId is not null && _contextTaskTitle is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
+                    @L["Context"]: @L["TaskDetail"] · @_contextTaskTitle
                 </MudAlert>
             }
             else if (_taskContextErrorMessage is not null)
@@ -260,9 +269,21 @@ else
             ? _sessions.FirstOrDefault(session => session.Id == requestedSessionId)
             : null;
         if (requested is not null)
+        {
             await Select(requested);
+        }
+        else if (_contextTaskId is { } contextTaskId)
+        {
+            var boundSession = _sessions.FirstOrDefault(session => session.TaskId == contextTaskId);
+            if (boundSession is not null)
+                await Select(boundSession);
+            else
+                await NewChat();
+        }
         else if (_sessions.Count > 0)
+        {
             await Select(_sessions[0]);
+        }
         _ = PollAsync();
     }
 
@@ -346,7 +367,7 @@ else
             var title = _contextTaskTitle is { Length: > 0 } taskTitle
                 ? $"{L["Chat"].Value} · {taskTitle}"
                 : L["Chat"].Value;
-            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title)));
+            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title, _contextTaskId)));
             if (!created.Success)
             {
                 _block = created.Error switch
@@ -408,7 +429,7 @@ else
         try
         {
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
-                new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort, _contextTaskId)));
+                new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort, _selected.TaskId)));
             if (!sent.Success)
             {
                 _failed = true;

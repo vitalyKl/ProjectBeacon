@@ -43,6 +43,10 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
         if (!db.FilterProjectId.HasValue || db.FilterProjectId == Guid.Empty)
             return Result.Failure<ChatSessionDto>("Project scope is not resolved.");
         var projectId = db.FilterProjectId.Value;
+        if (command.Request.TaskId is { } requestedTaskId
+            && !await db.Tasks.AnyAsync(task => task.Id == requestedTaskId && task.ProjectId == projectId, ct))
+            return Result.Failure<ChatSessionDto>("Task not found in the current project.", ErrorKind.NotFound);
+
         var member = await db.ProjectMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.ProjectId == projectId && m.UserId == command.Request.UserId, ct);
         if (!member)
@@ -106,7 +110,7 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
             return Result.Failure<ChatSessionDto>(CommandSandbox.RuntimeRequired);
 
         // Persist only after the device created the session, so failed attempts leave no orphan row.
-        var session = ChatSession.Create(projectId, device.Id, title, queuedLocalRoot);
+        var session = ChatSession.Create(projectId, device.Id, title, queuedLocalRoot, command.Request.TaskId);
         session.SetExternalSessionId(externalId);
         db.ChatSessions.Add(session);
         await db.SaveChangesAsync(ct);
@@ -143,7 +147,7 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
     internal static ChatSessionDto Map(ChatSession session, string? projectName = null) =>
         new(session.Id, session.ProjectId, projectName, session.DeviceId, session.ExternalSessionId, session.Title,
             session.Status, session.CreatedAt, session.UpdatedAt,
-            session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode);
+            session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode, session.TaskId);
 }
 /// <summary>
 /// Restricts human Chat operations to sessions created on a workstation owned by the caller.
@@ -314,13 +318,13 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         return Result.Failure<ChatSessionDto>(
                             "This chat session is bound to a different project directory. Create a new chat session to use the updated repository path.",
                             ErrorKind.Conflict);
-                    if (command.Request.TaskId is { } taskId)
-                    {
-                        var belongsToProject = await db.Tasks
-                            .AnyAsync(t => t.Id == taskId && t.ProjectId == session.ProjectId, ct);
-                        if (!belongsToProject)
-                            return Result.Failure<ChatSessionDto>("The current task does not belong to this chat project.");
-                    }
+                    if (command.Request.TaskId is { } requestedTaskId && requestedTaskId != session.TaskId)
+                        return Result.Failure<ChatSessionDto>(
+                            "This chat is not bound to the requested task. Open a task-bound chat explicitly.",
+                            ErrorKind.Conflict);
+                    if (session.TaskId is { } taskId
+                        && !await db.Tasks.AnyAsync(t => t.Id == taskId && t.ProjectId == session.ProjectId, ct))
+                        return Result.Failure<ChatSessionDto>("The task bound to this chat is no longer available.", ErrorKind.NotFound);
                     var model = await ChatModelSelection.ResolveAsync(
                         db, command.Request.UserId, command.Request.Model, ct);
                     var contextLimit = await ChatModelSelection.ResolveContextLimitAsync(
@@ -330,7 +334,7 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         chatSessionId = session.Id,
                         externalSessionId = session.ExternalSessionId,
                         projectId = session.ProjectId,
-                        taskId = command.Request.TaskId,
+                        taskId = session.TaskId,
                         text,
                         model,
                         reasoningEffort = command.Request.ReasoningEffort,

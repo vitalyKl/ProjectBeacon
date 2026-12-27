@@ -79,12 +79,16 @@ internal sealed class NativeAgentToolCatalog(Func<WorkstationSettings> loadSetti
                 tools = NativeAgentToolPolicy.FilterPlanTools(tools);
         }
 
-        // Task Memory tools are local task-scoped tools, added after plan-mode filtering so they
-        // survive it; they are advertised only for authorized pipeline task sessions (TaskId set),
-        // never for interactive chat. Identity comes from the authorization, not from tool arguments.
+        // Task Memory tools are local task-scoped tools, added after plan-mode filtering. They are
+        // advertised only when a server-issued authorization carries the task identity; identity
+        // comes from the authorization, never from model-supplied tool arguments.
         if (controls?.HarnessAuthorization is { TaskId: not null })
             foreach (var tool in TaskMemoryToolCatalog.Definitions())
                 tools.Add(tool);
+
+        if (controls?.HarnessAuthorization is { IsolatedWorkspace: true } chatAuthorization
+            && NativeAgentToolPolicy.IsInteractiveChatAuthorization(chatAuthorization))
+            tools.Add(AskUserToolDefinition());
 
         return new NativeAgentToolCatalogResult(tools, manifestFingerprint, manifestTrustedAtTurnStart);
     }
@@ -110,6 +114,62 @@ internal sealed class NativeAgentToolCatalog(Func<WorkstationSettings> loadSetti
                     }
                 },
                 ["required"] = new JsonArray(),
+                ["additionalProperties"] = false
+            }
+        }
+    };
+
+
+    private static JsonObject AskUserToolDefinition() => new()
+    {
+        ["type"] = "function",
+        ["function"] = new JsonObject
+        {
+            ["name"] = "ask_user",
+            ["description"] = "Pause this chat turn and ask the user a clarifying question. Use only when the answer is needed to continue correctly. The turn resumes automatically when the user replies. Keep forms focused; at most 8 fields.",
+            ["parameters"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["question"] = new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 4000 },
+                    ["fields"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["maxItems"] = 8,
+                        ["items"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["properties"] = new JsonObject
+                            {
+                                ["key"] = new JsonObject { ["type"] = "string", ["maxLength"] = 32 },
+                                ["title"] = new JsonObject { ["type"] = "string", ["maxLength"] = 120 },
+                                ["description"] = new JsonObject { ["type"] = "string", ["maxLength"] = 500 },
+                                ["placeholder"] = new JsonObject { ["type"] = "string", ["maxLength"] = 200 },
+                                ["type"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("string", "textarea", "number", "integer", "boolean", "multiselect") },
+                                ["options"] = new JsonObject
+                                {
+                                    ["type"] = "array",
+                                    ["maxItems"] = 20,
+                                    ["items"] = new JsonObject
+                                    {
+                                        ["type"] = "object",
+                                        ["properties"] = new JsonObject
+                                        {
+                                            ["value"] = new JsonObject { ["type"] = "string", ["maxLength"] = 100 },
+                                            ["label"] = new JsonObject { ["type"] = "string", ["maxLength"] = 120 }
+                                        },
+                                        ["required"] = new JsonArray("value", "label"),
+                                        ["additionalProperties"] = false
+                                    }
+                                }
+                            },
+                            ["required"] = new JsonArray("key", "title", "type"),
+                            ["additionalProperties"] = false
+                        }
+                    }
+                },
+                ["required"] = new JsonArray("question"),
                 ["additionalProperties"] = false
             }
         }

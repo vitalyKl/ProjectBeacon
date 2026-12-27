@@ -435,17 +435,14 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> Finish(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        var taskId = Text(args, "taskId");
-        if (string.IsNullOrWhiteSpace(taskId))
-            taskId = env.Get("BEACON_TASK_ID");
-        if (string.IsNullOrWhiteSpace(taskId))
-            return new McpToolText(true, "missing 'taskId' (or set BEACON_TASK_ID)");
+        if (!TryTask(env, args, out var taskId, out var error))
+            return new McpToolText(true, error);
         var result = Text(args, "result");
         if (string.IsNullOrWhiteSpace(result))
             return new McpToolText(true, "missing 'result'");
         var body = new JsonObject
         {
-            ["taskId"] = taskId,
+            ["taskId"] = taskId.ToString("D"),
             ["result"] = result
         };
         Put(body, "output", Text(args, "output"));

@@ -96,9 +96,24 @@ internal static partial class McpApiTools
     private static bool TryTask(McpEnvironment env, JsonObject? args, out Guid taskId, out string error)
     {
         var raw = Text(args, "taskId");
-        if (string.IsNullOrWhiteSpace(raw))
-            raw = env.Get("BEACON_TASK_ID");
-        if (Guid.TryParse(raw, out taskId))
+        var boundTask = env.Get("BEACON_TASK_ID");
+        if (Guid.TryParse(boundTask, out var boundTaskId) && boundTaskId != Guid.Empty)
+        {
+            if (!string.IsNullOrWhiteSpace(raw)
+                && (!Guid.TryParse(raw, out var requestedTaskId) || requestedTaskId != boundTaskId))
+            {
+                taskId = Guid.Empty;
+                error = "taskId must match BEACON_TASK_ID for the current authorized task scope.";
+                return false;
+            }
+            raw = boundTaskId.ToString("D");
+        }
+        else if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = boundTask;
+        }
+
+        if (Guid.TryParse(raw, out taskId) && taskId != Guid.Empty)
         {
             error = "";
             return true;
