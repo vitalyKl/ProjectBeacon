@@ -337,6 +337,17 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         }), CancellationToken.None);
         Assert.True(replyOk, replyError);
 
+        // First status after the reply is deliberately stale Ended=true. It must not
+        // complete the prompt until the runtime reports that the tool continuation resumed.
+        await runtime.StaleEndedAfterReply.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        runtime.AllowStaleStatus.TrySetResult(true);
+        await runtime.ResumedAfterReply.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.False(promptTask.IsCompleted);
+        Assert.DoesNotContain(_posts, post => post.Path == $"/v1/chat/sessions/{chatId}/idle");
+        runtime.AllowFinalEnd.TrySetResult(true);
+
         var (ok, _, error) = await promptTask.WaitAsync(
             TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.True(ok, error);
@@ -803,6 +814,14 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public int StatusCalls;
         public TaskCompletionSource<bool> EndedWhileWaiting { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> StaleEndedAfterReply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> AllowStaleStatus { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> ResumedAfterReply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> AllowFinalEnd { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool SupportsForms => true;
         public bool SupportsAgentSwitch => false;
         public bool SupportsReasoningEffort => true;
@@ -817,26 +836,34 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             yield break;
         }
 
-        public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
+        public async Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
         {
             var n = Interlocked.Increment(ref StatusCalls);
             if (Volatile.Read(ref _formAnswered) == 0 && n >= 10)
             {
                 EndedWhileWaiting.TrySetResult(true);
-                return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(true, "stop", null, "m2"));
+                return new AgentTurnStatus(true, "stop", null, "m2");
             }
             if (Volatile.Read(ref _formAnswered) == 0)
-                return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(false, null, null, "m1"));
+                return new AgentTurnStatus(false, null, null, "m1");
 
             // A stale Ended=true can be visible briefly after ReplyFormAsync completes,
             // before the runtime resumes the tool continuation and starts the next step.
             var afterAnswer = Interlocked.Increment(ref _postAnswerStatusCalls);
-            return Task.FromResult<AgentTurnStatus?>(afterAnswer switch
+            if (afterAnswer == 1)
             {
-                1 => new AgentTurnStatus(true, "stop", null, "m2"),
-                2 => new AgentTurnStatus(false, null, null, "m2"),
-                _ => new AgentTurnStatus(true, "stop", null, "m3")
-            });
+                StaleEndedAfterReply.TrySetResult(true);
+                await AllowStaleStatus.Task.WaitAsync(ct);
+                return new AgentTurnStatus(true, "stop", null, "m2");
+            }
+            if (afterAnswer == 2)
+            {
+                ResumedAfterReply.TrySetResult(true);
+                return new AgentTurnStatus(false, null, null, "m2");
+            }
+
+            await AllowFinalEnd.Task.WaitAsync(ct);
+            return new AgentTurnStatus(true, "stop", null, "m3");
         }
 
         public Task<AgentRuntimeReadiness> EnsureReadyAsync(string? workingDirectory, CancellationToken ct)
