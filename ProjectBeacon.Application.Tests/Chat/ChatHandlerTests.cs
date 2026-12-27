@@ -8,6 +8,7 @@ using Domain.Entities.Identity;
 using Domain.Entities.Devices;
 using Domain.Entities.Chat;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -550,6 +551,49 @@ public sealed class ChatHandlerTests : IDisposable
             new ArchiveChatSessionCommand(new ArchiveChatSessionRequest(sessionId, userId)), ct);
         Assert.True(archived.Success, archived.Error);
         Assert.Equal(0, signal.ActiveSessions);
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_UsesPersistedTaskBindingAndRejectsAttemptToSwitchTasks()
+    {
+        var (projectId, userId, _, deviceId, _) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        Guid taskId;
+        Guid sessionId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var task = TaskItem.Create("Bound task", projectId);
+            _db.Tasks.Add(task);
+            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\\work", task.Id);
+            session.SetExternalSessionId("oc_task_bound");
+            _db.ChatSessions.Add(session);
+            await _db.SaveChangesAsync(ct);
+            taskId = task.Id;
+            sessionId = session.Id;
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var handler = new SendChatPromptHandler(factory, new ChatEventSignal());
+
+        var switched = await handler.HandleAsync(new SendChatPromptCommand(
+            new SendChatPromptRequest(sessionId, userId, "try another task", null, TaskId: Guid.NewGuid())), ct);
+        Assert.False(switched.Success);
+        Assert.Equal(ErrorKind.Conflict, switched.Kind);
+
+        // A client which omits TaskId cannot clear or override the persisted session binding.
+        var sent = await handler.HandleAsync(new SendChatPromptCommand(
+            new SendChatPromptRequest(sessionId, userId, "continue this task", null)), ct);
+        Assert.True(sent.Success, sent.Error);
+        Assert.Equal(taskId, sent.Value!.TaskId);
+
+        await using var check = factory.CreateDbContext();
+        var command = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId && item.Kind == WorkstationCommandKind.ChatPrompt)
+            .SingleAsync(ct);
+        using var payload = JsonDocument.Parse(command.PayloadJson);
+        Assert.Equal(taskId.ToString("D"), payload.RootElement.GetProperty("taskId").GetString());
     }
 
     [Fact]
