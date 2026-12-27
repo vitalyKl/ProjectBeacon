@@ -32,7 +32,8 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
-    private readonly CancellationToken _turnCancellationToken;
+    private readonly CancellationTokenSource _turnCancellationSource = new();
+    private readonly CancellationTokenRegistration _turnCancellationRegistration;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
@@ -45,6 +46,7 @@ internal sealed class MafChatClient : IChatClient
     private long _firstOutputTimestamp;
     private int _preflightCompactionCount;
     private int _contextRequestRetryCount;
+    private int _disposed;
 
     internal MafChatClient(NativeAgentProviderSession providerSession)
         : this(providerSession, null)
@@ -62,7 +64,23 @@ internal sealed class MafChatClient : IChatClient
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
-        _turnCancellationToken = turnCancellationToken;
+        // Bridge the runtime turn token for the full lifetime of this chat client, not only
+        // while an individual async iterator is executing. MAF may stop enumerating a response
+        // without forwarding the runtime token to IChatClient.
+        _turnCancellationRegistration = turnCancellationToken.Register(
+            static state =>
+            {
+                var source = (CancellationTokenSource)state!;
+                try
+                {
+                    source.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Client disposal may race turn cancellation.
+                }
+            },
+            _turnCancellationSource);
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
@@ -207,12 +225,11 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        // Link the runtime-owned turn token as well as the framework enumeration token.
-        // Some agent-framework paths dispose the response iterator without forwarding the
-        // original turn token to IChatClient; provider I/O must still stop immediately on abort.
+        // Each provider request observes both consumer disposal and the client-lifetime
+        // runtime cancellation bridge.
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
-            _turnCancellationToken);
+            _turnCancellationSource.Token);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
@@ -496,7 +513,23 @@ internal sealed class MafChatClient : IChatClient
 
     public void Dispose()
     {
-        // NativeAgentProviderSession owns and disposes its HTTP resources.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        // Stop any provider request still owned by this client before releasing the bridge.
+        _turnCancellationRegistration.Dispose();
+        try
+        {
+            _turnCancellationSource.Cancel();
+        }
+        catch (AggregateException)
+        {
+            // Provider cancellation callbacks must not make client disposal fail.
+        }
+        finally
+        {
+            _turnCancellationSource.Dispose();
+        }
     }
 
     private ChatProviderRequest BuildRequest(IEnumerable<ChatMessage> messages, ChatOptions? options)
