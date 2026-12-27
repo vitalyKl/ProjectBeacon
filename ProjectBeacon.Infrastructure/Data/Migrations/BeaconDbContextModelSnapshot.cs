@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227133853_AddModelConnectionIdentity";
+    public override string LastMigrationId => "20261227193917_AddChatSessionSelectedModelBackendId";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -612,6 +612,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(1000)");
 
                 b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("SelectedModelBackendId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("Status")

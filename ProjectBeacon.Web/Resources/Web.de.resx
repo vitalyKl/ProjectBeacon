@@ -2140,6 +2140,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="ChatModelNotLoaded" xml:space="preserve">
     <value>Modell nicht geladen: {0}</value>
   </data>
+  <data name="ChatModelUnavailable" xml:space="preserve">
+    <value>Das gewählte Modell ist nicht mehr verfügbar. Bitte ein Modell wählen.</value>
+  </data>
 <data name="ChatUsage" xml:space="preserve">
     <value>Tokens: {0} · {1}</value>
   </data>

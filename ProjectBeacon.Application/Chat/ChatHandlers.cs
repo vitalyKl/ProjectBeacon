@@ -143,7 +143,8 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
     internal static ChatSessionDto Map(ChatSession session, string? projectName = null) =>
         new(session.Id, session.ProjectId, projectName, session.DeviceId, session.ExternalSessionId, session.Title,
             session.Status, session.CreatedAt, session.UpdatedAt,
-            session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode);
+            session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode,
+            session.SelectedModelBackendId);
 }
 /// <summary>
 /// Restricts human Chat operations to sessions created on a workstation owned by the caller.
@@ -321,8 +322,16 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         if (!belongsToProject)
                             return Result.Failure<ChatSessionDto>("The current task does not belong to this chat project.");
                     }
-                    var model = await ChatModelSelection.ResolveAsync(
-                        db, command.Request.UserId, command.Request.Model, ct);
+                    // TZ §9.3 order: explicit prompt choice (persisted when it resolves to a
+                    // registry row), then the session's saved selection, then the user default.
+                    // A dangling saved selection fails explicitly instead of falling back.
+                    var selection = await ChatModelSelection.ResolveForSessionAsync(
+                        db, command.Request.UserId, command.Request.Model, session.SelectedModelBackendId, ct);
+                    if (!selection.Success)
+                        return Result.Failure<ChatSessionDto>(selection.Error ?? "Model selection failed.", selection.Kind);
+                    var model = selection.Value!.Model;
+                    if (selection.Value.BackendId is Guid selectedBackendId)
+                        session.SetSelectedModelBackend(selectedBackendId);
                     var contextLimit = await ChatModelSelection.ResolveContextLimitAsync(
                         db, command.Request.UserId, model, ct);
                     var payload = JsonSerializer.Serialize(new

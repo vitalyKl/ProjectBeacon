@@ -208,6 +208,7 @@ else
     private List<ChatPartDto> _parts = [];
     private List<LocalModelBackendDto> _models = [];
     private string? _model;
+    private bool _modelUnavailable;
     private string? _effort;
     private LlamaSwapStatusDto? _proxy;
     private string _draft = string.Empty;
@@ -307,6 +308,7 @@ else
             _pollErrorMessage = null;
         }
         _selected = session;
+        RestoreSessionModel(session);
         _partsLoadErrorMessage = null;
         var parts = await ListParts.HandleAsync(new ListChatPartsCommand(new ListChatPartsRequest(session.Id, _userId)));
         // The user may have switched sessions while the fetch was in flight; never apply stale parts.
@@ -606,8 +608,29 @@ else
         }
     }
 
+    /// <summary>
+    /// TZ §9.3: restoring the session's saved selection when the chat opens. A dangling
+    /// selection (its backend row is gone) renders the explicit unavailable state — the global
+    /// default is never substituted silently.
+    /// </summary>
+    private void RestoreSessionModel(ChatSessionDto session)
+    {
+        _modelUnavailable = false;
+        if (session.SelectedModelBackendId is not Guid backendId)
+            return;
+        var chosen = _models.FirstOrDefault(b => b.Id == backendId);
+        if (chosen is null)
+        {
+            _modelUnavailable = true;
+            _model = null;
+            return;
+        }
+        _model = ChatModelSelection.ResolveBackendModelId(chosen.BackendType, chosen.Name, chosen.ProviderModelId);
+    }
+
     private async Task OnModelBound()
     {
+        _modelUnavailable = false;
         await LoadProxyStatus();
     }
 
@@ -630,6 +653,8 @@ else
     {
         get
         {
+            if (_modelUnavailable)
+                return "unavailable";
             var name = SelectedBackendName;
             if (name is null)
                 return null;
@@ -644,6 +669,8 @@ else
     {
         get
         {
+            if (_modelUnavailable)
+                return L["ChatModelUnavailable"].Value;
             var name = SelectedBackendName;
             if (name is null)
                 return string.Empty;

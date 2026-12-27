@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Agents;
 
 using Application.Common;
 using Application.Persistence;
+using Domain.Entities.Agents;
 using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
@@ -61,6 +62,12 @@ public sealed class SetChatModelHandler : ICommandHandler<SetChatModelCommand, R
     }
 }
 /// <summary>
+/// The outcome of a chat-turn model selection: the model id to send, and the registry row the
+/// session should persist for future turns (null when the choice stays transient).
+/// </summary>
+public sealed record ChatModelResolution(string? Model, Guid? BackendId);
+
+/// <summary>
 /// Uses the requested model string when it is set. Otherwise resolves the user's selected provider model id.
 /// </summary>
 public static class ChatModelSelection
@@ -76,6 +83,54 @@ public static class ChatModelSelection
             .Where(b => b.Id == backendId && b.UserId == userId)
             .FirstOrDefaultAsync(ct);
         return backend is null ? null : ResolveBackendModelId(backend.BackendType, backend.Name, backend.ProviderModelId);
+    }
+
+    /// <summary>
+    /// Resolves the model for one chat turn in the TZ §9.3 order: the explicit per-prompt choice
+    /// (persisted onto the session when it matches a registry row), then the session's saved
+    /// selection, then the user default for new chats. A saved selection pointing at a deleted
+    /// backend fails explicitly — the global default is never substituted silently.
+    /// </summary>
+    public static async Task<Result<ChatModelResolution>> ResolveForSessionAsync(
+        IBeaconDb db, Guid userId, string? requested, Guid? selectedModelBackendId, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(requested))
+        {
+            var trimmed = requested.Trim();
+            var matched = await FindBackendByModelIdAsync(db, userId, trimmed, ct);
+            return Result.Ok(new ChatModelResolution(trimmed, matched?.Id));
+        }
+
+        if (selectedModelBackendId is Guid savedId)
+        {
+            var saved = await db.LocalModelBackends
+                .Where(b => b.Id == savedId && b.UserId == userId)
+                .FirstOrDefaultAsync(ct);
+            if (saved is null)
+                return Result.Failure<ChatModelResolution>(
+                    "Selected model is no longer available; choose a model.", ErrorKind.NotFound);
+            return Result.Ok(new ChatModelResolution(
+                ResolveBackendModelId(saved.BackendType, saved.Name, saved.ProviderModelId), savedId));
+        }
+
+        var preferred = await db.Users.Where(u => u.Id == userId).Select(u => u.ChatModelBackendId).FirstOrDefaultAsync(ct);
+        if (preferred is not Guid backendId)
+            return Result.Ok(new ChatModelResolution(null, null));
+        var backend = await db.LocalModelBackends
+            .Where(b => b.Id == backendId && b.UserId == userId)
+            .FirstOrDefaultAsync(ct);
+        return Result.Ok(new ChatModelResolution(
+            backend is null ? null : ResolveBackendModelId(backend.BackendType, backend.Name, backend.ProviderModelId),
+            null));
+    }
+
+    private static async Task<LocalModelBackend?> FindBackendByModelIdAsync(IBeaconDb db, Guid userId, string modelId, CancellationToken ct)
+    {
+        var backends = await db.LocalModelBackends
+            .Where(b => b.UserId == userId)
+            .ToListAsync(ct);
+        return backends.FirstOrDefault(b =>
+            string.Equals(ResolveBackendModelId(b.BackendType, b.Name, b.ProviderModelId), modelId, StringComparison.Ordinal));
     }
 
     public static string ResolveBackendModelId(ModelBackendType backendType, string name, string providerModelId)

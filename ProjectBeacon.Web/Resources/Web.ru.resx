@@ -2168,6 +2168,9 @@
 <data name="ChatModelNotLoaded" xml:space="preserve">
     <value>Модель не загружена: {0}</value>
   </data>
+  <data name="ChatModelUnavailable" xml:space="preserve">
+    <value>Выбранная модель больше недоступна. Выберите модель.</value>
+  </data>
 <data name="ChatInputTokens" xml:space="preserve">
     <value>Входящий контекст</value>
   </data>

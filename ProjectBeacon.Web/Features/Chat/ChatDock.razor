@@ -101,6 +101,10 @@
                 }
                 else
                 {
+                @if (_modelUnavailable)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">@L["ChatModelUnavailable"]</MudAlert>
+                }
                 <ChatPane
                     QuickAccess
                     Session="_session"
@@ -146,6 +150,7 @@
     private List<ChatPartDto> _parts = [];
     private List<LocalModelBackendDto> _models = [];
     private string? _model;
+    private bool _modelUnavailable;
     private string _draft = string.Empty;
     private bool _busy;
     private bool _failed;
@@ -263,6 +268,30 @@
         _sessions = listed.Value!.OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt).ToList();
         if (_session is not null)
             _session = _sessions.FirstOrDefault(x => x.Id == _session.Id);
+        RestoreSessionModel(_session);
+    }
+
+    /// <summary>
+    /// TZ §9.3: the dock follows the session's saved selection. A dangling selection (backend
+    /// row deleted) clears the model and shows the explicit alert — the global default is never
+    /// substituted silently.
+    /// </summary>
+    private void RestoreSessionModel(ChatSessionDto? session)
+    {
+        if (session?.SelectedModelBackendId is not Guid backendId)
+        {
+            _modelUnavailable = false;
+            return;
+        }
+        var chosen = _models.FirstOrDefault(b => b.Id == backendId);
+        if (chosen is null)
+        {
+            _modelUnavailable = true;
+            _model = null;
+            return;
+        }
+        _modelUnavailable = false;
+        _model = ChatModelSelection.ResolveBackendModelId(chosen.BackendType, chosen.Name, chosen.ProviderModelId);
     }
 
     private async Task ReloadWaitingTasks(bool isBackground = false)
@@ -416,6 +445,7 @@
         _sessionsLoadErrorMessage = null;
         _partsLoadErrorMessage = null;
         _session = created.Value;
+        RestoreSessionModel(_session);
         _open = true;
         _draft = string.Empty;
         _failed = false;
@@ -430,6 +460,7 @@
         // Quick access follows the most recently active conversation. Full session history
         // and switching remain in /chat; the dock never creates a session implicitly.
         _session = _sessions.FirstOrDefault();
+        RestoreSessionModel(_session);
         if (_session is not null)
             await ReloadParts();
     }
@@ -532,7 +563,10 @@
                 string? pollError = refreshed.Error;
                 string? pollErrorCode = refreshed.ErrorCode;
                 if (refreshed.Session is { } updatedSession)
+                {
                     _session = updatedSession;
+                    RestoreSessionModel(updatedSession);
+                }
                 if (refreshed.Parts is { } refreshedParts)
                 {
                     _parts = refreshedParts.ToList();

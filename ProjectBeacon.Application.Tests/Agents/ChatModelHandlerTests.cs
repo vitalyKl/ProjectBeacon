@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Agents;
 using Application.Chat;
+using Application.Common;
 using Domain.Entities.Identity;
 using Domain.Entities.Agents;
 using Domain.Enums;
@@ -78,5 +79,122 @@ public sealed class ChatModelHandlerTests : IDisposable
         await using var db = factory.CreateDbContext();
         var resolved = await ChatModelSelection.ResolveAsync(db, userId, null, TestContext.Current.CancellationToken);
         Assert.Equal("beacon-local/engine-model", resolved);
+    }
+
+    private (Guid UserId, Guid BackendId) SeedBackend(string name = "qwen")
+    {
+        using (TenantScope.EnterUnscoped())
+        {
+            var user = User.Create("chat-user", $"{name}-user@beacon.local", "hash");
+            _db.Users.Add(user);
+            var backend = LocalModelBackend.Create(name, ModelBackendType.LlamaCpp, "llama-server -m q.gguf", 4096, 30, user.Id);
+            _db.LocalModelBackends.Add(backend);
+            _db.SaveChanges();
+            return (user.Id, backend.Id);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveForSession_RequestedModelMatchingBackend_PersistsSelection()
+    {
+        var (userId, backendId) = SeedBackend();
+        var factory = HandlerSqlite.Factory(_connection);
+        await using var db = factory.CreateDbContext();
+
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, "beacon-local/qwen", null, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Equal(backendId, resolution.Value.BackendId);
+    }
+
+    [Fact]
+    public async Task ResolveForSession_UnknownRequestedModel_StaysTransient()
+    {
+        var (userId, _) = SeedBackend();
+        var factory = HandlerSqlite.Factory(_connection);
+        await using var db = factory.CreateDbContext();
+
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, "gpt-5-mini", null, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Equal("gpt-5-mini", resolution.Value!.Model);
+        Assert.Null(resolution.Value.BackendId);
+    }
+
+    [Fact]
+    public async Task ResolveForSession_SavedSelection_WinsOverUserDefault()
+    {
+        var (userId, savedId) = SeedBackend("qwen");
+        Guid defaultId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var other = LocalModelBackend.Create("muse", ModelBackendType.LlamaCpp, "llama-server -m m.gguf", 8192, 30, userId);
+            _db.LocalModelBackends.Add(other);
+            _db.SaveChanges();
+            defaultId = other.Id;
+        }
+        var factory = HandlerSqlite.Factory(_connection);
+        var saved = await new SetChatModelHandler(factory)
+            .HandleAsync(new SetChatModelCommand(new SetChatModelRequest(userId, defaultId)), TestContext.Current.CancellationToken);
+        Assert.True(saved.Success, saved.Error);
+
+        await using var db = factory.CreateDbContext();
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, null, savedId, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Equal(savedId, resolution.Value.BackendId);
+    }
+
+    [Fact]
+    public async Task ResolveForSession_SavedSelectionDeleted_FailsExplicitly()
+    {
+        var (userId, _) = SeedBackend();
+        var factory = HandlerSqlite.Factory(_connection);
+        await using var db = factory.CreateDbContext();
+
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, null, Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        Assert.False(resolution.Success);
+        Assert.Equal(ErrorKind.NotFound, resolution.Kind);
+        Assert.Equal("Selected model is no longer available; choose a model.", resolution.Error);
+    }
+
+    [Fact]
+    public async Task ResolveForSession_NoSelection_UsesUserDefaultWithoutPersisting()
+    {
+        var (userId, backendId) = SeedBackend();
+        var factory = HandlerSqlite.Factory(_connection);
+        var saved = await new SetChatModelHandler(factory)
+            .HandleAsync(new SetChatModelCommand(new SetChatModelRequest(userId, backendId)), TestContext.Current.CancellationToken);
+        Assert.True(saved.Success, saved.Error);
+
+        await using var db = factory.CreateDbContext();
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, null, null, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Null(resolution.Value.BackendId);
+    }
+
+    [Fact]
+    public async Task ResolveForSession_NothingConfigured_ReturnsNullModel()
+    {
+        var (userId, _) = SeedBackend();
+        var factory = HandlerSqlite.Factory(_connection);
+        await using var db = factory.CreateDbContext();
+
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, null, null, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Null(resolution.Value!.Model);
+        Assert.Null(resolution.Value.BackendId);
     }
 }

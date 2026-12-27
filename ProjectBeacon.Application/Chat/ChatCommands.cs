@@ -22,7 +22,8 @@ public record ChatSessionDto(
     double? TotalCost = null,
     int? ContextLimit = null,
     double? GenerationSeconds = null,
-    string AgentMode = "build");
+    string AgentMode = "build",
+    Guid? SelectedModelBackendId = null);
 
 /// <summary>
 /// One chat part: role, kind, body, optional external id, and sort order.

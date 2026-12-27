@@ -14,6 +14,8 @@ public class ChatSession : Entity, IProjectScoped
     public string Title { get; private set; } = "";
     public string AgentMode { get; private set; } = "build";
     public string LocalRoot { get; private set; } = "";
+    /// <summary>The registry row this session's last explicit model choice resolved to (TZ §9.3).</summary>
+    public Guid? SelectedModelBackendId { get; private set; }
     public ChatSessionStatus Status { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
@@ -50,6 +52,16 @@ public class ChatSession : Entity, IProjectScoped
     {
         if (!string.IsNullOrWhiteSpace(title))
             Title = title.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Persists the session's model selection (TZ §9.3). A Guid pointing at a deleted registry
+    /// row stays until the user picks again — it is never silently replaced by the global default.
+    /// </summary>
+    public void SetSelectedModelBackend(Guid? backendId)
+    {
+        SelectedModelBackendId = backendId;
         UpdatedAt = DateTime.UtcNow;
     }
 

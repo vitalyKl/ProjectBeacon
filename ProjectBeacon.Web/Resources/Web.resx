@@ -2364,6 +2364,9 @@ No Beacon-hosted coding agent.</value>
 <data name="ChatModelNotLoaded" xml:space="preserve">
     <value>Model not loaded: {0}</value>
   </data>
+  <data name="ChatModelUnavailable" xml:space="preserve">
+    <value>The selected model is no longer available. Choose a model.</value>
+  </data>
 <data name="ChatAgent" xml:space="preserve">
     <value>Agent</value>
   </data>

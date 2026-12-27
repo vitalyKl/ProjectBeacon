@@ -2140,6 +2140,9 @@
 <data name="ChatModelNotLoaded" xml:space="preserve">
     <value>模型未加载： {0}</value>
   </data>
+  <data name="ChatModelUnavailable" xml:space="preserve">
+    <value>所选模型已不可用。请选择一个模型。</value>
+  </data>
 <data name="ChatUsage" xml:space="preserve">
     <value>令牌: {0} · {1}</value>
   </data>

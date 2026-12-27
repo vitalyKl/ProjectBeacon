@@ -7,6 +7,7 @@ using Application.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Devices;
 using Domain.Entities.Chat;
+using Domain.Entities.Agents;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -653,6 +654,103 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Contains("hello", command.PayloadJson);
         using var payload = JsonDocument.Parse(command.PayloadJson);
         Assert.Equal(projectId, payload.RootElement.GetProperty("projectId").GetGuid());
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_RegistryModel_PersistsSelectionOnSession()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        Guid backendId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var backend = LocalModelBackend.Create("qwen", ModelBackendType.LlamaCpp, "llama-server -m q.gguf", 4096, 30, userId);
+            _db.LocalModelBackends.Add(backend);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            backendId = backend.Id;
+        }
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(sessionId, userId, "hello", "beacon-local/qwen")), ct);
+        Assert.True(sent.Success, sent.Error);
+        Assert.Equal(backendId, sent.Value!.SelectedModelBackendId);
+
+        await using var check = factory.CreateDbContext();
+        var session = await check.ChatSessions.AsNoTracking()
+            .Where(s => s.Id == sessionId).Select(s => s.SelectedModelBackendId).SingleAsync(ct);
+        Assert.Equal(backendId, session);
+        var command = await check.WorkstationCommands
+            .Where(c => c.ProjectId == projectId && c.Kind == WorkstationCommandKind.ChatPrompt).SingleAsync(ct);
+        using var payload = JsonDocument.Parse(command.PayloadJson);
+        Assert.Equal("beacon-local/qwen", payload.RootElement.GetProperty("model").GetString());
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_SavedSelection_UsedWhenNoRequestedModel()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        Guid backendId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var backend = LocalModelBackend.Create("qwen", ModelBackendType.LlamaCpp, "llama-server -m q.gguf", 4096, 30, userId);
+            _db.LocalModelBackends.Add(backend);
+            var session = await _db.ChatSessions.SingleAsync(s => s.Id == sessionId, TestContext.Current.CancellationToken);
+            session.SetSelectedModelBackend(backend.Id);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            backendId = backend.Id;
+        }
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(sessionId, userId, "hello", null)), ct);
+        Assert.True(sent.Success, sent.Error);
+        Assert.Equal(backendId, sent.Value!.SelectedModelBackendId);
+
+        await using var check = factory.CreateDbContext();
+        var command = await check.WorkstationCommands
+            .Where(c => c.ProjectId == projectId && c.Kind == WorkstationCommandKind.ChatPrompt).SingleAsync(ct);
+        using var payload = JsonDocument.Parse(command.PayloadJson);
+        Assert.Equal("beacon-local/qwen", payload.RootElement.GetProperty("model").GetString());
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_DanglingSavedSelection_FailsWithoutSideEffects()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        using (TenantScope.EnterUnscoped())
+        {
+            var session = await _db.ChatSessions.SingleAsync(s => s.Id == sessionId, TestContext.Current.CancellationToken);
+            session.SetSelectedModelBackend(Guid.NewGuid());
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(sessionId, userId, "hello", null)), ct);
+
+        Assert.False(sent.Success);
+        Assert.Equal(ErrorKind.NotFound, sent.Kind);
+        Assert.Contains("no longer available", sent.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        Assert.Empty(await check.ChatParts.Where(part => part.SessionId == sessionId).ToListAsync(ct));
+        Assert.Empty(await check.WorkstationCommands
+            .Where(command => command.ProjectId == projectId && command.Kind == WorkstationCommandKind.ChatPrompt)
+            .ToListAsync(ct));
+        var status = await check.ChatSessions.AsNoTracking()
+            .Where(session => session.Id == sessionId)
+            .Select(session => session.Status)
+            .SingleAsync(ct);
+        Assert.Equal(ChatSessionStatus.Idle, status);
     }
 
     [Fact]
