@@ -92,7 +92,8 @@ public sealed class ChatRenderTests : BUnitRenderBase
             {"id":"ask-user-integer","title":"Choose a count","fields":[{"key":"count","title":"Count","type":"integer"}]}
             """;
         var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
-        Assert.Single(cut.FindAll("input[type=number]"));
+        var numericInput = Assert.Single(cut.FindAll("input[inputmode=numeric]"));
+        Assert.Equal("1", numericInput.GetAttribute("step") ?? "1");
     }
 
     [Fact]
