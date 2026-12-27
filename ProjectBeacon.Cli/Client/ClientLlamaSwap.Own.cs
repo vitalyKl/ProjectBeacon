@@ -22,46 +22,12 @@ public sealed partial class ClientLlamaSwap
     /// </summary>
     internal ModelResidencyPolicy GetModelResidency(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        if (string.IsNullOrWhiteSpace(name) || _ownLastSpecs is null)
             return ModelResidencyPolicy.Exclusive;
 
-        if (UseOwnSwapper && _ownLastSpecs is not null)
-        {
-            var resident = _ownLastSpecs.FirstOrDefault(
-                m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
-            return resident?.Residency ?? ModelResidencyPolicy.Exclusive;
-        }
-
-        // Legacy fallback: pre-tick state or the external swapper reads the on-disk config file.
-        string yaml;
-        try
-        {
-            if (!File.Exists(ConfigFile))
-                return ModelResidencyPolicy.Exclusive;
-            yaml = File.ReadAllText(ConfigFile);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log?.Invoke($"could not read model residency config: {ex.Message}");
-            return ModelResidencyPolicy.Exclusive;
-        }
-
-        if (string.IsNullOrWhiteSpace(yaml))
-            return ModelResidencyPolicy.Exclusive;
-
-        try
-        {
-            var spec = LlamaSwapConfigParser.Parse(yaml)
-                .FirstOrDefault(model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
-            return spec is null
-                ? ModelResidencyPolicy.Exclusive
-                : RuntimeModelSpec.FromLegacy(spec).Residency;
-        }
-        catch (Exception ex) when (ex is FormatException or InvalidDataException)
-        {
-            Log?.Invoke($"could not read model residency config: {ex.Message}");
-            return ModelResidencyPolicy.Exclusive;
-        }
+        var spec = _ownLastSpecs.FirstOrDefault(
+            m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        return spec?.Residency ?? ModelResidencyPolicy.Exclusive;
     }
 
     /// <summary>
@@ -70,38 +36,7 @@ public sealed partial class ClientLlamaSwap
     /// </summary>
     internal string GetOwnModelBaseUrl(string name)
     {
-        if (!UseOwnSwapper)
-            throw new InvalidOperationException("A direct model endpoint is only available with the in-process swapper.");
-
-        IReadOnlyList<RuntimeModelSpec> specs;
-        if (_ownLastSpecs is not null)
-        {
-            specs = _ownLastSpecs;
-        }
-        else
-        {
-            // Legacy fallback: pre-tick state reads the on-disk config file.
-            string yaml;
-            try
-            {
-                if (!File.Exists(ConfigFile))
-                    throw new InvalidOperationException("The local model configuration is not available.");
-                yaml = File.ReadAllText(ConfigFile);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                throw new InvalidOperationException("The local model configuration is not available.", ex);
-            }
-
-            if (string.IsNullOrWhiteSpace(yaml))
-                throw new InvalidOperationException("The local model configuration is not available.");
-
-            try { specs = LlamaSwapConfigParser.Parse(yaml).Select(RuntimeModelSpec.FromLegacy).ToList(); }
-            catch (Exception ex) when (ex is FormatException or InvalidDataException)
-            {
-                throw new InvalidOperationException("The local model configuration could not be parsed.", ex);
-            }
-        }
+        var specs = _ownLastSpecs ?? throw new InvalidOperationException("The local model configuration is not available.");
 
         var loaded = Status.LoadedModels?.FirstOrDefault(
             model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -126,10 +61,15 @@ public sealed partial class ClientLlamaSwap
         throw new InvalidOperationException($"Local model '{name}' is not present in the active LlamaSwap configuration.");
     }
 
+    /// <summary>
+    /// Endpoint for running a local model. Before the first configuration sync every model
+    /// behaves like an exclusive swap-slot model on the configured port, matching the
+    /// <see cref="GetModelResidency"/> default.
+    /// </summary>
     internal string GetLocalModelBaseUrl(string name)
-        => UseOwnSwapper
-            ? GetOwnModelBaseUrl(name)
-            : $"http://127.0.0.1:{_port}/v1";
+        => _ownLastSpecs is null
+            ? $"http://127.0.0.1:{_port}/v1"
+            : GetOwnModelBaseUrl(name);
 
     private async Task<bool> TryAdmitAsync(long need, CancellationToken ct)
     {
@@ -193,7 +133,7 @@ public sealed partial class ClientLlamaSwap
     internal Task EnsureSwapModelAsync(string? name, CancellationToken ct)
     {
         PreferSwapModel(name);
-        if (UseOwnSwapper && _ownLastSpecs is not null)
+        if (_ownLastSpecs is not null)
             return TickCoreAsync(_ownLastSpecs, _port, ct);
         return Task.CompletedTask;
     }
@@ -276,6 +216,7 @@ public sealed partial class ClientLlamaSwap
 
             if (backend is null)
             {
+                StartCount++;
                 backend = new LlamaServerBackend
                 {
                     Name = name,

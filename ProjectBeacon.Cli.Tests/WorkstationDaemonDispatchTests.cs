@@ -126,7 +126,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml")
         };
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
@@ -146,7 +145,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "native-config.yaml")
         };
         var settings = new WorkstationSettings
         {
@@ -183,7 +181,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "native-persisted-config.yaml")
         };
         await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(settingsPath));
 
@@ -213,7 +210,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "invalid-settings-config.yaml")
         };
         await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(settingsPath));
 
@@ -236,7 +232,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "pipeline-config.yaml")
         };
         var settings = new WorkstationSettings
         {
@@ -306,7 +301,7 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct)
@@ -366,7 +361,6 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(tempDir, "config.yaml")
         };
         return new WorkstationDaemon(http, llama, () => settings ?? new WorkstationSettings());
     }

@@ -183,11 +183,10 @@ public static class ClientTui
         settings.ProjectsRoot = PromptPath("Projects root", settings.ProjectsRoot
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "projects"));
         settings.ModelsRoot = PromptPath("Models root", settings.ModelsRoot ?? WorkstationSettings.DefaultModelsRoot);
-        settings.LlamaSwapBin = PromptOptional("llama-swap binary", settings.LlamaSwapBin);
         settings.LlamaCppBin = PromptOptional("llama-server binary", settings.LlamaCppBin);
         settings.AgentDataDir = PromptOptional("Agent data dir", settings.AgentDataDir);
         settings.BeaconPath = PromptOptional("beacon executable", settings.BeaconPath ?? Environment.ProcessPath);
-        settings.LlamaSwapPort = AnsiConsole.Ask("llama-swap port:", settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : 8080);
+        settings.LlamaSwapPort = AnsiConsole.Ask("model server port:", settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : 8080);
         var currentWorkspaceMode = WorkstationWorkspaceMode.UsesTaskBranches(settings.WorkspaceMode)
             ? WorkstationWorkspaceMode.Branch
             : WorkstationWorkspaceMode.Snapshot;

@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using ProjectBeacon.Domain.Common;
 /// <summary>
-/// Builds heartbeat probeJson: tool paths, clientVersion from the assembly informational version, plus optional llama-swap, host load, and active agent-runtime status.
+/// Builds heartbeat probeJson: tool paths, clientVersion from the assembly informational version, plus optional model runtime status, host load, and active agent-runtime status.
 /// </summary>
 public static class WorkstationProbe
 {
@@ -16,7 +16,6 @@ public static class WorkstationProbe
         {
             ["git"] = gitPath,
             ["llamaServer"] = Which("llama-server") ?? Which("llama-server.exe"),
-            ["llamaSwap"] = Which("llama-swap") ?? Which("llama-swap.exe"),
             ["node"] = Which("node"),
             ["docker"] = Which("docker"),
             ["dotnet"] = Which("dotnet"),

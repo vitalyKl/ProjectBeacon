@@ -109,15 +109,13 @@ public sealed class ClientStore
     };
 }
 /// <summary>
-/// Local workstation.json: model root, llama binaries, port 8080, own-swapper flag, concurrent port base 9000, and history directory. TryRead returns an error for a corrupt file and does not overwrite it. Load throws when that error is set.
+/// Local workstation.json: model root, llama-server binary, port 8080, concurrent port base 9000, and history directory. TryRead returns an error for a corrupt file and does not overwrite it. Load throws when that error is set.
 /// </summary>
 public sealed class WorkstationSettings
 {
     public string? ModelsRoot { get; set; }
     public string? LlamaCppBin { get; set; }
-    public string? LlamaSwapBin { get; set; }
     public int LlamaSwapPort { get; set; } = 8080;
-    public bool UseOwnSwapper { get; set; }
     /// <summary>Selected workstation agent harness. Native is the default; MAF is opt-in and experimental.</summary>
     public string AgentRuntime { get; set; } = "native";
     /// <summary>Workstation-wide native command policy: off, ask, or auto. Defaults to ask.</summary>

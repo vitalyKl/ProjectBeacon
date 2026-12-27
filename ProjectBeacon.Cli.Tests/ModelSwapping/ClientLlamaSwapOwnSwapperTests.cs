@@ -6,23 +6,14 @@ using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class ClientLlamaSwapOwnSwapperTests
 {
-    // Redirect the generated llama-swap config to a scratch file so tests never touch the real workstation config.
-    private static readonly string TempCfg = Path.Combine(Path.GetTempPath(), "beacon-llama-test-" + Guid.NewGuid().ToString("N"));
-
-    public ClientLlamaSwapOwnSwapperTests()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(TempCfg)!);
-    }
     [Fact]
     public async Task TickOwn_NoModels_StatusNotAvailable()
     {
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync("models: {}", 8080, null, CancellationToken.None);
+        await ll.TickAsync("models: {}", 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -36,11 +27,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.True(ll.Status.Available);
         Assert.True(ll.Status.Healthy);
@@ -58,12 +47,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.True(ll.Status.Available);
         Assert.True(ll.Status.Healthy);
@@ -81,14 +68,12 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync(yamlWith, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yamlWith, 8080, CancellationToken.None);
         Assert.Equal("qwen", ll.Status.LoadedModel);
 
-        await ll.TickAsync(yamlWithout, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yamlWithout, 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
     }
@@ -98,11 +83,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync("models:\n  bad: not_yaml", 8080, null, CancellationToken.None);
+        await ll.TickAsync("models:\n  bad: not_yaml", 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.False(ll.Status.Healthy);
@@ -116,11 +99,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Equal("est 0 MiB", ll.Status.Memory);
     }
@@ -133,11 +114,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Equal("est 4 MiB", ll.Status.Memory);
     }
@@ -150,12 +129,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             VramChecker = new FixedVram(1)
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -171,12 +148,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.True(ll.IsModelConcurrent("embed"));
         Assert.True(ll.IsModelConcurrent("embed-fast"));
@@ -184,40 +159,6 @@ public sealed class ClientLlamaSwapOwnSwapperTests
         Assert.Equal("http://127.0.0.1:9000/v1", ll.GetOwnModelBaseUrl("embed"));
         Assert.Equal("http://127.0.0.1:9001/v1", ll.GetOwnModelBaseUrl("embed-fast"));
         Assert.Equal("http://127.0.0.1:8080/v1", ll.GetOwnModelBaseUrl("qwen"));
-    }
-
-    [Fact]
-    public async Task IsModelConcurrent_AfterSwitchingToExternalSwapper_UsesCurrentYamlFile()
-    {
-        var configPath = Path.Combine(Path.GetTempPath(), "beacon-llama-mode-switch-" + Guid.NewGuid().ToString("N") + ".yaml");
-        var residentYaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [], Concurrent: true)]);
-        var exclusiveYaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
-
-        var ll = new ClientLlamaSwap
-        {
-            ConfigFile = configPath,
-            UseOwnSwapper = true,
-            SkipRealProcess = true
-        };
-
-        try
-        {
-            await ll.TickAsync(residentYaml, 8080, null, CancellationToken.None);
-            Assert.True(ll.IsModelConcurrent("qwen"));
-
-            // Switching to the external supervisor leaves the last in-process YAML in memory.
-            // Residency must now follow the current on-disk external config instead.
-            ll.UseOwnSwapper = false;
-            await ll.TickAsync(exclusiveYaml, 8080, null, CancellationToken.None);
-
-            Assert.False(ll.IsModelConcurrent("qwen"));
-        }
-        finally
-        {
-            try { File.Delete(configPath); } catch (IOException) { }
-        }
     }
 
     private sealed class FixedVram(long free) : IVramChecker
@@ -241,12 +182,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             VramChecker = new FixedVram(1)
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Equal("qwen", ll.Status.LoadedModel);
         Assert.DoesNotContain(ll.Status.LoadedModels!, m => m.Name == "embed");
@@ -261,12 +200,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             VramChecker = new FixedVram(6)
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Contains(ll.Status.LoadedModels!, m => m.Name == "embed");
         Assert.DoesNotContain(ll.Status.LoadedModels!, m => m.Name == "qwen");
@@ -283,15 +220,13 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             VramChecker = new FixedVram(100)
         };
-        await ll.TickAsync(qwen, 8080, null, CancellationToken.None);
+        await ll.TickAsync(qwen, 8080, CancellationToken.None);
         ll.OwnBackend("qwen")!.SetActualVramMb(50);
         ll.VramChecker = new FixedVram(20);
-        await ll.TickAsync(both, 8080, null, CancellationToken.None);
+        await ll.TickAsync(both, 8080, CancellationToken.None);
 
         Assert.Equal("qwen", ll.Status.LoadedModel);
         Assert.DoesNotContain(ll.Status.LoadedModels!, m => m.Name == "embed");
@@ -305,33 +240,14 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             VramChecker = new FailedVram()
         };
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
     }
-
-    [Fact]
-    public async Task UseOwnSwapper_False_FallsBackToExternalPath()
-    {
-        var ll = new ClientLlamaSwap
-        {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = false,
-            SkipRealProcess = true
-        };
-        await ll.TickAsync("models: {}", 8080, "some-bin-path", CancellationToken.None);
-
-        // External path should not crash; status may or may not be available
-        // depending on SkipRealProcess, but the key is it did NOT use TickOwnAsync.
-        Assert.NotNull(ll.Status);
-    }
-
 
     [Fact]
     public async Task NativeToolCallingWarning_AutoJinjaCommandDoesNotWarn()
@@ -340,12 +256,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             new LlamaSwapModelSpec("qwen", "llama-server -m qwen.gguf", 0, 300, [])]);
         await using var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
 
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Null(ll.NativeToolCallingWarning());
     }
@@ -357,12 +271,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             new LlamaSwapModelSpec("qwen", "llama-server --no-jinja -m qwen.gguf", 0, 300, [])]);
         await using var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true
         };
 
-        await ll.TickAsync(yaml, 8080, null, CancellationToken.None);
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Contains("qwen", ll.NativeToolCallingWarning());
     }
@@ -374,47 +286,47 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_NoDesired_FallsBackToFirstAlphabetical()
     {
-        var ll = new ClientLlamaSwap { ConfigFile = TempCfg, UseOwnSwapper = true, SkipRealProcess = true };
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
     }
 
     [Fact]
     public async Task TickOwn_PrefersDesiredSwapModel_NotFirstAlphabetical()
     {
-        var ll = new ClientLlamaSwap { ConfigFile = TempCfg, UseOwnSwapper = true, SkipRealProcess = true };
+        var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("beta");
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
     }
 
     [Fact]
     public async Task TickOwn_SwapsToDesiredOnDemand()
     {
-        var ll = new ClientLlamaSwap { ConfigFile = TempCfg, UseOwnSwapper = true, SkipRealProcess = true };
+        var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("alpha");
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
 
         ll.PreferSwapModel("beta");
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
     }
 
     [Fact]
     public async Task TickOwn_UnknownDesired_FallsBackToFirst()
     {
-        var ll = new ClientLlamaSwap { ConfigFile = TempCfg, UseOwnSwapper = true, SkipRealProcess = true };
+        var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("zzz");
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
     }
 
     [Fact]
     public async Task EnsureSwapModelAsync_SetsPreferenceAndTicks()
     {
-        var ll = new ClientLlamaSwap { ConfigFile = TempCfg, UseOwnSwapper = true, SkipRealProcess = true };
-        await ll.TickAsync(TwoModelYaml(), 8080, null, CancellationToken.None);
+        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
 
         await ll.EnsureSwapModelAsync("beta", CancellationToken.None);
@@ -432,8 +344,6 @@ public sealed class ClientLlamaSwapOwnSwapperTests
 
         var ll = new ClientLlamaSwap
         {
-            ConfigFile = TempCfg,
-            UseOwnSwapper = true,
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
         };

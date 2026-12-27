@@ -73,7 +73,7 @@ public sealed class ClientDaemonTests : IDisposable
     {
         var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         using var http = new HttpClient { BaseAddress = new Uri("http://old.example/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
         Assert.Equal("http://old.example", daemon.Snapshot.Url);
         daemon.SetControlPlane("http://localhost:5083");
@@ -86,7 +86,7 @@ public sealed class ClientDaemonTests : IDisposable
     {
         var connection = new DaemonConnectionHolder(new Uri("http://localhost:5083/"), "bcd_old");
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost:5083/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
         daemon.SetToken("bcd_new");
         Assert.Equal("bcd_new", connection.Snapshot.Token);
@@ -107,45 +107,29 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public void LlamaSwap_ShouldRestart_OnHashPortBinOrDead()
-    {
-        Assert.True(ClientLlamaSwap.ShouldRestart("a", "a", 8080, 8080, "bin", "bin", running: false));
-        Assert.False(ClientLlamaSwap.ShouldRestart("a", "a", 8080, 8080, "bin", "bin", running: true));
-        Assert.True(ClientLlamaSwap.ShouldRestart("b", "a", 8080, 8080, "bin", "bin", running: true));
-        Assert.True(ClientLlamaSwap.ShouldRestart("a", "a", 9090, 8080, "bin", "bin", running: true));
-        Assert.True(ClientLlamaSwap.ShouldRestart("a", "a", 8080, 8080, "other", "bin", running: true));
-    }
-
-    [Fact]
-    public async Task LlamaSwap_TickAndReload_RestartsProcess()
+    public async Task LlamaSwap_TickAndReload_CreatesBackendOnceAndRecreatesOnReload()
     {
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml")
         };
-        await llama.TickAsync("models: {}\n", 8080, "fake-bin", CancellationToken.None);
+        var yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n";
+        await llama.TickAsync(yaml, 8080, CancellationToken.None);
         Assert.Equal(1, llama.StartCount);
-        await llama.TickAsync("models: {}\n", 8080, "fake-bin", CancellationToken.None);
+        await llama.TickAsync(yaml, 8080, CancellationToken.None);
         Assert.Equal(1, llama.StartCount);
-        await llama.TickAsync("models: { a: 1 }\n", 8080, "fake-bin", CancellationToken.None);
-        Assert.Equal(2, llama.StartCount);
-        await llama.TickAsync("models: { a: 1 }\n", 9090, "fake-bin", CancellationToken.None);
-        Assert.Equal(3, llama.StartCount);
         await llama.ReloadAsync(CancellationToken.None);
-        Assert.Equal(4, llama.StartCount);
+        Assert.Equal(2, llama.StartCount);
     }
 
     [Fact]
-    public async Task LlamaSwap_TickAsync_PortBusy_SkipsLaunchAndReportsHolder()
+    public async Task LlamaSwap_TickAsync_PortBusy_FaultsBackendAndReportsHolder()
     {
         await using var llama = new ClientLlamaSwap
         {
             PortHolderProbe = _ => 4242,
-            ConfigFile = Path.Combine(_dir, "config-busy.yaml")
         };
-        await llama.TickAsync("models: {}\n", 9999, "fake-bin", CancellationToken.None);
-        Assert.Equal(0, llama.StartCount);
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 9999, CancellationToken.None);
         Assert.False(llama.Status.Healthy);
         Assert.Contains("4242", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("in use", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
@@ -216,7 +200,7 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
         {
             // A real (non-zero) interval keeps the daemon from spawning a fresh nvidia-smi
@@ -259,7 +243,7 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(badSettings))
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct),
@@ -328,7 +312,7 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct),
@@ -360,9 +344,8 @@ public sealed class ClientDaemonTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml")
         };
-        await llama.TickAsync("models: {}\n", 8080, "fake-bin", CancellationToken.None);
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
             new WorkstationDaemon.CommandWire
@@ -385,7 +368,6 @@ public sealed class ClientDaemonTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml")
         };
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var absolute = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
@@ -422,7 +404,6 @@ public sealed class ClientDaemonTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml")
         };
         var settings = new WorkstationSettings { ProjectsRoot = _dir, ModelsRoot = _dir };
         await using var daemon = new WorkstationDaemon(http, llama, () => settings);
@@ -460,12 +441,12 @@ public sealed class ClientDaemonTests : IDisposable
             {
                 var path = req.RequestUri!.AbsolutePath;
                 if (path.Contains("llamaswap-config", StringComparison.Ordinal))
-                    return Json(new { yaml = "models: {}\n", port = 8080 });
+                    return Json(new { yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", port = 8080 });
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
@@ -491,12 +472,12 @@ public sealed class ClientDaemonTests : IDisposable
             {
                 var path = req.RequestUri!.AbsolutePath;
                 if (path.Contains("llamaswap-config", StringComparison.Ordinal))
-                    return Json(new { yaml = "models: {}\n", port = 8080 });
+                    return Json(new { yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", port = 8080 });
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
@@ -540,13 +521,11 @@ public sealed class ClientDaemonTests : IDisposable
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(_dir, "config.yaml"),
-            UseOwnSwapper = true,
             ConcurrentPortBase = 9000
         };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, llama,
-            () => new WorkstationSettings { UseOwnSwapper = true, ConcurrentPortBase = 9000 },
+            () => new WorkstationSettings { ConcurrentPortBase = 9000 },
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
         var sync = new DaemonLlamaSync(deps, state);
         try

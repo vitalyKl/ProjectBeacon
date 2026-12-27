@@ -18,8 +18,6 @@ public sealed class DaemonChatSessionConcurrencyTests
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            UseOwnSwapper = false,
-            ConfigFile = Path.Combine(root, "llamaswap.yaml")
         };
         var runtime = new ConcurrentSessionsRuntime();
         var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(), _ => runtime);

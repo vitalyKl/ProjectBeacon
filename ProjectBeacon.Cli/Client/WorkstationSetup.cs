@@ -44,8 +44,6 @@ public static class WorkstationSetup
             settings.ModelsRoot = models.GetString();
         if (root.TryGetProperty("llamaCppBin", out var llama) && llama.ValueKind == JsonValueKind.String)
             settings.LlamaCppBin = llama.GetString();
-        if (root.TryGetProperty("llamaSwapBin", out var swap) && swap.ValueKind == JsonValueKind.String)
-            settings.LlamaSwapBin = swap.GetString();
         if (root.TryGetProperty("llamaSwapPort", out var port) && port.TryGetInt32(out var p) && p > 0)
             settings.LlamaSwapPort = p;
         if (root.TryGetProperty("agentRuntime", out var agentRuntime) && agentRuntime.ValueKind == JsonValueKind.String)
@@ -87,9 +85,6 @@ public static class WorkstationSetup
                 throw new InvalidOperationException("taskWorktreeRetentionDays must be an integer.");
             settings.TaskWorktreeRetentionDays = Math.Clamp(days, 0, 3650);
         }
-        if (root.TryGetProperty("useOwnSwapper", out var own) &&
-            (own.ValueKind == JsonValueKind.True || own.ValueKind == JsonValueKind.False))
-            settings.UseOwnSwapper = own.GetBoolean();
         if (root.TryGetProperty("commandPolicy", out var commandPolicy) && commandPolicy.ValueKind == JsonValueKind.String)
             settings.CommandPolicy = AgentHarness.CommandExecutionPolicy.NormalizeMode(commandPolicy.GetString());
         if (root.TryGetProperty("allowProjectMcpServers", out var allowProjectMcp)

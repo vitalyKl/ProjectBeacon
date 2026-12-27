@@ -170,7 +170,6 @@ public sealed class CommandEnvelopeTests
         var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            ConfigFile = Path.Combine(dir, "config.yaml")
         };
         return new WorkstationDaemon(http, llama, () => new WorkstationSettings());
     }

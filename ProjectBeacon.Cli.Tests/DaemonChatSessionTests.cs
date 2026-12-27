@@ -15,7 +15,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     {
         _dir = Path.Combine(Path.GetTempPath(), "beacon-dcs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
-        _llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
+        _llama = new ClientLlamaSwap { SkipRealProcess = true };
         _http = new HttpClient(new CapturingHandler(_posts)) { BaseAddress = new Uri("http://localhost/") };
     }
 

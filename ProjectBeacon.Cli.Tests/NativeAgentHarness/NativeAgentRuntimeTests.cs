@@ -321,11 +321,10 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(temp);
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
-        var config = Path.Combine(temp, "llama-swap.yaml");
-        await File.WriteAllTextAsync(config, "models:\n  qwen:\n    cmd: \"llama-server -m qwen.gguf --ctx-size 8192\"\n", TestContext.Current.CancellationToken);
 
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { ConfigFile = config };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m qwen.gguf --ctx-size 8192\"\n", 8080, TestContext.Current.CancellationToken);
         var runtime = new NativeAgentRuntime(control, llama, new StubLlamaSync(), () => new WorkstationSettings());
         try
         {
@@ -2440,7 +2439,7 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var scheduler = new CancelFirstModelTaskLlamaSync();
         var providerCalls = 0;
         var runtime = new NativeAgentRuntime(

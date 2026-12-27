@@ -22,7 +22,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var provider = new RepeatedLengthProvider();
         var runtime = new MafAgentRuntime(
             control,
@@ -73,7 +73,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new MafAgentRuntime(
             control,
@@ -144,7 +144,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new MafAgentRuntime(
             control,
@@ -197,7 +197,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var scheduler = new CancelFirstModelTaskLlamaSync();
         var providerCalls = 0;
         var runtime = new MafAgentRuntime(
@@ -259,7 +259,7 @@ public sealed class MafAgentRuntimeTests
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new BlockingProvider();
         var providerCalls = 0;
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
             llama,
@@ -313,7 +313,7 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
                 restartedLlama,
@@ -371,7 +371,7 @@ public sealed class MafAgentRuntimeTests
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new BlockingProvider();
         var providerCalls = 0;
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
             llama,
@@ -427,7 +427,7 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
                 restartedLlama,
@@ -487,7 +487,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
             llama,
@@ -524,7 +524,7 @@ public sealed class MafAgentRuntimeTests
             await runtime.DisposeAsync();
             runtimeDisposed = true;
 
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
                 restartedLlama,
@@ -579,7 +579,7 @@ public sealed class MafAgentRuntimeTests
         var blocking = new ToolThenBlockingProvider();
         var providerCalls = 0;
         var mcp = new RecoveryMcpToolClient();
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
             llama,
@@ -647,7 +647,7 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
                 restartedLlama,
@@ -711,7 +711,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var provider = new OverflowThenTextProvider();
         var runtime = new MafAgentRuntime(
             control,
@@ -756,7 +756,7 @@ public sealed class MafAgentRuntimeTests
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         var provider = new EmitThenOverflowProvider();
         var runtime = new MafAgentRuntime(
             control,

@@ -59,8 +59,6 @@ public sealed class RunPipelineSessionDispatchTests
             await using var llama = new ClientLlamaSwap
             {
                 SkipRealProcess = true,
-                UseOwnSwapper = false,
-                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
             };
             var settings = new WorkstationSettings
             {
@@ -202,8 +200,6 @@ public sealed class RunPipelineSessionDispatchTests
         await using var llama = new ClientLlamaSwap
         {
             SkipRealProcess = true,
-            UseOwnSwapper = false,
-            ConfigFile = Path.Combine(temp, "llamaswap.yaml")
         };
         var settings = new WorkstationSettings
         {
@@ -288,8 +284,6 @@ public sealed class RunPipelineSessionDispatchTests
             await using var llama = new ClientLlamaSwap
             {
                 SkipRealProcess = true,
-                UseOwnSwapper = false,
-                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
             };
             var settings = new WorkstationSettings
             {
@@ -421,8 +415,6 @@ public sealed class RunPipelineSessionDispatchTests
             await using var llama = new ClientLlamaSwap
             {
                 SkipRealProcess = true,
-                UseOwnSwapper = false,
-                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
             };
             var settings = new WorkstationSettings
             {
@@ -508,8 +500,6 @@ public sealed class RunPipelineSessionDispatchTests
             await using var llama = new ClientLlamaSwap
             {
                 SkipRealProcess = true,
-                UseOwnSwapper = false,
-                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
             };
             var settings = new WorkstationSettings
             {
@@ -616,8 +606,6 @@ public sealed class RunPipelineSessionDispatchTests
             await using var llama = new ClientLlamaSwap
             {
                 SkipRealProcess = true,
-                UseOwnSwapper = false,
-                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
             };
             var settings = new WorkstationSettings
             {

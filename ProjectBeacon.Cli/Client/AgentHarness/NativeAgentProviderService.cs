@@ -179,8 +179,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             {
                 // Read residency after acquiring the lifecycle lease. Models that need the shared
                 // slot may only be selected once they own it.
-                if (_llama.UseOwnSwapper
-                    && _llama.GetModelResidency(_resolved.Model)
+                if (_llama.GetModelResidency(_resolved.Model)
                         is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
                     await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
                 await _metrics.RunRequestAsync(request);

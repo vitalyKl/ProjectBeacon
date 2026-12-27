@@ -64,12 +64,11 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
             if (config is null)
                 return;
             var port = settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : config.Port;
-            _llama.UseOwnSwapper = settings.UseOwnSwapper;
             _llama.ConcurrentPortBase = settings.ConcurrentPortBase > 0 ? settings.ConcurrentPortBase : 9000;
-            if (settings.UseOwnSwapper && config.Models is { Count: > 0 })
+            if (config.Models is { Count: > 0 })
                 await _llama.TickAsync(ToRuntimeSpecs(config.Models), port, ct);
             else
-                await _llama.TickAsync(config.Yaml ?? "models: {}\n", port, settings.LlamaSwapBin, ct);
+                await _llama.TickAsync(config.Yaml ?? "models: {}\n", port, ct);
             _state.Publish(s => s with { Llama = _llama.Status });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
