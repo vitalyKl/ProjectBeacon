@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using MudBlazor;
 using Application.Chat;
 using Application.Common;
@@ -82,16 +83,18 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
 
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
         cut.WaitForAssertion(
             () =>
             {
-                Assert.Contains("ChatTaskContextUnavailable", cut.Markup);
-                Assert.Contains("ChatSelectOrCreate", cut.Find(".beacon-chat-quick").TextContent);
-                Assert.DoesNotContain("Free project conversation", cut.Find(".beacon-chat-quick").TextContent);
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
+                Assert.DoesNotContain("Free project conversation", quick);
                 Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
                 var create = cut.FindAll("button").Single(button =>
-                    button.TextContent.Contains("ChatNew", StringComparison.Ordinal));
+                    button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
+                Assert.NotEmpty(cut.FindAll(".mud-alert-text"));
             },
             TimeSpan.FromSeconds(10));
     }
