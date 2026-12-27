@@ -163,6 +163,8 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             () => Assert.Contains(task.Title, cut.Markup),
             TimeSpan.FromSeconds(10));
         Assert.Contains("Task Detail", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='chat-task-context']"));
+        Assert.Empty(cut.FindAll("[data-testid='chat-task-binding']"));
     }
 
     [Fact]
@@ -189,6 +191,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 Assert.Contains("task-one-marker", cut.Find(".beacon-chat-pane").TextContent);
                 Assert.Contains("Task One conversation",
                     cut.Find(".beacon-session-item.beacon-session-active").TextContent);
+                Assert.Single(cut.FindAll("[data-testid='chat-task-binding']"));
+                Assert.Empty(cut.FindAll("[data-testid='chat-task-context']"));
+                Assert.Contains(firstTask.Title, cut.Find("[data-testid='chat-task-binding']").TextContent);
             },
             TimeSpan.FromSeconds(10));
 
