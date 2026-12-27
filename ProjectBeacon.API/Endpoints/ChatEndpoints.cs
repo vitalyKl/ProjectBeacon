@@ -38,7 +38,7 @@ public static class ChatEndpoints
     /// <summary>
     /// Body for creating a chat session. Title is optional.
     /// </summary>
-    public record CreateBody(string? Title);
+    public record CreateBody(string? Title, Guid? TaskId = null);
     /// <summary>
     /// Body for renaming a chat session.
     /// </summary>
@@ -73,7 +73,8 @@ public static class ChatEndpoints
     private static async Task<IResult> CreateSession([FromBody] CreateBody? body, CreateChatSessionHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(actor.UserId!.Value, body?.Title)), ct);
+        var result = await handler.HandleAsync(new CreateChatSessionCommand(
+            new CreateChatSessionRequest(actor.UserId!.Value, body?.Title, body?.TaskId)), ct);
         return result.Success ? Results.Created($"/v1/chat/sessions/{result.Value!.Id}", result.Value) : result.FromResult();
     }
 
