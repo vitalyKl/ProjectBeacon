@@ -473,7 +473,7 @@ public sealed class McpApiToolsTests
                 call.Method == "POST" && call.Path == $"/v1/projects/{projectId:D}/tasks");
             Assert.Contains(handler.Calls, call =>
                 call.Method == "GET" && call.Path == $"/v1/tasks/{taskId:D}/pipeline");
-            Assert.Contains(handler.Calls, call =>
+            Assert.DoesNotContain(handler.Calls, call =>
                 call.Method == "POST" && call.Path == $"/v1/tasks/{taskId:D}/pipeline/start");
         }
         finally
