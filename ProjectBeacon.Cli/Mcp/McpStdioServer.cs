@@ -331,6 +331,16 @@ public static partial class McpStdioServer
             return roleError;
 
         var role = env.Get("BEACON_PIPELINE_ROLE");
+        var isTaskBoundChat = string.IsNullOrWhiteSpace(role)
+            && string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundChatTaskId)
+            && boundChatTaskId != Guid.Empty;
+        if (isTaskBoundChat
+            && (api is null
+                || !TryParseScope(env, out _, out var resolvedTaskId, out _)
+                || resolvedTaskId != boundChatTaskId))
+            return "task-bound chat subtask scope could not be loaded.";
+
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
             return null;
