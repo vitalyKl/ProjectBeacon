@@ -355,7 +355,11 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             var maxOutputTokens = ResolveMaxOutputTokens(effectiveContextLimit, controls);
             var contextBudget = HarnessContextBudget.Create(effectiveContextLimit, maxOutputTokens);
             var toolCatalog = _toolCatalog.Build(session.AgentMode, controls, mcpClient);
-            chatClient = new MafChatClient(providerSession, contextBudget, diagnosticLog: _log);
+            chatClient = new MafChatClient(
+                providerSession,
+                contextBudget,
+                diagnosticLog: _log,
+                turnCancellationToken: ct);
             // Capture the definitely-assigned client: nullable flow analysis treats
             // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
             var turnChatClient = chatClient;
