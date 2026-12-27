@@ -72,6 +72,19 @@ public sealed class ChatRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void QuestionPart_RendersFreeFormTextareaForAskUser()
+    {
+        var body = """
+            {"id":"ask-user-1","title":"The agent needs your input","fields":[{"key":"answer","title":"Your answer","placeholder":"Write your answer...","type":"textarea"}]}
+            """;
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        Assert.Contains("beacon-chat-question", cut.Markup);
+        Assert.Contains("The agent needs your input", cut.Markup);
+        Assert.Contains("Write your answer...", cut.Markup);
+        Assert.Single(cut.FindAll("textarea"));
+    }
+
+    [Fact]
     public void QuestionPart_Answered_RendersReadOnlyView()
     {
         var body = """
