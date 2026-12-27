@@ -400,7 +400,9 @@ public sealed class McpApiToolsTests
     {
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         var otherProjectId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
-        var env = McpEnvironment.Of(("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
