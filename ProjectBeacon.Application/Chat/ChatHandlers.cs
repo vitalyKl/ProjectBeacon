@@ -536,20 +536,62 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         }
         if (doc is not JsonObject body || body["answer"] is not null)
             return Result.Failure<ChatSessionDto>("Question already answered.");
-        body["answer"] = answer.DeepClone();
-        question.Update("question", body.ToJsonString(), null, null, null, null, null, complete: true);
         if (string.IsNullOrWhiteSpace(session.ExternalSessionId))
             return Result.Failure<ChatSessionDto>("Chat session has no device session yet.");
-        var queued = await _enqueue.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
-            session.DeviceId, command.Request.UserId, WorkstationCommandKind.ChatReplyForm,
-            JsonSerializer.Serialize(new { externalSessionId = session.ExternalSessionId, formId, answerJson }), session.ProjectId)), ct);
+
+        // Claim this one-shot form with a compare-and-set update. Two requests can both
+        // read the unanswered transcript part before either one writes it; matching the
+        // original body in SQL ensures only one request can claim and enqueue the reply.
+        var originalBody = question.Body;
+        var originalComplete = question.Complete;
+        body["answer"] = answer.DeepClone();
+        var answeredBody = body.ToJsonString();
+        var claimed = await db.ChatParts
+            .Where(part => part.Id == question.Id && part.Body == originalBody)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(part => part.Body, answeredBody)
+                .SetProperty(part => part.Complete, true), ct);
+        if (claimed == 0)
+            return Result.Failure<ChatSessionDto>("Question already answered.", ErrorKind.Conflict);
+
+        Result<WorkstationCommandDto> queued;
+        try
+        {
+            queued = await _enqueue.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
+                session.DeviceId, command.Request.UserId, WorkstationCommandKind.ChatReplyForm,
+                JsonSerializer.Serialize(new { externalSessionId = session.ExternalSessionId, formId, answerJson }), session.ProjectId)), ct);
+        }
+        catch
+        {
+            await RestoreUnqueuedAnswerAsync(db, question.Id, answeredBody, originalBody, originalComplete);
+            throw;
+        }
+
         if (!queued.Success)
         {
+            await RestoreUnqueuedAnswerAsync(db, question.Id, answeredBody, originalBody, originalComplete);
             return Result.Failure<ChatSessionDto>(queued.Error ?? "Could not reach the device.");
         }
-        await db.SaveChangesAsync(ct);
+
         _events.Signal(session.Id);
         return Result.Ok(CreateChatSessionHandler.Map(session));
+    }
+
+    private static async Task RestoreUnqueuedAnswerAsync(
+        IBeaconDb db,
+        Guid questionId,
+        string answeredBody,
+        string originalBody,
+        bool originalComplete)
+    {
+        // A queue failure must leave the question answerable. Restore only if this handler
+        // still owns the claimed body; never overwrite a later successful reply.
+        await db.ChatParts
+            .Where(part => part.Id == questionId && part.Body == answeredBody)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(part => part.Body, originalBody)
+                .SetProperty(part => part.Complete, originalComplete),
+                CancellationToken.None);
     }
 }
 /// <summary>
