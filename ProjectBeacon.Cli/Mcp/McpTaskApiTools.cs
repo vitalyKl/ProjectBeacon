@@ -239,8 +239,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskUpdate(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var body = new JsonObject { ["taskId"] = taskId.ToString("D") };
         Put(body, "title", Text(args, "title"));
         var description = Text(args, "description");
@@ -261,8 +261,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskStatus(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var status = Text(args, "status");
         if (string.IsNullOrWhiteSpace(status))
             return new McpToolText(true, "missing 'status'");
@@ -274,8 +274,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskSubStage(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var subStage = Text(args, "subStage");
         if (string.IsNullOrWhiteSpace(subStage))
             return new McpToolText(true, "missing 'subStage'");
@@ -310,8 +310,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskDependencies(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         if (!TryGuidList(args, "dependentTaskIds", out var ids, out var error))
             return new McpToolText(true, error);
         var body = new JsonObject
@@ -326,8 +326,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskReviewNotes(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var notes = Text(args, "reviewNotes");
         if (string.IsNullOrWhiteSpace(notes))
             return new McpToolText(true, "missing 'reviewNotes'");
@@ -341,15 +341,15 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> StepsList(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         return await SendAsync(api, HttpMethod.Get, $"v1/tasks/{taskId:D}/steps", null, ct);
     }
 
     private static async Task<McpToolText> StepAdd(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var title = Text(args, "title");
         if (string.IsNullOrWhiteSpace(title))
             return new McpToolText(true, "missing 'title'");
