@@ -32,7 +32,8 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
         string workingDirectory,
         IReadOnlyList<(string Prefix, string Source)> suggestions,
         IModelTaskLease taskLease,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<bool>? userWaitStateChanged = null)
     {
         await session.CommandPermissionGate.WaitAsync(ct);
         try
@@ -77,7 +78,7 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
 
             try
             {
-                var answerJson = await taskLease.WaitForUserAsync(pending.Completion.Task, ct, pending.RegisterResumeCallback);
+                var answerJson = await WaitForUserAsync(taskLease, pending, ct, userWaitStateChanged);
                 if (!TryReadApprovedCommandPrefixes(answerJson, out var selected))
                     return new McpToolResult(true, "The command suggestion answer was malformed; no prefixes were approved.");
 
@@ -126,6 +127,7 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
             finally
             {
                 session.PendingForms.TryRemove(formId, out _);
+                userWaitStateChanged?.Invoke(false);
             }
         }
         finally
@@ -384,7 +386,8 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
         NativeAgentSessionState session,
         JsonObject arguments,
         IModelTaskLease taskLease,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<bool>? userWaitStateChanged = null)
     {
         if (!TryCreateUserQuestionForm(arguments, out var form, out var validationError))
             return new McpToolResult(true, "Tool error: " + validationError);
@@ -399,8 +402,7 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
                 return new McpToolResult(true, "Tool error: could not register the question form.");
             try
             {
-                var answerJson = await taskLease.WaitForUserAsync(
-                    pending.Completion.Task, ct, pending.RegisterResumeCallback);
+                var answerJson = await WaitForUserAsync(taskLease, pending, ct, userWaitStateChanged);
                 if (!ValidateUserAnswer(form, answerJson, out var normalizedAnswer, out validationError))
                     return new McpToolResult(true, "Tool error: " + validationError);
                 return new McpToolResult(false, normalizedAnswer);
@@ -408,6 +410,7 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
             finally
             {
                 session.PendingForms.TryRemove(form.Id, out _);
+                userWaitStateChanged?.Invoke(false);
             }
         }
         finally
@@ -423,7 +426,8 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
         string approvalProjectRoot,
         IReadOnlyList<string> argv,
         IModelTaskLease taskLease,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<bool>? userWaitStateChanged = null)
     {
         await session.CommandPermissionGate.WaitAsync(ct);
         try
@@ -437,7 +441,7 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
                 throw new InvalidOperationException("Could not register the command permission request.");
             try
             {
-                var answerJson = await taskLease.WaitForUserAsync(pending.Completion.Task, ct, pending.RegisterResumeCallback);
+                var answerJson = await WaitForUserAsync(taskLease, pending, ct, userWaitStateChanged);
                 switch (ParseCommandPermissionDecision(answerJson))
                 {
                     case "once":
@@ -459,12 +463,24 @@ internal sealed class NativeAgentCommandApprovalService(Action<string>? log)
             finally
             {
                 session.PendingForms.TryRemove(formId, out _);
+                userWaitStateChanged?.Invoke(false);
             }
         }
         finally
         {
             session.CommandPermissionGate.Release();
         }
+    }
+
+    private static async Task<string> WaitForUserAsync(
+        IModelTaskLease taskLease,
+        NativePendingFormState pending,
+        CancellationToken ct,
+        Action<bool>? userWaitStateChanged)
+    {
+        userWaitStateChanged?.Invoke(true);
+        return await taskLease.WaitForUserAsync(
+            pending.Completion.Task, ct, pending.RegisterResumeCallback);
     }
 
     internal static AgentRuntimeForm CreateCommandPermissionForm(
