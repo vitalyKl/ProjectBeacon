@@ -283,7 +283,7 @@ public sealed class RunPipelineSessionDispatchTests
             var taskId = Guid.NewGuid();
             var commandId = Guid.NewGuid();
             const int generation = 7;
-            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
+            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation, taskId: taskId);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
             {
@@ -942,7 +942,8 @@ public sealed class RunPipelineSessionDispatchTests
         bool failFirstProgress = false,
         bool timeoutFirstProgress = false,
         bool rejectProgress = false,
-        Func<CancellationToken, Task>? beforeRejectProgressAsync = null) : HttpMessageHandler
+        Func<CancellationToken, Task>? beforeRejectProgressAsync = null,
+        Guid? taskId = null) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
@@ -1018,6 +1019,7 @@ public sealed class RunPipelineSessionDispatchTests
                     commandId,
                     generation,
                     expiresAt = DateTime.UtcNow.AddMinutes(2),
+                    taskId,
                     allowedMcpTools = Array.Empty<string>()
                 }), System.Text.Encoding.UTF8, "application/json")
             };
