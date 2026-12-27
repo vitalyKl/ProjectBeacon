@@ -143,6 +143,36 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public async Task TaskBoundInteractiveChatDoesNotAdvertiseToolsWhenTaskScopeCannotBeVerified()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-list-fail-closed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api: null, env: env);
+
+            output.Position = 0;
+            var response = Assert.Single(await ReadAllFramesAsync(output));
+            Assert.Empty(response["result"]?["tools"]!.AsArray());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task TaskBoundInteractiveChatCannotCallLocalToolsWhenTaskScopeCannotBeVerified()
     {
         var taskId = Guid.NewGuid();
