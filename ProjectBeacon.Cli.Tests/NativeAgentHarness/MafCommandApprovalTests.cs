@@ -283,7 +283,7 @@ public sealed class MafCommandApprovalTests
             var replies = await Task.WhenAll(
                 runtime.ReplyFormAsync(session, question.Id, """{"target":"api"}""", CancellationToken.None),
                 runtime.ReplyFormAsync(session, question.Id, """{"target":"web"}""", CancellationToken.None));
-            Assert.Single(replies.Where(value => value));
+            Assert.Single(replies, value => value);
 
             AgentTurnStatus? status = null;
             for (var attempt = 0; attempt < 1000; attempt++)
