@@ -480,6 +480,13 @@ public sealed class ChatHandlerTests : IDisposable
             new AppendChatPartCommand(new AppendChatPartRequest(sessionId, deviceId, "assistant", "question",
                 questionBody, "form:f-late", Complete: true)), ct);
         Assert.True(question.Success, question.Error);
+        // The form was already surfaced, but the chat turn ended before the user answered.
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var completedSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            completedSession.SetIdle();
+            await stateDb.SaveChangesAsync(ct);
+        }
 
         var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
         var replied = await handler.HandleAsync(
