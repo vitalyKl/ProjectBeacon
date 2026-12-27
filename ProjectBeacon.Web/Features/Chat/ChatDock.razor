@@ -147,6 +147,7 @@
     private readonly UiBackgroundFailureTracker _waitingTasksFailures = new();
     private Guid? _contextTaskId;
     private bool _routeTaskContextRequested;
+    private Guid? _requestedRouteTaskId;
     private bool IsTaskContextUnavailable => _routeTaskContextRequested && _contextTaskId is null;
     private string? _contextTaskTitle;
     private string _contextPageLabel = string.Empty;
@@ -254,6 +255,12 @@
             {
                 query.Add($"taskId={taskId:D}");
             }
+            else if (_routeTaskContextRequested && _requestedRouteTaskId is { } requestedTaskId)
+            {
+                // Preserve the attempted task context across the full-page transition so
+                // Chat.razor also fails closed instead of silently opening a free chat.
+                query.Add($"taskId={requestedTaskId:D}");
+            }
             return query.Count == 0 ? "/chat" : $"/chat?{string.Join("&", query)}";
         }
     }
@@ -350,6 +357,7 @@
         _contextTaskTitle = null;
         _routeContextErrorMessage = null;
         _routeTaskContextRequested = false;
+        _requestedRouteTaskId = null;
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var pageSegments = segments.Where(segment => !Guid.TryParse(segment, out _)).ToArray();
@@ -360,6 +368,7 @@
             || !Guid.TryParse(segments[1], out var taskId))
             return;
         _routeTaskContextRequested = true;
+        _requestedRouteTaskId = taskId;
         // A task-bound session from the previous route must never be shown under a
         // different task. A free chat can remain selected as explicit transient context.
         if (_session?.TaskId is { } selectedTaskId && selectedTaskId != taskId)
