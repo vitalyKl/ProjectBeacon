@@ -245,6 +245,8 @@
                 query.Add($"sessionId={session.Id:D}");
                 if (session.TaskId is { } sessionTaskId)
                     query.Add($"taskId={sessionTaskId:D}");
+                else if (_contextTaskId is { } contextTaskId)
+                    query.Add($"taskId={contextTaskId:D}");
             }
             else if (_contextTaskId is { } taskId)
             {
@@ -410,7 +412,7 @@
         var title = string.IsNullOrWhiteSpace(contextTitle)
             ? L["Chat"].Value
             : $"{L["Chat"].Value} · {contextTitle}";
-        var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title)));
+        var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title, _contextTaskId)));
         if (!created.Success)
         {
             _block = created.Error switch
