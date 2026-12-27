@@ -286,7 +286,8 @@ public sealed class NativeAgentRuntimeTests
                 {
                     TaskId = null,
                     SubtaskId = null,
-                    PipelineRole = null
+                    PipelineRole = null,
+                    IsInteractiveChat = true
                 }
             };
             var chatTools = catalog.Build("build", interactiveChat, null).Tools;
@@ -322,7 +323,8 @@ public sealed class NativeAgentRuntimeTests
                 role,
                 AllowedMcpTools: [],
                 ProjectRoot: Path.GetTempPath(),
-                IsolatedWorkspace: true);
+                IsolatedWorkspace: true,
+                IsInteractiveChat: role is null);
 
         Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, null, null)));
         Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, Guid.NewGuid(), null)));
