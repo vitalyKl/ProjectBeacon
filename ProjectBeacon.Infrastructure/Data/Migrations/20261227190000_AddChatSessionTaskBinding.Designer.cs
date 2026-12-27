@@ -622,14 +622,6 @@ partial class AddChatSessionTaskBinding
                 b.ToTable("ChatSessions");
             });
 
-        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
-            {
-                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
-                    .WithMany()
-                    .HasForeignKey("TaskId")
-                    .OnDelete(DeleteBehavior.SetNull);
-            });
-
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>
             {
                 b.Property<Guid>("Id")
