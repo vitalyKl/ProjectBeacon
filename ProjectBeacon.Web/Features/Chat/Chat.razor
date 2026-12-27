@@ -232,12 +232,18 @@ else
     private readonly UiBackgroundFailureTracker _proxyStatusFailures = new();
     private CancellationTokenSource? _poll;
 
+    private ProjectBeacon.Application.Authorization.ActorContext _actorContext;
+    private Guid? _lastAppliedSessionId;
+    private Guid? _lastAppliedTaskId;
+    private bool _hasAppliedQueryParameters;
+    private int _queryParametersGeneration;
+
     protected override async Task OnInitializedAsync()
     {
-        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
-        if (actor.UserId is not null)
-            _userId = actor.UserId.Value;
-        var current = await CurrentProject.HandleAsync(actor);
+        _actorContext = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        if (_actorContext.UserId is not null)
+            _userId = _actorContext.UserId.Value;
+        var current = await CurrentProject.HandleAsync(_actorContext);
         if (!current.Success)
         {
             _projectLoadErrorMessage = Notifications.FormatFailure(current, L["Projects"].Value, L["Load"].Value);
@@ -246,8 +252,6 @@ else
         _project = current.Value;
         if (_project is null)
             return;
-
-        await LoadTaskContextAsync(actor);
 
         var registry = await GetRegistry.HandleAsync(new GetModelRegistryCommand(_userId));
         if (registry.Success)
@@ -266,11 +270,41 @@ else
         else
             Notifications.Warning(Notifications.FormatFailure(registry, L["Agents"].Value, L["Load"].Value));
         await LoadProxyStatus();
+        await ApplyRequestedQueryParametersAsync();
+        _ = PollAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_project is null)
+            return;
+        await ApplyRequestedQueryParametersAsync();
+    }
+
+    private async Task ApplyRequestedQueryParametersAsync()
+    {
+        var requestedSessionId = RequestedSessionId;
+        var requestedTaskId = RequestedTaskId;
+        if (_hasAppliedQueryParameters
+            && requestedSessionId == _lastAppliedSessionId
+            && requestedTaskId == _lastAppliedTaskId)
+            return;
+
+        var generation = ++_queryParametersGeneration;
+        _selected = null;
+        _parts = [];
+        await LoadTaskContextAsync(_actorContext, requestedTaskId);
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+
         await ReloadSessions();
-        var requested = RequestedSessionId is { } requestedSessionId
-            ? _sessions.FirstOrDefault(session => session.Id == requestedSessionId)
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+
+        var requested = requestedSessionId is { } sessionId
+            ? _sessions.FirstOrDefault(session => session.Id == sessionId)
             : null;
-        if (IsTaskContextUnavailable)
+        if (requestedTaskId.HasValue && _contextTaskId is null)
         {
             // Do not silently fall back to an unbound project chat when task access failed.
             _selected = null;
@@ -294,19 +328,35 @@ else
         {
             await Select(_sessions[0]);
         }
-        _ = PollAsync();
+
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+        _lastAppliedSessionId = requestedSessionId;
+        _lastAppliedTaskId = requestedTaskId;
+        _hasAppliedQueryParameters = true;
     }
 
-    private async Task LoadTaskContextAsync(ProjectBeacon.Application.Authorization.ActorContext actor)
+    private bool IsCurrentQuery(int generation, Guid? sessionId, Guid? taskId)
+        => generation == _queryParametersGeneration
+            && sessionId == RequestedSessionId
+            && taskId == RequestedTaskId;
+
+    private async Task LoadTaskContextAsync(
+        ProjectBeacon.Application.Authorization.ActorContext actor,
+        Guid? requestedTaskId)
     {
         _contextTaskId = null;
         _contextTaskTitle = null;
         _taskContextErrorMessage = null;
-        if (RequestedTaskId is not { } requestedTaskId)
+        if (requestedTaskId is not { } taskId)
             return;
 
         var task = await GetTask.HandleAsync(
-            new GetTaskCommand(new GetTaskRequest(requestedTaskId, _project!.Id), actor));
+            new GetTaskCommand(new GetTaskRequest(taskId, _project!.Id), actor));
+        // A query change may supersede this request while GetTask is in flight. Do not let
+        // the older response replace the context for the newer URL.
+        if (RequestedTaskId != requestedTaskId)
+            return;
         if (!task.Success || task.Value is null || task.Value.ProjectId != _project.Id)
         {
             _taskContextErrorMessage = L["ChatTaskContextUnavailable"].Value;
