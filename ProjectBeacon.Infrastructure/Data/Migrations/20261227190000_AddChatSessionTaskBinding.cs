@@ -23,21 +23,10 @@ public partial class AddChatSessionTaskBinding : Migration
             table: "ChatSessions",
             column: "TaskId");
 
-        migrationBuilder.AddForeignKey(
-            name: "FK_ChatSessions_Tasks_TaskId",
-            table: "ChatSessions",
-            column: "TaskId",
-            principalTable: "Tasks",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.SetNull);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropForeignKey(
-            name: "FK_ChatSessions_Tasks_TaskId",
-            table: "ChatSessions");
-
         migrationBuilder.DropIndex(
             name: "IX_ChatSessions_TaskId",
             table: "ChatSessions");
