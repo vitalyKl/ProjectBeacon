@@ -91,6 +91,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
                 Assert.DoesNotContain("Free project conversation", quick);
                 Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
+                var fullChatLink = cut.FindAll("a").Single(link =>
+                    link.TextContent.Contains("Open full chat", StringComparison.Ordinal));
+                Assert.Equal($"/chat?taskId={missingTaskId:D}", fullChatLink.GetAttribute("href"));
                 var create = cut.FindAll("button").Single(button =>
                     button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
