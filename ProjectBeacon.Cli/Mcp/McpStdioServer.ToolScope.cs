@@ -32,7 +32,10 @@ public static partial class McpStdioServer
 
         var (ok, _, body) = await api.SendAsync(
             HttpMethod.Get, $"v1/tasks/{taskId:D}/pipeline", null, CancellationToken.None);
-        if (!ok || !HasSubtasksArray(body))
+        if (!ok
+            || (string.IsNullOrWhiteSpace(role) && isInteractiveChat
+                ? !SubtaskScopeGuard.HasValidPipelineScope(body)
+                : !HasSubtasksArray(body)))
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
 
         var allowlists = SubtaskScopeGuard.ParsePipeline(body);
