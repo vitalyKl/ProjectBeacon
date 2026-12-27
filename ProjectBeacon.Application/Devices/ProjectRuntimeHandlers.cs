@@ -365,7 +365,8 @@ public class GetRuntimeDiagnosticsHandler : ICommandHandler<GetRuntimeDiagnostic
     }
 }
 /// <summary>
-/// Renders llama-swap YAML for the device from the user's backends.
+/// Renders the device model configuration from the user's backends: the legacy llama-swap YAML
+/// plus the structured model list new clients consume without parsing YAML.
 /// </summary>
 public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigCommand, Result<LlamaSwapConfigDto>>
 {
@@ -392,7 +393,16 @@ public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigComma
         var specs = backends
             .Select(b => new LlamaSwapModelBinding(b.Name, b.LaunchCommand, b.ContextSize, b.Ttl, b.ExtraFlags, b.Concurrent))
             .ToList();
-        return Result.Ok(new LlamaSwapConfigDto(_catalog.GenerateYaml(specs), _catalog.Port));
+        var models = specs
+            .Select(s => new DeviceModelConfigDto(
+                s.Name,
+                _catalog.BuildLaunchSpec(s.Name, s.LaunchCommand, s.ContextSize, s.Ttl, s.ExtraFlags),
+                s.ContextSize,
+                s.Ttl,
+                s.ExtraFlags,
+                s.Concurrent))
+            .ToList();
+        return Result.Ok(new LlamaSwapConfigDto(_catalog.GenerateYaml(specs), _catalog.Port, models));
     }
 }
 /// <summary>

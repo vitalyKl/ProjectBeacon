@@ -31,24 +31,33 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     /// <summary>Returns a static warning when configured llama-server commands omit tool-call template support.</summary>
     internal string? NativeToolCallingWarning()
     {
-        var yaml = _ownLastYaml;
-        if (string.IsNullOrWhiteSpace(yaml) && File.Exists(ConfigFile))
+        IReadOnlyList<RuntimeModelSpec> models;
+        if (_ownLastSpecs is not null)
         {
-            try { yaml = File.ReadAllText(ConfigFile); }
+            models = _ownLastSpecs;
+        }
+        else
+        {
+            string yaml;
+            try
+            {
+                if (!File.Exists(ConfigFile))
+                    return null;
+                yaml = File.ReadAllText(ConfigFile);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return $"Could not inspect the local llama-swap configuration: {ex.Message}";
             }
-        }
 
-        if (string.IsNullOrWhiteSpace(yaml))
-            return null;
+            if (string.IsNullOrWhiteSpace(yaml))
+                return null;
 
-        IReadOnlyList<LlamaSwapModelSpec> models;
-        try { models = LlamaSwapConfigParser.Parse(yaml); }
-        catch (Exception ex) when (ex is FormatException or InvalidDataException)
-        {
-            return "The local llama-swap configuration could not be parsed; native tool calling may not work.";
+            try { models = LlamaSwapConfigParser.Parse(yaml).Select(RuntimeModelSpec.FromLegacy).ToList(); }
+            catch (Exception ex) when (ex is FormatException or InvalidDataException)
+            {
+                return "The local llama-swap configuration could not be parsed; native tool calling may not work.";
+            }
         }
 
         var missing = models
@@ -72,7 +81,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     internal IVramChecker VramChecker { get; set; } = new NoopVramChecker();
     internal LlamaServerBackend? OwnBackend(string name) => _own.TryGetValue(name, out var backend) ? backend as LlamaServerBackend : null;
     internal Action<string>? Log { get; set; }
-    private string? _ownLastYaml;
+    private IReadOnlyList<RuntimeModelSpec>? _ownLastSpecs;
     private string? _desiredSwapModel;
     private int _externalCrashes;
     private int _portBusyHolder;
@@ -90,11 +99,21 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         || port != lastPort
         || !string.Equals(bin, lastBin, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Drives the in-process runtime from structured model configuration. The YAML shape is
+    /// never parsed on this path; the legacy string overload remains for pre-structured servers.
+    /// </summary>
+    internal Task TickAsync(IReadOnlyList<RuntimeModelSpec> models, int port, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        _ownLastSpecs = models;
+        return TickCoreAsync(models, port, ct);
+    }
+
     public async Task TickAsync(string yaml, int port, string? binPath, CancellationToken ct)
     {
         if (UseOwnSwapper)
         {
-            _ownLastYaml = yaml;
             await TickOwnAsync(yaml, port, ct);
             return;
         }
@@ -165,12 +184,12 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         {
             await StopOwnBackendsAsync(ct);
             _own.Clear();
-            if (_ownLastYaml is null)
+            if (_ownLastSpecs is null)
             {
                 Status = new LlamaSwapStatusDto(false, false, null, null, null, null);
                 return;
             }
-            await TickOwnAsync(_ownLastYaml, _port, ct);
+            await TickCoreAsync(_ownLastSpecs, _port, ct);
             return;
         }
 

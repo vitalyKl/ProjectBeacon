@@ -8,6 +8,7 @@ using Application.Common;
 using Application.Devices;
 using Domain.Enums;
 using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 
 public sealed class ClientDaemonTests : IDisposable
 {
@@ -511,6 +512,72 @@ public sealed class ClientDaemonTests : IDisposable
         {
             sync.Release();
         }
+    }
+
+    [Fact]
+    public async Task LlamaSync_StructuredModels_DriveInProcessRuntime()
+    {
+        var handler = new RouteHandler
+        {
+            Impl = req =>
+            {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.Contains("llamaswap-config", StringComparison.Ordinal))
+                    return Json(new
+                    {
+                        yaml = "models: {}\n",
+                        port = 8080,
+                        models = new[]
+                        {
+                            new { name = "embed", launchCommand = "llama-server -m e.gguf --port ${PORT}", contextSize = 0, ttl = 0, extraFlags = new string[0], concurrent = true },
+                            new { name = "qwen", launchCommand = "llama-server -m q.gguf --port ${PORT}", contextSize = 0, ttl = 300, extraFlags = new string[0], concurrent = false }
+                        }
+                    });
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+        };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+            ConfigFile = Path.Combine(_dir, "config.yaml"),
+            UseOwnSwapper = true,
+            ConcurrentPortBase = 9000
+        };
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var deps = new DaemonDependencies(http, llama,
+            () => new WorkstationSettings { UseOwnSwapper = true, ConcurrentPortBase = 9000 },
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+        var sync = new DaemonLlamaSync(deps, state);
+        try
+        {
+            await sync.SyncNowAsync(CancellationToken.None);
+
+            Assert.True(llama.Status.Available);
+            Assert.True(llama.IsModelConcurrent("embed"));
+            Assert.False(llama.IsModelConcurrent("qwen"));
+            Assert.Equal("http://127.0.0.1:9000/v1", llama.GetOwnModelBaseUrl("embed"));
+            Assert.Equal("http://127.0.0.1:8080/v1", llama.GetOwnModelBaseUrl("qwen"));
+            Assert.False(File.Exists(Path.Combine(_dir, "config.yaml")));
+        }
+        finally
+        {
+            sync.Release();
+        }
+    }
+
+    [Fact]
+    public void ToRuntimeSpecs_MapsConcurrencyToResidencyPolicies()
+    {
+        var specs = DaemonLlamaSync.ToRuntimeSpecs([
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "embed", LaunchCommand = "llama-server -m e.gguf", Concurrent = true },
+            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "qwen", LaunchCommand = "llama-server -m q.gguf", ContextSize = 4096, Ttl = 300 }
+        ]);
+
+        Assert.Equal(ModelResidencyPolicy.Resident, specs[0].Residency);
+        Assert.Equal(ModelResidencyPolicy.Exclusive, specs[1].Residency);
+        Assert.Equal(4096, specs[1].ContextSize);
+        Assert.Equal(300, specs[1].TtlSeconds);
     }
 
     private static HttpResponseMessage Json(object body) =>

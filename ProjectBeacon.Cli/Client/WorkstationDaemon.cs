@@ -212,11 +212,24 @@ public sealed class WorkstationDaemon : IAsyncDisposable
     }
 
     /// <summary>
-    /// YAML and port from GET /v1/devices/me/llamaswap-config.
+    /// Structured model config and port from GET /v1/devices/me/llamaswap-config. The YAML
+    /// field is the legacy shape served to clients that predate structured delivery.
     /// </summary>
     public sealed class LlamaSwapConfigWire
     {
         public string? Yaml { get; set; }
         public int Port { get; set; }
+        public IReadOnlyList<LlamaSwapConfigModelWire>? Models { get; set; }
+    }
+
+    /// <summary>One structured model entry as delivered by the control plane.</summary>
+    public sealed class LlamaSwapConfigModelWire
+    {
+        public string Name { get; set; } = "";
+        public string LaunchCommand { get; set; } = "";
+        public int ContextSize { get; set; }
+        public int Ttl { get; set; }
+        public IReadOnlyList<string> ExtraFlags { get; set; } = [];
+        public bool Concurrent { get; set; }
     }
 }

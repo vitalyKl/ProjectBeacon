@@ -197,9 +197,21 @@ public record GetRuntimeDiagnosticsRequest(Guid ProjectId, Guid RuntimeId, Actor
 /// </summary>
 public record GetRuntimeDiagnosticsCommand(GetRuntimeDiagnosticsRequest Request) : ICommand<Result<RuntimeDiagnostics>>;
 /// <summary>
-/// Generated llama-swap YAML and the port the client should use.
+/// One structured model entry the device runtime consumes directly; the launch command
+/// carries the same processed form the legacy YAML would render.
 /// </summary>
-public record LlamaSwapConfigDto(string Yaml, int Port);
+public record DeviceModelConfigDto(
+    string Name,
+    string LaunchCommand,
+    int ContextSize,
+    int Ttl,
+    IReadOnlyList<string> ExtraFlags,
+    bool Concurrent = false);
+/// <summary>
+/// Generated llama-swap YAML, the port the client should use, and the structured model
+/// list. The YAML is a legacy shape kept for enrolled clients that predate structured delivery.
+/// </summary>
+public record LlamaSwapConfigDto(string Yaml, int Port, IReadOnlyList<DeviceModelConfigDto>? Models = null);
 /// <summary>
 /// Fields for get llama swap config.
 /// </summary>

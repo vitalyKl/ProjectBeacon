@@ -420,4 +420,39 @@ public sealed class ClientLlamaSwapOwnSwapperTests
         await ll.EnsureSwapModelAsync("beta", CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
     }
+
+    [Fact]
+    public async Task TickOwn_StructuredModels_AssignPortsAndResidencyWithoutYaml()
+    {
+        var models = new[]
+        {
+            new RuntimeModelSpec("embed", "llama-server -m e.gguf --port ${PORT}", 0, 0, [], ModelResidencyPolicy.Resident),
+            new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])
+        };
+
+        var ll = new ClientLlamaSwap
+        {
+            ConfigFile = TempCfg,
+            UseOwnSwapper = true,
+            SkipRealProcess = true,
+            ConcurrentPortBase = 9000
+        };
+        await ll.TickAsync(models, 8080, CancellationToken.None);
+
+        Assert.True(ll.Status.Available);
+        Assert.True(ll.IsModelConcurrent("embed"));
+        Assert.False(ll.IsModelConcurrent("qwen"));
+        Assert.Equal("http://127.0.0.1:9000/v1", ll.GetOwnModelBaseUrl("embed"));
+        Assert.Equal("http://127.0.0.1:8080/v1", ll.GetOwnModelBaseUrl("qwen"));
+    }
+
+    [Fact]
+    public void AssignPort_ReplacesTemplateWithAssignedPortOnlyWhenPresent()
+    {
+        var templated = new RuntimeModelSpec("m", "llama-server --port ${PORT} -m m.gguf", 0, 0, []);
+        Assert.Equal("llama-server --port 9001 -m m.gguf", ClientLlamaSwap.AssignPort(templated, 9001).LaunchCommand);
+
+        var plain = new RuntimeModelSpec("m", "llama-server -m m.gguf", 0, 0, []);
+        Assert.Same(plain, ClientLlamaSwap.AssignPort(plain, 9001));
+    }
 }

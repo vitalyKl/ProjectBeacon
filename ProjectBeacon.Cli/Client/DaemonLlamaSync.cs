@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Client;
 
 using System.Net.Http.Json;
 using ProjectBeacon.Cli.Client.ModelSwapping;
+using ProjectBeacon.Infrastructure.LlamaSwap;
 
 internal interface IDaemonLlamaSync
 {
@@ -65,7 +66,10 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
             var port = settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : config.Port;
             _llama.UseOwnSwapper = settings.UseOwnSwapper;
             _llama.ConcurrentPortBase = settings.ConcurrentPortBase > 0 ? settings.ConcurrentPortBase : 9000;
-            await _llama.TickAsync(config.Yaml ?? "models: {}\n", port, settings.LlamaSwapBin, ct);
+            if (settings.UseOwnSwapper && config.Models is { Count: > 0 })
+                await _llama.TickAsync(ToRuntimeSpecs(config.Models), port, ct);
+            else
+                await _llama.TickAsync(config.Yaml ?? "models: {}\n", port, settings.LlamaSwapBin, ct);
             _state.Publish(s => s with { Llama = _llama.Status });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -98,4 +102,17 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
     public Task SyncNowAsync(CancellationToken ct) => SyncAsync(_loadSettings(), ct);
 
     public void Release() { }
+
+    /// <summary>
+    /// Maps the structured wire entries onto the unified runtime spec. The legacy boolean split
+    /// lives in <see cref="RuntimeModelSpec.FromLegacy"/>; the wire never carries the YAML shape.
+    /// </summary>
+    internal static IReadOnlyList<RuntimeModelSpec> ToRuntimeSpecs(IReadOnlyList<WorkstationDaemon.LlamaSwapConfigModelWire> models) =>
+        models.Select(m => RuntimeModelSpec.FromLegacy(new LlamaSwapModelSpec(
+            m.Name,
+            m.LaunchCommand,
+            m.ContextSize,
+            m.Ttl,
+            m.ExtraFlags,
+            m.Concurrent))).ToList();
 }

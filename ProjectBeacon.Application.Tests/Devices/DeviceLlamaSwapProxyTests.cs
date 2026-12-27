@@ -406,4 +406,40 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         Assert.Contains("resident:", result.Value.Yaml);
         Assert.Equal(8080, result.Value.Port);
     }
+
+    [Fact]
+    public async Task LlamaSwapConfig_StructuredModels_CarryProcessedCommands()
+    {
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var user = User.Create("dev2", "dev2@beacon.local", "hash");
+            var org = Org.Create("Org2");
+            _db.Users.Add(user);
+            _db.Orgs.Add(org);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            _db.LocalModelBackends.Add(LocalModelBackend.Create("auto", ModelBackendType.LlamaCpp, "llama-server -m a.gguf", 2048, 60, user.Id));
+            _db.LocalModelBackends.Add(LocalModelBackend.Create("manual", ModelBackendType.LlamaCpp, "llama-server --no-jinja -m b.gguf", 0, 0, user.Id, concurrent: true));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var created = await new CreateDeviceHandler(HandlerSqlite.Factory(_connection))
+                .HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest("laptop2", "fp", user.Id)), TestContext.Current.CancellationToken);
+            deviceId = created.Value!.Id;
+        }
+
+        var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
+            .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
+        Assert.True(result.Success, result.Error);
+        var models = result.Value!.Models;
+        Assert.NotNull(models);
+        Assert.Equal(2, models.Count);
+        Assert.Equal("auto", models[0].Name);
+        Assert.Equal("llama-server --jinja -m a.gguf --ctx-size 2048", models[0].LaunchCommand);
+        Assert.Equal(2048, models[0].ContextSize);
+        Assert.Equal(60, models[0].Ttl);
+        Assert.False(models[0].Concurrent);
+        Assert.Equal("manual", models[1].Name);
+        Assert.Equal("llama-server --no-jinja -m b.gguf", models[1].LaunchCommand);
+        Assert.Equal(0, models[1].ContextSize);
+        Assert.True(models[1].Concurrent);
+    }
 }

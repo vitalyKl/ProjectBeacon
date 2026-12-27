@@ -25,19 +25,25 @@ public sealed partial class ClientLlamaSwap
         if (string.IsNullOrWhiteSpace(name))
             return ModelResidencyPolicy.Exclusive;
 
-        var yaml = UseOwnSwapper ? _ownLastYaml : null;
-        if (string.IsNullOrWhiteSpace(yaml))
+        if (UseOwnSwapper && _ownLastSpecs is not null)
         {
-            try
-            {
-                if (File.Exists(ConfigFile))
-                    yaml = File.ReadAllText(ConfigFile);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Log?.Invoke($"could not read model residency config: {ex.Message}");
+            var resident = _ownLastSpecs.FirstOrDefault(
+                m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+            return resident?.Residency ?? ModelResidencyPolicy.Exclusive;
+        }
+
+        // Legacy fallback: pre-tick state or the external swapper reads the on-disk config file.
+        string yaml;
+        try
+        {
+            if (!File.Exists(ConfigFile))
                 return ModelResidencyPolicy.Exclusive;
-            }
+            yaml = File.ReadAllText(ConfigFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log?.Invoke($"could not read model residency config: {ex.Message}");
+            return ModelResidencyPolicy.Exclusive;
         }
 
         if (string.IsNullOrWhiteSpace(yaml))
@@ -67,13 +73,36 @@ public sealed partial class ClientLlamaSwap
         if (!UseOwnSwapper)
             throw new InvalidOperationException("A direct model endpoint is only available with the in-process swapper.");
 
-        var yaml = _ownLastYaml;
-        if (string.IsNullOrWhiteSpace(yaml) && File.Exists(ConfigFile))
-            yaml = File.ReadAllText(ConfigFile);
-        if (string.IsNullOrWhiteSpace(yaml))
-            throw new InvalidOperationException("The local model configuration is not available.");
+        IReadOnlyList<RuntimeModelSpec> specs;
+        if (_ownLastSpecs is not null)
+        {
+            specs = _ownLastSpecs;
+        }
+        else
+        {
+            // Legacy fallback: pre-tick state reads the on-disk config file.
+            string yaml;
+            try
+            {
+                if (!File.Exists(ConfigFile))
+                    throw new InvalidOperationException("The local model configuration is not available.");
+                yaml = File.ReadAllText(ConfigFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException("The local model configuration is not available.", ex);
+            }
 
-        var specs = LlamaSwapConfigParser.Parse(yaml);
+            if (string.IsNullOrWhiteSpace(yaml))
+                throw new InvalidOperationException("The local model configuration is not available.");
+
+            try { specs = LlamaSwapConfigParser.Parse(yaml).Select(RuntimeModelSpec.FromLegacy).ToList(); }
+            catch (Exception ex) when (ex is FormatException or InvalidDataException)
+            {
+                throw new InvalidOperationException("The local model configuration could not be parsed.", ex);
+            }
+        }
+
         var loaded = Status.LoadedModels?.FirstOrDefault(
             model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
         if (!string.Equals(loaded?.State, "ready", StringComparison.OrdinalIgnoreCase))
@@ -82,7 +111,7 @@ public sealed partial class ClientLlamaSwap
         var residentIndex = 0;
         foreach (var spec in specs)
         {
-            if (spec.Concurrent)
+            if (spec.Residency == ModelResidencyPolicy.Resident)
             {
                 if (string.Equals(spec.Name, name, StringComparison.OrdinalIgnoreCase))
                     return $"http://127.0.0.1:{ConcurrentPortBase + residentIndex}/v1";
@@ -164,20 +193,17 @@ public sealed partial class ClientLlamaSwap
     internal Task EnsureSwapModelAsync(string? name, CancellationToken ct)
     {
         PreferSwapModel(name);
-        if (UseOwnSwapper && _ownLastYaml is not null)
-            return TickOwnAsync(_ownLastYaml, _port, ct);
+        if (UseOwnSwapper && _ownLastSpecs is not null)
+            return TickCoreAsync(_ownLastSpecs, _port, ct);
         return Task.CompletedTask;
     }
 
     private async Task TickOwnAsync(string yaml, int port, CancellationToken ct)
     {
-        if (port > 0)
-            _port = port;
-
-        IReadOnlyList<LlamaSwapModelSpec> specs;
+        IReadOnlyList<LlamaSwapModelSpec> legacy;
         try
         {
-            specs = LlamaSwapConfigParser.Parse(yaml);
+            legacy = LlamaSwapConfigParser.Parse(yaml);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -185,18 +211,39 @@ public sealed partial class ClientLlamaSwap
             return;
         }
 
-        var swapSpec = specs.FirstOrDefault(s => !s.Concurrent && string.Equals(s.Name, _desiredSwapModel, StringComparison.OrdinalIgnoreCase))
-            ?? specs.FirstOrDefault(s => !s.Concurrent);
-
         // The YAML shape stops here: everything downstream consumes the unified runtime spec.
+        _ownLastSpecs = legacy.Select(RuntimeModelSpec.FromLegacy).ToList();
+        await TickCoreAsync(_ownLastSpecs, port, ct);
+    }
+
+    /// <summary>
+    /// Mirrors llama-swap's template semantics: ${PORT} in a launch command becomes the port
+    /// this device assigned to the model.
+    /// </summary>
+    internal static RuntimeModelSpec AssignPort(RuntimeModelSpec spec, int port) =>
+        spec.LaunchCommand.Contains("${PORT}", StringComparison.Ordinal)
+            ? spec with { LaunchCommand = spec.LaunchCommand.Replace("${PORT}", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) }
+            : spec;
+
+    private async Task TickCoreAsync(IReadOnlyList<RuntimeModelSpec> specs, int port, CancellationToken ct)
+    {
+        if (port > 0)
+            _port = port;
+
+        var swapSpec = specs.FirstOrDefault(s => s.Residency == ModelResidencyPolicy.Exclusive && string.Equals(s.Name, _desiredSwapModel, StringComparison.OrdinalIgnoreCase))
+            ?? specs.FirstOrDefault(s => s.Residency == ModelResidencyPolicy.Exclusive);
+
         var desired = new Dictionary<string, (RuntimeModelSpec Spec, int Port)>(StringComparer.Ordinal);
         var residentIndex = 0;
         foreach (var spec in specs)
         {
-            if (spec.Concurrent)
-                desired[spec.Name] = (RuntimeModelSpec.FromLegacy(spec), ConcurrentPortBase + residentIndex++);
+            if (spec.Residency == ModelResidencyPolicy.Resident)
+            {
+                var p = ConcurrentPortBase + residentIndex++;
+                desired[spec.Name] = (AssignPort(spec, p), p);
+            }
             else if (spec.Name == swapSpec?.Name)
-                desired[spec.Name] = (RuntimeModelSpec.FromLegacy(spec), _port);
+                desired[spec.Name] = (AssignPort(spec, _port), _port);
         }
 
         foreach (var name in _own.Keys.Where(k => !desired.ContainsKey(k)).ToList())
