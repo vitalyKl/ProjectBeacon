@@ -297,10 +297,17 @@ public sealed class MafCommandApprovalTests
             Assert.True(status?.Ended, status?.Error ?? "The MAF chat turn did not resume after ask_user.");
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(1, provider.FinalRequests);
-            Assert.Contains("\"target\":", provider.LastToolResult, StringComparison.Ordinal);
-            Assert.True(
-                provider.LastToolResult.Contains("\"api\"", StringComparison.Ordinal)
-                || provider.LastToolResult.Contains("\"web\"", StringComparison.Ordinal));
+            using var batchResult = JsonDocument.Parse(provider.LastToolResult);
+            var callsElement = batchResult.RootElement.GetProperty("calls");
+            using var nestedCalls = callsElement.ValueKind == JsonValueKind.String
+                ? JsonDocument.Parse(callsElement.GetString() ?? "[]")
+                : JsonDocument.Parse(callsElement.GetRawText());
+            var askUserCall = Assert.Single(nestedCalls.RootElement.EnumerateArray().Where(call =>
+                string.Equals(call.GetProperty("tool").GetString(), "ask_user", StringComparison.Ordinal)));
+            Assert.False(askUserCall.GetProperty("error").GetBoolean());
+            using var answer = JsonDocument.Parse(askUserCall.GetProperty("result").GetString() ?? "{}");
+            var selectedTarget = answer.RootElement.GetProperty("target").GetString();
+            Assert.Contains(selectedTarget, new[] { "api", "web" });
             Assert.Empty(await runtime.ListPendingFormsAsync(session, CancellationToken.None));
         }
         finally
