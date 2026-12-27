@@ -17,7 +17,7 @@
         else
         {
             <MudStack Spacing="2">
-                <MudCheckBox T="bool" @bind-Value="AutoSyncEnabled"
+                <MudCheckBox T="bool" Value="AutoSyncEnabled" ValueChanged="AutoSyncEnabledChanged"
                              Disabled="@(!CanManage || GitPolicyBusy || (!AutoSyncEnabled && !HasAutoSyncWorkstation))"
                              Label="@L["ProjectAutoSyncLabel"]" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectAutoSyncHelp"]</MudText>
@@ -33,22 +33,22 @@
                     <MudSelectItem T="int" Value="2">@L["GitAutonomyLevel2"]</MudSelectItem>
                 </MudSelect>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitAutonomyLevelHelp"]</MudText>
-                <MudSelect T="string" @bind-Value="GitDirtyCheckoutBehavior" Disabled="@(!CanManage || GitPolicyBusy)"
+                <MudSelect T="string" Value="GitDirtyCheckoutBehavior" ValueChanged="GitDirtyCheckoutBehaviorChanged" Disabled="@(!CanManage || GitPolicyBusy)"
                            Label="@L["GitDirtyCheckoutBehavior"]" Variant="Variant.Outlined" Margin="Margin.Dense">
                     <MudSelectItem T="string" Value="@("Escalate")">@L["GitDirtyCheckoutEscalate"]</MudSelectItem>
                     <MudSelectItem T="string" Value="@("LandViaIntegration")">@L["GitDirtyCheckoutLandViaIntegration"]</MudSelectItem>
                 </MudSelect>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitDirtyCheckoutHelp"]</MudText>
-                <MudSelect T="string" @bind-Value="GitAutoRevertMode" Disabled="@(!CanManage || GitPolicyBusy)"
+                <MudSelect T="string" Value="GitAutoRevertMode" ValueChanged="GitAutoRevertModeChanged" Disabled="@(!CanManage || GitPolicyBusy)"
                            Label="@L["GitAutoRevert"]" Variant="Variant.Outlined" Margin="Margin.Dense">
                     <MudSelectItem T="string" Value="@("Off")">@L["GitAutoRevertOff"]</MudSelectItem>
                     <MudSelectItem T="string" Value="@("OnPostCheckFail")">@L["GitAutoRevertOnFailure"]</MudSelectItem>
                 </MudSelect>
-                <MudNumericField T="int" @bind-Value="GitMaxChangedFiles" Disabled="@(!CanManage || GitPolicyBusy)"
+                <MudNumericField T="int" Value="GitMaxChangedFiles" ValueChanged="GitMaxChangedFilesChanged" Disabled="@(!CanManage || GitPolicyBusy)"
                                  Label="@L["GitMaxChangedFiles"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="200" />
-                <MudNumericField T="int" @bind-Value="GitMaxChangedLines" Disabled="@(!CanManage || GitPolicyBusy)"
+                <MudNumericField T="int" Value="GitMaxChangedLines" ValueChanged="GitMaxChangedLinesChanged" Disabled="@(!CanManage || GitPolicyBusy)"
                                  Label="@L["GitMaxChangedLines"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="20000" />
-                <MudTextField T="string" @bind-Value="GitProtectedPathsText" Disabled="@(!CanManage || GitPolicyBusy)"
+                <MudTextField T="string" Value="GitProtectedPathsText" ValueChanged="GitProtectedPathsTextChanged" Disabled="@(!CanManage || GitPolicyBusy)"
                               Label="@L["GitProtectedPaths"]" HelperText="@L["GitProtectedPathsHelp"]"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" />
                 @if (!CanManage)
@@ -76,7 +76,7 @@
         else
         {
             <MudStack Spacing="2">
-                <MudSelect T="string" @bind-Value="VersionScheme"
+                <MudSelect T="string" Value="VersionScheme" ValueChanged="VersionSchemeChanged"
                            Disabled="@(!CanManage || VersionPolicyBusy)"
                            Label="@L["ProjectVersionScheme"]" Variant="Variant.Outlined" Margin="Margin.Dense">
                     <MudSelectItem T="string" Value="@("SemVer")">@L["ProjectVersionSchemeSemVer"]</MudSelectItem>
@@ -85,31 +85,31 @@
                 </MudSelect>
                 @if (VersionScheme == "NumericComponents")
                 {
-                    <MudNumericField T="int" @bind-Value="VersionComponentCount"
+                    <MudNumericField T="int" Value="VersionComponentCount" ValueChanged="VersionComponentCountChanged"
                                      Disabled="@(!CanManage || VersionPolicyBusy)"
                                      Label="@L["ProjectVersionComponentCount"]" Min="1" Max="8"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
                 @if (VersionScheme == "Calendar")
                 {
-                    <MudTextField T="string" @bind-Value="VersionCalendarFormat"
+                    <MudTextField T="string" Value="VersionCalendarFormat" ValueChanged="VersionCalendarFormatChanged"
                                   Disabled="@(!CanManage || VersionPolicyBusy)"
                                   Label="@L["ProjectVersionCalendarFormat"]"
                                   HelperText="@L["ProjectVersionCalendarFormatHelp"]"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
-                <MudTextField T="string" @bind-Value="VersionTagPattern"
+                <MudTextField T="string" Value="VersionTagPattern" ValueChanged="VersionTagPatternChanged"
                               Disabled="@(!CanManage || VersionPolicyBusy)"
                               Label="@L["ProjectVersionTagPattern"]"
                               HelperText="@L["ProjectVersionTagPatternHelp"]"
                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                 @if (VersionScheme == "SemVer")
                 {
-                    <MudCheckBox T="bool" @bind-Value="VersionAllowPrerelease"
+                    <MudCheckBox T="bool" Value="VersionAllowPrerelease" ValueChanged="VersionAllowPrereleaseChanged"
                                  Disabled="@(!CanManage || VersionPolicyBusy)"
                                  Label="@L["ProjectVersionAllowPrerelease"]" />
                 }
-                <MudCheckBox T="bool" @bind-Value="ReleaseManagementEnabled"
+                <MudCheckBox T="bool" Value="ReleaseManagementEnabled" ValueChanged="ReleaseManagementEnabledChanged"
                              Disabled="@(!CanManage || VersionPolicyBusy)"
                              Label="@L["ProjectReleaseManagementEnabled"]" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectReleaseManagementHelp"]</MudText>
@@ -118,17 +118,17 @@
                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                 @if (VersionPolicy.OfficialVersion is null)
                 {
-                    <MudTextField T="string" @bind-Value="VersionInitialOfficialVersion"
+                    <MudTextField T="string" Value="VersionInitialOfficialVersion" ValueChanged="VersionInitialOfficialVersionChanged"
                                   Disabled="@(!CanManage || VersionPolicyBusy)"
                                   Label="@L["ProjectVersionInitialVersion"]"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
-                <MudTextField T="string" @bind-Value="VersionSourcesText"
+                <MudTextField T="string" Value="VersionSourcesText" ValueChanged="VersionSourcesTextChanged"
                               Disabled="@(!CanManage || VersionPolicyBusy)"
                               Label="@L["ProjectVersionSources"]"
                               HelperText="@L["ProjectVersionSourcesHelp"]"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Lines="5" />
-                <MudTextField T="string" @bind-Value="VersionDeploymentEndpoint"
+                <MudTextField T="string" Value="VersionDeploymentEndpoint" ValueChanged="VersionDeploymentEndpointChanged"
                               Disabled="@(!CanManage || VersionPolicyBusy)"
                               Label="@L["ProjectVersionDeploymentEndpoint"]"
                               HelperText="@L["ProjectVersionDeploymentEndpointHelp"]"
