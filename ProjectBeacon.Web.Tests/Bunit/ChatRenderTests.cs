@@ -85,6 +85,16 @@ public sealed class ChatRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void QuestionPart_RendersIntegerFieldAsNumericInput()
+    {
+        var body = """
+            {"id":"ask-user-integer","title":"Choose a count","fields":[{"key":"count","title":"Count","type":"integer"}]}
+            """;
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        Assert.Single(cut.FindAll("input[type=number]"));
+    }
+
+    [Fact]
     public void QuestionPart_Answered_RendersReadOnlyView()
     {
         var body = """
