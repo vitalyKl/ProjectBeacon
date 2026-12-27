@@ -396,6 +396,50 @@ public sealed class McpApiToolsTests
     }
 
     [Fact]
+    public async Task ProjectApiTools_CannotOverrideTheBoundProjectScope()
+    {
+        var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var otherProjectId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var env = McpEnvironment.Of(("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+        var root = TempRoot();
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "get_project",
+                    arguments = new { projectId = otherProjectId.ToString("D") }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+
+            var response = Assert.Single(frames);
+            Assert.True(response["result"]?["isError"]?.GetValue<bool>());
+            Assert.Contains(
+                "projectId must match BEACON_PROJECT_ID",
+                response["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
+                StringComparison.Ordinal);
+            Assert.Empty(handler.Calls);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task ContextCompile_ActorCannotOverridePinnedTask()
     {
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
