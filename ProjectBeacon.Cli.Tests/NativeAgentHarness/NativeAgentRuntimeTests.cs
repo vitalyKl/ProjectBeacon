@@ -226,7 +226,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(await capabilities.ReplyFormAsync(
                 session, first.Id, """{"contract":"v1"}""", CancellationToken.None));
 
-            var second = await WaitForSingleFormAsync(capabilities, session, 250);
+            var second = await WaitForSingleFormAsync(capabilities, session, 250, first.Id);
             Assert.NotEqual(first.Id, second.Id);
             Assert.Equal("Anything else I should know?", second.Metadata);
             using (var fields = JsonDocument.Parse(second.FieldsJson))
@@ -308,13 +308,16 @@ public sealed class NativeAgentRuntimeTests
     private static async Task<AgentRuntimeForm> WaitForSingleFormAsync(
         IAgentRuntimeCapabilities capabilities,
         string session,
-        int attempts)
+        int attempts,
+        string? excludedFormId = null)
     {
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             var forms = await capabilities.ListPendingFormsAsync(session, CancellationToken.None);
-            if (forms.Count > 0)
-                return Assert.Single(forms);
+            var expected = forms.Where(form => !string.Equals(
+                form.Id, excludedFormId, StringComparison.Ordinal)).ToArray();
+            if (expected.Length > 0)
+                return Assert.Single(expected);
             await Task.Delay(20, TestContext.Current.CancellationToken);
         }
         throw new Xunit.Sdk.XunitException("The expected ask_user form was not registered.");
