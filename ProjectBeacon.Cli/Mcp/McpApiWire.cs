@@ -81,7 +81,13 @@ internal static partial class McpApiTools
     {
         var requested = Text(args, "projectId");
         var boundRaw = env.Get("BEACON_PROJECT_ID");
-        if (!string.IsNullOrWhiteSpace(boundRaw))
+        var isInteractiveChat = string.Equals(
+            env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
+        var isPipelineSession = !string.IsNullOrWhiteSpace(env.Get("BEACON_PIPELINE_ROLE"));
+
+        // Interactive Chat and pipeline sessions are issued a server-side project scope.
+        // Never let a model-supplied projectId move those sessions to another project.
+        if (isInteractiveChat || isPipelineSession)
         {
             if (!Guid.TryParse(boundRaw, out var boundProjectId) || boundProjectId == Guid.Empty)
             {
@@ -94,7 +100,7 @@ internal static partial class McpApiTools
                 && (!Guid.TryParse(requested, out var requestedProjectId) || requestedProjectId != boundProjectId))
             {
                 projectId = Guid.Empty;
-                error = "projectId must match BEACON_PROJECT_ID for the current MCP workspace.";
+                error = "projectId must match BEACON_PROJECT_ID for the current authorized session.";
                 return false;
             }
 
@@ -103,7 +109,10 @@ internal static partial class McpApiTools
             return true;
         }
 
-        if (Guid.TryParse(requested, out projectId) && projectId != Guid.Empty)
+        // A standalone MCP client may deliberately select another project using the
+        // explicit argument; BEACON_PROJECT_ID remains its default.
+        var raw = string.IsNullOrWhiteSpace(requested) ? boundRaw : requested;
+        if (Guid.TryParse(raw, out projectId) && projectId != Guid.Empty)
         {
             error = "";
             return true;
