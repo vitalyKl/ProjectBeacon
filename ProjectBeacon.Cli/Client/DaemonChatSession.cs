@@ -268,11 +268,32 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
             ? null
             : effort;
         var turnBudget = new ChatTurnTimeBudget(_timing.ChatMaxDuration, _timing.TimeProvider);
+        var waitStateSync = new object();
+        var runtimeReportedWaitState = false;
+        void ReportRuntimeWaitState(bool waiting)
+        {
+            lock (waitStateSync)
+            {
+                runtimeReportedWaitState = true;
+                turnBudget.SetPaused(waiting);
+            }
+        }
+        void ReportPolledWaitState(bool waiting)
+        {
+            lock (waitStateSync)
+            {
+                // Native/MAF report exact form registration and settlement. Once that
+                // source is active, polling must not override its precise transitions.
+                if (!runtimeReportedWaitState)
+                    turnBudget.SetPaused(waiting);
+            }
+        }
         var controls = new AgentPromptControls(null, normalizedEffort, null)
         {
             ContextLimit = configuredContextLimit,
             HarnessAuthorization = harnessAuthorization,
-            ChatTurnRemainingSecondsProvider = turnBudget.GetRemainingSeconds
+            ChatTurnRemainingSecondsProvider = turnBudget.GetRemainingSeconds,
+            ChatTurnUserWaitStateChanged = ReportRuntimeWaitState
         };
         var normalizedAgentMode = agentMode?.Trim().ToLowerInvariant();
         if (normalizedAgentMode is "build" or "plan")
@@ -348,7 +369,7 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 // Surface model questions: v2 forms live outside the message list, so poll them
                 // while the turn runs instead of waiting for the durable parts.
                 var waitingForUser = await SurfacePendingFormsAsync(capabilities, externalId, chatId, projectId, seenForms, ct);
-                turnBudget.SetPaused(waitingForUser);
+                ReportPolledWaitState(waitingForUser);
                 if (waitingForUser)
                 {
                     pendingUserInput = true;
