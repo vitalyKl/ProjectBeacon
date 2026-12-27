@@ -32,6 +32,7 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
+    private readonly CancellationToken _turnCancellationToken;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
@@ -54,12 +55,14 @@ internal sealed class MafChatClient : IChatClient
         NativeAgentProviderSession providerSession,
         HarnessContextBudget? contextBudget,
         HarnessTokenEstimator? tokenEstimator = null,
-        Action<string>? diagnosticLog = null)
+        Action<string>? diagnosticLog = null,
+        CancellationToken turnCancellationToken = default)
     {
         _providerSession = providerSession;
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
+        _turnCancellationToken = turnCancellationToken;
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
@@ -204,7 +207,12 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Link the runtime-owned turn token as well as the framework enumeration token.
+        // Some agent-framework paths dispose the response iterator without forwarding the
+        // original turn token to IChatClient; provider I/O must still stop immediately on abort.
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _turnCancellationToken);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
