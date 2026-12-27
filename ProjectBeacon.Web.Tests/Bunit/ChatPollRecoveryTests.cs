@@ -70,6 +70,33 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatDock_DoesNotFallbackToFreeSessionWhenTaskContextIsUnavailable()
+    {
+        await SeedSessionAsync("Free project conversation", "free-chat-marker");
+        AuthAsSeededUser();
+        var missingTaskId = Guid.NewGuid();
+        Bunit.Services.GetRequiredService<NavigationManager>()
+            .NavigateTo($"/task/{missingTaskId:D}");
+
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Contains("ChatTaskContextUnavailable", cut.Markup);
+                Assert.Contains("ChatSelectOrCreate", cut.Find(".beacon-chat-quick").TextContent);
+                Assert.DoesNotContain("Free project conversation", cut.Find(".beacon-chat-quick").TextContent);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
+                var create = cut.FindAll("button").Single(button =>
+                    button.TextContent.Contains("ChatNew", StringComparison.Ordinal));
+                Assert.True(create.HasAttribute("disabled"));
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task ChatDock_ReopeningSelectsTheMostRecentlyActiveSession()
     {
         await SeedSessionAsync("Earlier session", "older-preview");
