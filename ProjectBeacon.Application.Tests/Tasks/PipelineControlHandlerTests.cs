@@ -5,6 +5,7 @@ using Application.Common;
 using Application.Authorization;
 using Application.Devices;
 using Domain.Entities.Devices;
+using Domain.Entities.Chat;
 using Application.Tasks;
 using Domain.Entities.Evals;
 using Domain.Entities.Identity;
@@ -553,6 +554,35 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
             Assert.Equal(ReviewRunStatus.Started, storedRun.Status);
             Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteTask_IsBlockedWhileBoundInteractiveChatIsStreaming()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block delete while task-bound chat is running");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        using (TenantScope.EnterUnscoped())
+        {
+            var chat = ChatSession.Create(projectId, Guid.NewGuid(), "Active task chat", @"C:\\work", task.Id);
+            chat.SetExternalSessionId("oc_active_task_chat");
+            chat.SetStreaming();
+            _db.ChatSessions.Add(chat);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var deleted = await new DeleteTaskHandler(factory)
+            .HandleAsync(new DeleteTaskCommand(
+                new DeleteTaskRequest(task.Id), PipelineTestActor.HumanAdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("interactive chat bound to this task is still running", deleted.Error, StringComparison.OrdinalIgnoreCase);
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.True(await _db.Tasks.IgnoreQueryFilters().AnyAsync(
+                row => row.Id == task.Id, TestContext.Current.CancellationToken));
         }
     }
 
