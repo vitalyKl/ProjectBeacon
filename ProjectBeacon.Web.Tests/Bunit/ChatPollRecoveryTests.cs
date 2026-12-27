@@ -14,6 +14,7 @@ using Application.Common;
 using Application.Persistence;
 using Application.Tasks;
 using Domain.Entities.Chat;
+using Domain.Entities.Tasks;
 using ProjectBeacon.Web.Features.Chat;
 
 
@@ -98,6 +99,37 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                     button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
                 Assert.NotEmpty(cut.FindAll(".mud-alert-text"));
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task ChatDock_DropsTaskBoundSessionWhenNavigatingToAnotherTask()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var secondTask = DbContext.Tasks.Single(item => item.Title == "Task Two");
+        await SeedSessionAsync("Task One conversation", "task-one-dock-marker", firstTask.Id);
+        AuthAsSeededUser();
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/task/{firstTask.Id:D}");
+
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        navigation.NavigateTo($"/task/{secondTask.Id:D}");
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.DoesNotContain("Task One conversation", quick);
+                Assert.DoesNotContain("task-one-dock-marker", quick);
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
             },
             TimeSpan.FromSeconds(10));
     }
