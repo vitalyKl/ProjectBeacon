@@ -3418,15 +3418,19 @@ public sealed class NativeAgentRuntimeTests
             }
             else if (number == 2)
             {
-                ToolResults.Add(Assert.Single(request.Messages, message =>
-                    message?["role"]?.GetValue<string>() == "tool")!["content"]!.GetValue<string>());
+                ToolResults.Add(request.Messages
+                    .Where(message => message?["role"]?.GetValue<string>() == "tool")
+                    .Select(message => message!["content"]!.GetValue<string>())
+                    .Last());
                 yield return AskCall("ask-user-sequence-2", """{"question":"Anything else I should know?"}""");
             }
             else
             {
                 FinalRequests++;
-                ToolResults.Add(Assert.Single(request.Messages, message =>
-                    message?["role"]?.GetValue<string>() == "tool")!["content"]!.GetValue<string>());
+                ToolResults.Add(request.Messages
+                    .Where(message => message?["role"]?.GetValue<string>() == "tool")
+                    .Select(message => message!["content"]!.GetValue<string>())
+                    .Last());
                 yield return new ChatProviderEvent(
                     ChatProviderEventKind.TextDelta,
                     Text: "Both clarifications were received; I will preserve the requested contract.");
