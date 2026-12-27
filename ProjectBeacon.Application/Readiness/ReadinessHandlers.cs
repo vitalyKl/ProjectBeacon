@@ -80,14 +80,26 @@ internal static class ReadinessEvaluator
         Fingerprint("provider|" + connection.ProviderId + "|" + connection.ModelId + "|"
             + connection.BaseUrl + "|" + (string.IsNullOrEmpty(connection.ApiKeyCipher) ? "0" : "1"));
 
+    /// <summary>
+    /// The URL the connection actually resolves to: the stored one, or the built-in default for
+    /// a known provider when a legacy row was saved without one (TZ multi-provider §5.2).
+    /// </summary>
+    internal static string EffectiveBaseUrl(AgentProviderConnection connection) =>
+        string.IsNullOrWhiteSpace(connection.BaseUrl)
+            ? ProviderConnectionDefaults.DefaultBaseUrl(connection.ProviderId) ?? string.Empty
+            : connection.BaseUrl.Trim();
+
     internal static (ReadinessStatus Status, ReadinessReason Reason) EvaluateProvider(
         AgentProviderConnection connection)
     {
         if (string.IsNullOrWhiteSpace(connection.ModelId))
             return (ReadinessStatus.NotConfigured, ReadinessReason.ConfigIncomplete);
-        if (string.IsNullOrWhiteSpace(connection.BaseUrl))
+        if (string.IsNullOrWhiteSpace(EffectiveBaseUrl(connection)))
             return (ReadinessStatus.NotConfigured, ReadinessReason.ConfigIncomplete);
-        if (string.IsNullOrEmpty(connection.ApiKeyCipher))
+        // A credential is mandatory only for providers whose public API requires one; custom and
+        // local OpenAI-compatible endpoints may allow anonymous access (TZ §3.2.4).
+        if (string.IsNullOrEmpty(connection.ApiKeyCipher)
+            && ProviderConnectionDefaults.RequiresCredential(connection.ProviderId))
             return (ReadinessStatus.NotConfigured, ReadinessReason.CredentialMissing);
         return (ReadinessStatus.Ready, ReadinessReason.None);
     }
@@ -315,15 +327,11 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
 
                     // An incomplete configuration keeps the synchronous persisted-facts result:
                     // no outbound call is made for obviously unconfigured targets (§10.6.1).
-                    if (string.IsNullOrEmpty(connection.ModelId)
-                        || string.IsNullOrEmpty(connection.ApiKeyCipher)
-                        || string.IsNullOrEmpty(connection.BaseUrl))
-                    {
-                        var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
+                    var configured = ReadinessEvaluator.EvaluateProvider(connection);
+                    if (configured.Status == ReadinessStatus.NotConfigured)
                         return Result.Ok(await UpsertAsync(
                             db, userId, command.TargetKind, command.TargetId,
-                            statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
-                    }
+                            configured.Status, configured.Reason, fingerprint, nowUtc, ct));
 
                     // A fully configured connection is probed on the credential-owning device:
                     // the server stores only ciphertext and must not contact the provider on the
@@ -356,7 +364,8 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                             connectionId = connection.Id,
                             providerId = connection.ProviderId,
                             modelId = connection.ModelId,
-                            baseUrl = connection.BaseUrl,
+                            baseUrl = ReadinessEvaluator.EffectiveBaseUrl(connection),
+                            protocol = connection.Protocol.ToString(),
                         }),
                         requestedByUserId: userId));
                     return Result.Ok(await UpsertAsync(

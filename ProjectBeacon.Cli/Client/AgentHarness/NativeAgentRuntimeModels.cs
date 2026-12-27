@@ -233,8 +233,9 @@ internal sealed class NativeAgentProviderMetricsCollector
     }
 }
 
+/// <summary>Protocol is the connection's stored wire protocol name; empty falls back to the provider-name heuristic.</summary>
 internal sealed record NativeResolvedProvider(
-    string ProviderId, string BaseUrl, string? ApiKey, string Model, bool IsLocal);
+    string ProviderId, string BaseUrl, string? ApiKey, string Model, bool IsLocal, string Protocol = "");
 
 internal sealed record NativeExecutedToolCall(
     NativeToolCallAccumulator Call,

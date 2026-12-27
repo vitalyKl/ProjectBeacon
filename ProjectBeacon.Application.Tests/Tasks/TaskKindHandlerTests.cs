@@ -33,7 +33,7 @@ public sealed class TaskKindHandlerTests : IDisposable
     public async Task Upsert_StoresNote_WithoutChangingLaunchCommand()
     {
         var userId = Guid.NewGuid();
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection), TestProtectors.Dev());
         var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "qwen", ModelBackendType.LlamaCpp, "llama-server -m q.gguf", 4096, 30, userId, null, false, "UI screens")), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);

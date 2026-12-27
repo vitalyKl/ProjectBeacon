@@ -1,4 +1,5 @@
 @using ProjectBeacon.Application.Agents
+@using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
@@ -25,6 +26,7 @@
             <HeaderContent>
                 <MudTh>@L["ModelName"]</MudTh>
                 <MudTh>@L["Type"]</MudTh>
+                <MudTh>@L["Connection"]</MudTh>
                 <MudTh>@L["LaunchCommand"]</MudTh>
                 <MudTh>@L["ContextSize"]</MudTh>
                 <MudTh>@L["Ttl"]</MudTh>
@@ -40,6 +42,25 @@
                     }
                 </MudTd>
                 <MudTd DataLabel="@L["Type"]">@L["Backend" + context.BackendType].Value</MudTd>
+                @* TZ §12.2: the model list shows the connection identity; a remote row with
+                   no link is a legacy leftover the user must resolve explicitly. *@
+                <MudTd DataLabel="@L["Connection"]">
+                    @if (context.BackendType == ModelBackendType.LlamaCpp)
+                    {
+                        <text>—</text>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(context.ConnectionName))
+                    {
+                        @context.ConnectionName
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @context.ProviderModelId · @context.ConnectionProtocol · @context.ConnectionExecutionLocation
+                        </MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Style="color: var(--mud-palette-warning);">@L["AgentModelUnlinked"]</MudText>
+                    }
+                </MudTd>
                 <MudTd DataLabel="@L["LaunchCommand"]" Class="beacon-ellipsis" Style="max-width: 16rem" title="@context.LaunchCommand">@context.LaunchCommand</MudTd>
                 <MudTd DataLabel="@L["ContextSize"]">@context.ContextSize</MudTd>
                 <MudTd DataLabel="@L["Ttl"]">@context.Ttl</MudTd>

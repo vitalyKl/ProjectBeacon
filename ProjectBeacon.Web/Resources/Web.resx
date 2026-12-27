@@ -241,8 +241,83 @@
 <data name="AgentProviderApiKeyHint" xml:space="preserve">
     <value>Optional. Leave blank if this computer is already signed in, or to keep a key you saved earlier.</value>
   </data>
+<data name="AgentProviderDefaultBaseUrl" xml:space="preserve">
+    <value>Default base URL:</value>
+  </data>
+<data name="AgentProviderUrlRequired" xml:space="preserve">
+    <value>Base URL is required for your own server.</value>
+  </data>
+<data name="AgentProviderRemoveKey" xml:space="preserve">
+    <value>Remove the saved API key</value>
+  </data>
+<data name="AgentProviderResetUrl" xml:space="preserve">
+    <value>Reset to default</value>
+  </data>
 <data name="AgentProviderConnectionSaved" xml:space="preserve">
     <value>Saved. If beacon client is running, it will update AgentProvider now.</value>
+  </data>
+<data name="AgentProviderConnectionName" xml:space="preserve">
+    <value>Connection name</value>
+  </data>
+<data name="AgentProviderConnectionNameHint" xml:space="preserve">
+    <value>Unique for your account. Defaults to the provider id.</value>
+  </data>
+<data name="AgentProviderProtocol" xml:space="preserve">
+    <value>Protocol</value>
+  </data>
+<data name="AgentProviderProtocolOpenAi" xml:space="preserve">
+    <value>OpenAI-compatible</value>
+  </data>
+<data name="AgentProviderProtocolAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+<data name="AgentProviderExecutionLocation" xml:space="preserve">
+    <value>Execution location</value>
+  </data>
+<data name="AgentProviderLocationRemote" xml:space="preserve">
+    <value>Remote endpoint</value>
+  </data>
+<data name="AgentProviderLocationManagedLocal" xml:space="preserve">
+    <value>Managed local (llama-swap)</value>
+  </data>
+<data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
+    <value>Attached local (workstation)</value>
+  </data>
+<data name="AgentProviderWorkstation" xml:space="preserve">
+    <value>Workstation</value>
+  </data>
+<data name="AgentProviderWorkstationHint" xml:space="preserve">
+    <value>Local locations only describe ownership; Beacon never stops a process it does not own.</value>
+  </data>
+<data name="AgentProviderWorkstationRequired" xml:space="preserve">
+    <value>A local connection must name its workstation.</value>
+  </data>
+<data name="AgentProviderEnabled" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+<data name="AgentProviderDisabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+<data name="AgentProviderSaveChanges" xml:space="preserve">
+    <value>Save changes</value>
+  </data>
+<data name="AgentProviderConnection" xml:space="preserve">
+    <value>Connection</value>
+  </data>
+<data name="AgentProviderConnectionAuto" xml:space="preserve">
+    <value>Automatic (match by provider)</value>
+  </data>
+<data name="AgentProviderDiscoverModels" xml:space="preserve">
+    <value>Discover models</value>
+  </data>
+<data name="AgentProviderDiscoverNoWorkstation" xml:space="preserve">
+    <value>Discovery runs on a workstation; connect one or enter the model id manually.</value>
+  </data>
+<data name="AgentProviderDiscoveredModels" xml:space="preserve">
+    <value>Discovered models</value>
+  </data>
+<data name="AgentProviderNoDiscoveredModels" xml:space="preserve">
+    <value>The endpoint returned no models. Enter the model id manually.</value>
   </data>
 <data name="NoAgentProviderConnections" xml:space="preserve">
     <value>No connections yet.</value>
@@ -2655,6 +2730,15 @@ No Beacon-hosted coding agent.</value>
   </data>
   <data name="ProviderModelIdHint" xml:space="preserve">
     <value>Enter a provider/model identifier, for example xai/grok-3 or anthropic/claude-sonnet-4-5.</value>
+  </data>
+  <data name="ProviderModelIdHintConnected" xml:space="preserve">
+    <value>The selected connection determines the provider; a bare model id like grok-3 is enough.</value>
+  </data>
+  <data name="Connection" xml:space="preserve">
+    <value>Connection</value>
+  </data>
+  <data name="AgentModelUnlinked" xml:space="preserve">
+    <value>No connection linked</value>
   </data>
   <data name="TaskAttachmentsTitle" xml:space="preserve">
     <value>Attachments</value>

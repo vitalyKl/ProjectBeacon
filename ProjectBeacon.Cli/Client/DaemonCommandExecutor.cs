@@ -294,6 +294,11 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 var probeResult = await WorkstationReadinessProbe.ProbeAsync(_http, payload, ct);
                 return (true, probeResult, null);
             }
+            if (kind == WorkstationCommandKind.DiscoverModels)
+            {
+                var discovered = await WorkstationModelDiscovery.DiscoverAsync(_http, payload, ct);
+                return (true, discovered, null);
+            }
             var settings = _loadSettings();
             var sandboxed = kind switch
             {

@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216233537_AddTaskReviewerAssignments";
+    public override string LastMigrationId => "20261227133853_AddModelConnectionIdentity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -129,10 +129,28 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)");
 
+                b.Property<bool>("Enabled")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ExecutionLocation")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
                 b.Property<string>("ModelId")
                     .IsRequired()
                     .HasMaxLength(120)
                     .HasColumnType("character varying(120)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Protocol")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
 
                 b.Property<string>("ProviderId")
                     .IsRequired()
@@ -145,10 +163,15 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("WorkstationId")
+                    .HasColumnType("uuid");
+
                 b.HasKey("Id");
 
-                b.HasIndex("UserId", "ProviderId")
+                b.HasIndex("UserId", "Name")
                     .IsUnique();
+
+                b.HasIndex("UserId", "ProviderId");
 
                 b.ToTable("AgentProviderConnections");
             });
@@ -226,6 +249,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Concurrent")
                     .HasColumnType("boolean");
 
+                b.Property<Guid?>("ConnectionId")
+                    .HasColumnType("uuid");
+
                 b.Property<int>("ContextSize")
                     .HasColumnType("integer");
 
@@ -263,6 +289,8 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ConnectionId");
 
                 b.HasIndex("UserId");
 
@@ -3415,6 +3443,14 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("SoloBackendId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.AgentProviderConnection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.RoleBinding", b =>

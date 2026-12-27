@@ -78,6 +78,65 @@ public sealed class WorkstationReadinessProbeTests
     }
 
     [Fact]
+    public async Task Probe_Anthropic_UsesXApiKeyHeaderAndV1ModelsPath()
+    {
+        var payload = "{\"connectionId\":\"11111111-1111-1111-1111-111111111111\",\"providerId\":\"anthropic\",\"modelId\":\"claude-test\",\"baseUrl\":\"https://provider.invalid\"}";
+        var connections = "[{\"providerId\":\"anthropic\",\"modelId\":\"claude-test\",\"baseUrl\":\"https://provider.invalid\",\"apiKey\":\"sk-ant-test\"}]";
+        var handler = new StubProbeHandler();
+        handler.Responder = request => request.RequestUri!.Host == "provider.invalid"
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : Json(connections);
+
+        var result = await WorkstationReadinessProbe.ProbeAsync(Client(handler), payload, TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"outcome\":\"ok\"", result, StringComparison.Ordinal);
+        var providerRequest = handler.Requests.Single(r => r.RequestUri!.Host == "provider.invalid");
+        Assert.Equal("https://provider.invalid/v1/models", providerRequest.RequestUri!.ToString());
+        // Anthropic never receives a Bearer token; it authenticates with x-api-key.
+        Assert.Null(providerRequest.Headers.Authorization);
+        Assert.True(providerRequest.Headers.TryGetValues("x-api-key", out var keys));
+        Assert.Equal("sk-ant-test", Assert.Single(keys));
+    }
+
+    [Fact]
+    public async Task Probe_AnonymousEndpoint_ProbesWithoutCredential()
+    {
+        var payload = "{\"connectionId\":\"11111111-1111-1111-1111-111111111111\",\"providerId\":\"my-server\",\"modelId\":\"llama-local\",\"baseUrl\":\"https://provider.invalid/v1\"}";
+        var connections = "[{\"providerId\":\"my-server\",\"modelId\":\"llama-local\",\"baseUrl\":\"https://provider.invalid/v1\",\"apiKey\":null}]";
+        var handler = new StubProbeHandler();
+        handler.Responder = request => request.RequestUri!.Host == "provider.invalid"
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : Json(connections);
+
+        var result = await WorkstationReadinessProbe.ProbeAsync(Client(handler), payload, TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"outcome\":\"ok\"", result, StringComparison.Ordinal);
+        var providerRequest = handler.Requests.Single(r => r.RequestUri!.Host == "provider.invalid");
+        Assert.Equal("https://provider.invalid/v1/models", providerRequest.RequestUri!.ToString());
+        Assert.Null(providerRequest.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task Probe_LegacyRowWithoutBaseUrl_MatchesResolvedDefaultPayload()
+    {
+        // The server resolves the provider default into the probe payload; the stored legacy row
+        // keeps an empty base URL and must still match by provider+model.
+        var payload = "{\"connectionId\":\"11111111-1111-1111-1111-111111111111\",\"providerId\":\"openai\",\"modelId\":\"gpt-test\",\"baseUrl\":\"https://api.openai.com/v1\"}";
+        var connections = "[{\"providerId\":\"openai\",\"modelId\":\"gpt-test\",\"baseUrl\":\"\",\"apiKey\":\"sk-test\"}]";
+        var handler = new StubProbeHandler();
+        handler.Responder = request => request.RequestUri!.Host == "api.openai.com"
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : Json(connections);
+
+        var result = await WorkstationReadinessProbe.ProbeAsync(Client(handler), payload, TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"outcome\":\"ok\"", result, StringComparison.Ordinal);
+        var providerRequest = handler.Requests.Single(r => r.RequestUri!.Host == "api.openai.com");
+        Assert.Equal("Bearer", providerRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("sk-test", providerRequest.Headers.Authorization!.Parameter);
+    }
+
+    [Fact]
     public async Task Probe_InvalidPayload_IsRejected()
     {
         var handler = new StubProbeHandler();

@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Client.AgentHarness;
 
 using System.Text;
 using System.Text.Json;
+using ProjectBeacon.Application.Agents;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
@@ -75,13 +76,19 @@ internal sealed class NativeAgentProviderService(
 
             var baseUrl = ReadString(row, "baseUrl");
             if (string.IsNullOrWhiteSpace(baseUrl))
-                throw new InvalidOperationException($"Provider '{providerId}' has no base URL.");
+                baseUrl = ProviderConnectionDefaults.DefaultBaseUrl(providerId);
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new InvalidOperationException($"Provider '{providerId}' has no base URL. Set one in Agents → Models or in Settings → Provider connections.");
 
             var apiKey = ReadString(row, "apiKey");
-            return new NativeResolvedProvider(providerId, baseUrl.TrimEnd('/'), apiKey, modelId, false);
+            // Several connections may share one provider key; the device list is ordered by
+            // provider then name, so the first match is deterministic until execution carries
+            // the model-definition id itself (TZ §15.4).
+            var protocol = ReadString(row, "protocol") ?? string.Empty;
+            return new NativeResolvedProvider(providerId, baseUrl.TrimEnd('/'), apiKey, modelId, false, protocol);
         }
 
-        throw new InvalidOperationException($"No connection is configured for provider '{providerId}'.");
+        throw new InvalidOperationException($"No connection is configured for provider '{providerId}'. Add the API key and base URL in Agents → Models or in Settings → Provider connections.");
     }
 
     private static string? ReadString(JsonElement element, string name) =>
@@ -147,7 +154,13 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
         var baseUrl = _resolved.IsLocal
             ? _llama.GetLocalModelBaseUrl(_resolved.Model)
             : _resolved.BaseUrl;
-        return string.Equals(_resolved.ProviderId, "anthropic", StringComparison.OrdinalIgnoreCase)
+        // The connection's stored protocol decides; the provider-name check is only the legacy
+        // fallback for rows resolved before connection identity carried the protocol.
+        var useAnthropic = !string.IsNullOrWhiteSpace(_resolved.Protocol)
+            ? _resolved.Protocol.Equals("AnthropicMessages", StringComparison.OrdinalIgnoreCase)
+                || _resolved.Protocol.Equals("anthropic", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(_resolved.ProviderId, "anthropic", StringComparison.OrdinalIgnoreCase);
+        return useAnthropic
             ? new AnthropicProvider(_http, baseUrl, _resolved.ApiKey)
             : _providerFactory(_http, baseUrl, _resolved.ApiKey);
     }

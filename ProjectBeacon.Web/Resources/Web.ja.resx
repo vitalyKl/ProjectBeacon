@@ -177,8 +177,83 @@
 <data name="AgentProviderApiKeyHint" xml:space="preserve">
     <value>任意。このコンピュータが既にサインイン済みなら空のままにします。以前保存したキーを残す場合も空です。</value>
   </data>
+<data name="AgentProviderDefaultBaseUrl" xml:space="preserve">
+    <value>デフォルトのベース URL:</value>
+  </data>
+<data name="AgentProviderUrlRequired" xml:space="preserve">
+    <value>お使いのサーバーではベース URL が必要です。</value>
+  </data>
+<data name="AgentProviderRemoveKey" xml:space="preserve">
+    <value>保存した API キーを削除する</value>
+  </data>
+<data name="AgentProviderResetUrl" xml:space="preserve">
+    <value>デフォルトにリセット</value>
+  </data>
 <data name="AgentProviderConnectionSaved" xml:space="preserve">
     <value>保存しました。beacon client が動いていれば、今 AgentProvider を更新します。</value>
+  </data>
+<data name="AgentProviderConnectionName" xml:space="preserve">
+    <value>接続名</value>
+  </data>
+<data name="AgentProviderConnectionNameHint" xml:space="preserve">
+    <value>アカウント内で一意。デフォルトはプロバイダーIDです。</value>
+  </data>
+<data name="AgentProviderProtocol" xml:space="preserve">
+    <value>プロトコル</value>
+  </data>
+<data name="AgentProviderProtocolOpenAi" xml:space="preserve">
+    <value>OpenAI互換</value>
+  </data>
+<data name="AgentProviderProtocolAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+<data name="AgentProviderExecutionLocation" xml:space="preserve">
+    <value>実行場所</value>
+  </data>
+<data name="AgentProviderLocationRemote" xml:space="preserve">
+    <value>リモートエンドポイント</value>
+  </data>
+<data name="AgentProviderLocationManagedLocal" xml:space="preserve">
+    <value>ローカル管理 (llama-swap)</value>
+  </data>
+<data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
+    <value>Workstation アタッチドローカル</value>
+  </data>
+<data name="AgentProviderWorkstation" xml:space="preserve">
+    <value>Workstation</value>
+  </data>
+<data name="AgentProviderWorkstationHint" xml:space="preserve">
+    <value>ローカルの実行場所は所属のみを示します。Beacon が所有しないプロセスを停止することはありません。</value>
+  </data>
+<data name="AgentProviderWorkstationRequired" xml:space="preserve">
+    <value>ローカル接続には Workstation の指定が必要です。</value>
+  </data>
+<data name="AgentProviderEnabled" xml:space="preserve">
+    <value>有効</value>
+  </data>
+<data name="AgentProviderDisabled" xml:space="preserve">
+    <value>無効</value>
+  </data>
+<data name="AgentProviderSaveChanges" xml:space="preserve">
+    <value>変更を保存</value>
+  </data>
+<data name="AgentProviderConnection" xml:space="preserve">
+    <value>接続</value>
+  </data>
+<data name="AgentProviderConnectionAuto" xml:space="preserve">
+    <value>自動 (プロバイダー一致)</value>
+  </data>
+<data name="AgentProviderDiscoverModels" xml:space="preserve">
+    <value>モデルを検出</value>
+  </data>
+<data name="AgentProviderDiscoverNoWorkstation" xml:space="preserve">
+    <value>Discovery は Workstation で実行されます。Workstation を接続するか、モデルIDを手動で入力してください。</value>
+  </data>
+<data name="AgentProviderDiscoveredModels" xml:space="preserve">
+    <value>検出されたモデル</value>
+  </data>
+<data name="AgentProviderNoDiscoveredModels" xml:space="preserve">
+    <value>エンドポイントがモデルを返しませんでした。モデルIDを手動で入力してください。</value>
   </data>
 <data name="NoAgentProviderConnections" xml:space="preserve">
     <value>接続はまだありません。</value>
@@ -2453,6 +2528,15 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
   <data name="ProviderModelIdHint" xml:space="preserve">
     <value>xai/grok-3 や anthropic/claude-sonnet-4-5 のように provider/model 形式で指定します。</value>
+  </data>
+  <data name="ProviderModelIdHintConnected" xml:space="preserve">
+    <value>選択した接続がプロバイダーを決定します。grok-3 のような短いモデルIDで十分です。</value>
+  </data>
+  <data name="Connection" xml:space="preserve">
+    <value>接続</value>
+  </data>
+  <data name="AgentModelUnlinked" xml:space="preserve">
+    <value>接続がリンクされていません</value>
   </data>
   <data name="TaskAttachmentsTitle" xml:space="preserve">
     <value>添付ファイル</value>

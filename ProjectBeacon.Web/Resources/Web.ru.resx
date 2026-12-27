@@ -201,8 +201,83 @@
 <data name="AgentProviderApiKeyHint" xml:space="preserve">
     <value>Необязательно. Оставьте пустым, если на компьютере уже выполнен вход, или чтобы не менять сохранённый ключ.</value>
   </data>
+<data name="AgentProviderDefaultBaseUrl" xml:space="preserve">
+    <value>Адрес по умолчанию:</value>
+  </data>
+<data name="AgentProviderUrlRequired" xml:space="preserve">
+    <value>Для собственного сервера укажите базовый адрес.</value>
+  </data>
+<data name="AgentProviderRemoveKey" xml:space="preserve">
+    <value>Удалить сохранённый ключ API</value>
+  </data>
+<data name="AgentProviderResetUrl" xml:space="preserve">
+    <value>Сбросить к значению по умолчанию</value>
+  </data>
 <data name="AgentProviderConnectionSaved" xml:space="preserve">
     <value>Сохранено. Если beacon client запущен, он обновит AgentProvider сейчас.</value>
+  </data>
+<data name="AgentProviderConnectionName" xml:space="preserve">
+    <value>Название подключения</value>
+  </data>
+<data name="AgentProviderConnectionNameHint" xml:space="preserve">
+    <value>Уникально в рамках вашего аккаунта. По умолчанию — id провайдера.</value>
+  </data>
+<data name="AgentProviderProtocol" xml:space="preserve">
+    <value>Протокол</value>
+  </data>
+<data name="AgentProviderProtocolOpenAi" xml:space="preserve">
+    <value>OpenAI-совместимый</value>
+  </data>
+<data name="AgentProviderProtocolAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+<data name="AgentProviderExecutionLocation" xml:space="preserve">
+    <value>Место выполнения</value>
+  </data>
+<data name="AgentProviderLocationRemote" xml:space="preserve">
+    <value>Удалённый endpoint</value>
+  </data>
+<data name="AgentProviderLocationManagedLocal" xml:space="preserve">
+    <value>Локальный управляемый (llama-swap)</value>
+  </data>
+<data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
+    <value>Локальный на workstation</value>
+  </data>
+<data name="AgentProviderWorkstation" xml:space="preserve">
+    <value>Workstation</value>
+  </data>
+<data name="AgentProviderWorkstationHint" xml:space="preserve">
+    <value>Локальные места выполнения описывают только принадлежность; Beacon не останавливает процессы, которыми не владеет.</value>
+  </data>
+<data name="AgentProviderWorkstationRequired" xml:space="preserve">
+    <value>Локальное подключение должно указывать workstation.</value>
+  </data>
+<data name="AgentProviderEnabled" xml:space="preserve">
+    <value>Включено</value>
+  </data>
+<data name="AgentProviderDisabled" xml:space="preserve">
+    <value>Отключено</value>
+  </data>
+<data name="AgentProviderSaveChanges" xml:space="preserve">
+    <value>Сохранить изменения</value>
+  </data>
+<data name="AgentProviderConnection" xml:space="preserve">
+    <value>Подключение</value>
+  </data>
+<data name="AgentProviderConnectionAuto" xml:space="preserve">
+    <value>Автоматически (по провайдеру)</value>
+  </data>
+<data name="AgentProviderDiscoverModels" xml:space="preserve">
+    <value>Найти модели</value>
+  </data>
+<data name="AgentProviderDiscoverNoWorkstation" xml:space="preserve">
+    <value>Discovery выполняется на workstation; подключите его или введите id модели вручную.</value>
+  </data>
+<data name="AgentProviderDiscoveredModels" xml:space="preserve">
+    <value>Найденные модели</value>
+  </data>
+<data name="AgentProviderNoDiscoveredModels" xml:space="preserve">
+    <value>Endpoint не вернул модели. Введите id модели вручную.</value>
   </data>
 <data name="NoAgentProviderConnections" xml:space="preserve">
     <value>Подключений пока нет.</value>
@@ -2443,6 +2518,15 @@
   </data>
   <data name="ProviderModelIdHint" xml:space="preserve">
     <value>Укажите идентификатор в формате provider/model, например xai/grok-3 или anthropic/claude-sonnet-4-5.</value>
+  </data>
+  <data name="ProviderModelIdHintConnected" xml:space="preserve">
+    <value>Выбранное подключение определяет провайдера; достаточно краткого id модели, например grok-3.</value>
+  </data>
+  <data name="Connection" xml:space="preserve">
+    <value>Подключение</value>
+  </data>
+  <data name="AgentModelUnlinked" xml:space="preserve">
+    <value>Подключение не привязано</value>
   </data>
   <data name="TaskAttachmentsTitle" xml:space="preserve">
     <value>Вложения</value>

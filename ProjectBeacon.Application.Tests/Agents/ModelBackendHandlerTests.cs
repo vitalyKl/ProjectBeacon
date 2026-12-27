@@ -147,6 +147,24 @@ public sealed class ModelBackendHandlerTests : IDisposable
             return await _db.LocalModelBackends.CountAsync();
     }
 
+    private async Task<Guid> SeedConnectionAsync(
+        Guid userId,
+        string providerId,
+        string name,
+        string modelId = "model-x",
+        bool enabled = true)
+    {
+        var connection = AgentProviderConnection.Create(
+            userId, providerId, modelId, "https://conn.local/v1", "sealed-cipher",
+            name: name, enabled: enabled);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.AgentProviderConnections.Add(connection);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        return connection.Id;
+    }
+
     private async Task<int> CountBindingsAsync()
     {
         using (TenantScope.EnterUnscoped())
@@ -157,7 +175,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     public async Task Upsert_CreatesBackend_InScope()
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
 
         var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "llama-small", ModelBackendType.LlamaCpp, "llama-server -m small.gguf", 8192, 300, AccountA, new[] { "--no-mmap" })), TestContext.Current.CancellationToken);
@@ -180,7 +198,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     public async Task Upsert_UpdateById_PreservesRow()
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
         var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "old", ModelBackendType.LlamaCpp, "old-cmd", 1024, 0, AccountA)), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
@@ -202,7 +220,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     public async Task Upsert_PersistsConcurrentFlag()
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
         var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "embed", ModelBackendType.LlamaCpp, "llama-server -m e.gguf --port ${PORT}", 512, 0, AccountA, null, true)), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
@@ -227,7 +245,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectA)));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectA)), TestProtectors.Dev());
         var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(foreign.Id, "foreign", ModelBackendType.LlamaCpp, "cmd", 1024, 0, AccountA)), TestContext.Current.CancellationToken);
 
@@ -242,8 +260,8 @@ public sealed class ModelBackendHandlerTests : IDisposable
     {
         var request = new UpsertLocalModelBackendRequest(null, "x", ModelBackendType.LlamaCpp, "cmd", 1024, 0, Guid.Empty);
         var handler = emptyGuidScope
-            ? new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, EmptyGuidScope()))
-            : new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection));
+            ? new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, EmptyGuidScope()), TestProtectors.Dev())
+            : new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection), TestProtectors.Dev());
 
         var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(request), TestContext.Current.CancellationToken);
 
@@ -255,7 +273,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     public async Task Upsert_InvalidInput_Fails()
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
-        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
 
         var noName = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "  ", ModelBackendType.LlamaCpp, "cmd", 1024, 0, AccountA)), TestContext.Current.CancellationToken);
@@ -271,6 +289,265 @@ public sealed class ModelBackendHandlerTests : IDisposable
             new UpsertLocalModelBackendRequest(null, "name", ModelBackendType.LlamaCpp, "cmd", 1024, -1, AccountA)), TestContext.Current.CancellationToken);
         Assert.False(negative.Success);
         Assert.Equal("ContextSize and Ttl must be non-negative.", negative.Error);
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_KnownProvider_StoresDefaultUrlAndSealedKey()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-3", BaseUrl: null, ApiKey: "sk-test")), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var connection = await _db.AgentProviderConnections.SingleAsync(c => c.UserId == AccountA && c.ProviderId == "xai", TestContext.Current.CancellationToken);
+            Assert.Equal("grok-3", connection.ModelId);
+            Assert.Equal("https://api.x.ai/v1", connection.BaseUrl);
+            Assert.Equal("sk-test", TestProtectors.Dev().Open(connection.ApiKeyCipher));
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_SecondUpsert_KeepsStoredConnectionModel()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+        var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-3", ApiKey: "sk-test")), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var updated = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(created.Value!.Id, "grok-4", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-4", BaseUrl: "", ApiKey: null)), TestContext.Current.CancellationToken);
+
+        Assert.True(updated.Success, updated.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var connection = await _db.AgentProviderConnections.SingleAsync(c => c.UserId == AccountA && c.ProviderId == "xai", TestContext.Current.CancellationToken);
+            // Editing the model must not rewrite the connection's default model (TZ §16.2),
+            // and an empty URL field keeps the stored default.
+            Assert.Equal("grok-3", connection.ModelId);
+            Assert.Equal("https://api.x.ai/v1", connection.BaseUrl);
+            Assert.True(connection.ApiKeyCipher.Length > 0);
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_CustomProvider_EmptyUrl_Fails()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "local", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "my-server/llama-3", BaseUrl: null)), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("my-server", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.Equal(0, await _db.AgentProviderConnections.CountAsync(c => c.UserId == AccountA, TestContext.Current.CancellationToken));
+            Assert.Equal(0, await _db.LocalModelBackends.CountAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_KeepsStoredUrlWhenFieldEmpty()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+        var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "local", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "my-server/llama-3", BaseUrl: "https://proxy.local/v1", ApiKey: "sk-local")), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var updated = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(created.Value!.Id, "local2", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "my-server/llama-4", BaseUrl: "")), TestContext.Current.CancellationToken);
+
+        Assert.True(updated.Success, updated.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var connection = await _db.AgentProviderConnections.SingleAsync(c => c.UserId == AccountA && c.ProviderId == "my-server", TestContext.Current.CancellationToken);
+            Assert.Equal("https://proxy.local/v1", connection.BaseUrl);
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_ClearApiKey_RemovesStoredKey()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+        var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-3", ApiKey: "sk-test")), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var updated = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(created.Value!.Id, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-3", ClearApiKey: true)), TestContext.Current.CancellationToken);
+
+        Assert.True(updated.Success, updated.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var connection = await _db.AgentProviderConnections.SingleAsync(c => c.UserId == AccountA && c.ProviderId == "xai", TestContext.Current.CancellationToken);
+            Assert.Equal(string.Empty, connection.ApiKeyCipher);
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_ExplicitConnection_BindsAndNormalizesBareModelId()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var personal = await SeedConnectionAsync(AccountA, "xai", "xAI Personal");
+        var work = await SeedConnectionAsync(AccountA, "xai", "xAI Work");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "grok-3", ConnectionId: work)), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(work, result.Value!.ConnectionId);
+        Assert.Equal("xAI Work", result.Value.ConnectionName);
+        // The connection determines the provider; the bare id becomes the model part.
+        Assert.Equal("xai/grok-3", result.Value.ProviderModelId);
+        using (TenantScope.EnterUnscoped())
+        {
+            var backend = await _db.LocalModelBackends.SingleAsync(b => b.Id == result.Value.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(work, backend.ConnectionId);
+            // The bound connection keeps owning its URL and credential untouched.
+            var untouched = await _db.AgentProviderConnections.SingleAsync(c => c.Id == personal, TestContext.Current.CancellationToken);
+            Assert.Equal("xAI Personal", untouched.Name);
+            Assert.Equal("https://conn.local/v1", untouched.BaseUrl);
+            Assert.Equal("sealed-cipher", untouched.ApiKeyCipher);
+        }
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_ExplicitConnection_LegacyStringMustMatchProvider()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var connection = await SeedConnectionAsync(AccountA, "xai", "xAI");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var matched = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-4", ConnectionId: connection)), TestContext.Current.CancellationToken);
+        Assert.True(matched.Success, matched.Error);
+        Assert.Equal("xai/grok-4", matched.Value!.ProviderModelId);
+
+        var mismatched = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "gpt", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "openai/gpt-4o", ConnectionId: connection)), TestContext.Current.CancellationToken);
+        Assert.False(mismatched.Success);
+        Assert.Contains("does not match connection", mismatched.Error);
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_ExplicitConnection_DisabledOrForeign_Fails()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var disabled = await SeedConnectionAsync(AccountA, "xai", "xAI Off", enabled: false);
+        var foreign = await SeedConnectionAsync(AccountB, "xai", "Other User's");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var off = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "grok-3", ConnectionId: disabled)), TestContext.Current.CancellationToken);
+        Assert.False(off.Success);
+        Assert.Contains("disabled", off.Error);
+
+        var notMine = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "grok-3", ConnectionId: foreign)), TestContext.Current.CancellationToken);
+        Assert.False(notMine.Success);
+        Assert.Contains("Connection not found", notMine.Error);
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_AmbiguousProvider_WithoutSelection_Fails()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        await SeedConnectionAsync(AccountA, "xai", "xAI Personal");
+        await SeedConnectionAsync(AccountA, "xai", "xAI Work");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "xai/grok-3")), TestContext.Current.CancellationToken);
+
+        // TZ §4.3: never guess which connection of several serves the model.
+        Assert.False(result.Success);
+        Assert.Contains("Multiple connections", result.Error);
+        Assert.Equal(0, await CountBackendsAsync());
+    }
+
+    [Fact]
+    public async Task Upsert_RemoteBackend_BareModelId_WithoutConnection_Fails()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "grok-3")), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("provider/model", result.Error);
+        Assert.Equal(0, await CountBackendsAsync());
+    }
+
+    [Fact]
+    public async Task Upsert_LlamaCpp_WithConnection_Fails()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var connection = await SeedConnectionAsync(AccountA, "xai", "xAI");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var result = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "llama", ModelBackendType.LlamaCpp, "llama-server -m x.gguf", 8192, 0, AccountA,
+                ConnectionId: connection)), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("not bound", result.Error);
+    }
+
+    [Fact]
+    public async Task DeleteConnection_DependentModel_FailsUntilModelIsGone()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var connection = await SeedConnectionAsync(AccountA, "xai", "xAI");
+        var upsert = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+        var created = await upsert.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "grok", ModelBackendType.OpenAiCompatible, "", 8192, 0, AccountA,
+                ProviderModelId: "grok-3", ConnectionId: connection)), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var del = new DeleteAgentProviderConnectionHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var blocked = await del.HandleAsync(
+            new DeleteAgentProviderConnectionCommand(new DeleteAgentProviderConnectionRequest(AccountA, connection)),
+            TestContext.Current.CancellationToken);
+
+        // TZ §15.1: dependent model definitions block connection deletion.
+        Assert.False(blocked.Success);
+        Assert.Contains("model definition", blocked.Error);
+
+        var delBackend = new DeleteLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var removed = await delBackend.HandleAsync(
+            new DeleteLocalModelBackendCommand(new DeleteLocalModelBackendRequest(created.Value!.Id, AccountA)),
+            TestContext.Current.CancellationToken);
+        Assert.True(removed.Success, removed.Error);
+
+        var allowed = await del.HandleAsync(
+            new DeleteAgentProviderConnectionCommand(new DeleteAgentProviderConnectionRequest(AccountA, connection)),
+            TestContext.Current.CancellationToken);
+        Assert.True(allowed.Success, allowed.Error);
     }
 
     [Fact]
@@ -301,7 +578,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     public async Task Delete_UnboundBackend_Ok()
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
-        var upsert = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var upsert = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
         var created = await upsert.HandleAsync(new UpsertLocalModelBackendCommand(
             new UpsertLocalModelBackendRequest(null, "solo", ModelBackendType.FreeToken, "cmd", 1024, 0, AccountA, null, false, null, "xai/grok-3")), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
@@ -347,7 +624,9 @@ public sealed class ModelBackendHandlerTests : IDisposable
             scopedDb, projectId, PipelineRole.Actor, Guid.NewGuid(), TestContext.Current.CancellationToken);
 
         Assert.Equal(backend.Id, session.ModelBackendId);
-        Assert.Equal("remote", session.ModelName);
+        // The daemon resolves the provider from the model string, so a remote session carries
+        // the provider/model reference, never the display name (TZ §15.4).
+        Assert.Equal("provider/model", session.ModelName);
         Assert.Null(session.LaunchSpec);
     }
 

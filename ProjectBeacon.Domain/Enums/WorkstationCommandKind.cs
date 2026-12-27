@@ -34,5 +34,6 @@ public enum WorkstationCommandKind
     ReleasePrepare,
     PublishRelease,
     CancelRunningCommand,
-    ProviderReadinessProbe
+    ProviderReadinessProbe,
+    DiscoverModels
 }

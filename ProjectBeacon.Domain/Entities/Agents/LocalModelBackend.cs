@@ -21,6 +21,8 @@ public class LocalModelBackend : Entity
     public Guid UserId { get; private set; }
     public string Note { get; private set; } = string.Empty;
     public string ProviderModelId { get; private set; } = string.Empty;
+    /// <summary>The provider connection this model definition is bound to (TZ §4.2). Null for LlamaCpp backends and for legacy rows that could not be matched unambiguously.</summary>
+    public Guid? ConnectionId { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
 
     // EF maps the JSON text backing; the ExtraFlags list view is ignored in the model.
@@ -54,7 +56,8 @@ public class LocalModelBackend : Entity
         IReadOnlyList<string>? extraFlags = null,
         bool concurrent = false,
         string? note = null,
-        string? providerModelId = null)
+        string? providerModelId = null,
+        Guid? connectionId = null)
     {
         var backend = Entity.New<LocalModelBackend>();
         backend.Name = name;
@@ -66,6 +69,7 @@ public class LocalModelBackend : Entity
         backend.UserId = userId;
         backend.Note = note?.Trim() ?? string.Empty;
         backend.ProviderModelId = providerModelId?.Trim() ?? string.Empty;
+        backend.ConnectionId = connectionId;
         backend.ExtraFlags = extraFlags ?? [];
         backend.UpdatedAt = DateTime.UtcNow;
         return backend;
@@ -80,7 +84,8 @@ public class LocalModelBackend : Entity
         IReadOnlyList<string>? extraFlags = null,
         bool concurrent = false,
         string? note = null,
-        string? providerModelId = null)
+        string? providerModelId = null,
+        Guid? connectionId = null)
     {
         Name = name;
         BackendType = backendType;
@@ -94,6 +99,8 @@ public class LocalModelBackend : Entity
             Note = note.Trim();
         if (providerModelId is not null)
             ProviderModelId = providerModelId.Trim();
+        if (connectionId is not null)
+            ConnectionId = connectionId;
         UpdatedAt = DateTime.UtcNow;
     }
 }

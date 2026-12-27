@@ -177,8 +177,83 @@
 <data name="AgentProviderApiKeyHint" xml:space="preserve">
     <value>可选。如果这台计算机已经登录，或要保留先前保存的密钥，请留空。</value>
   </data>
+<data name="AgentProviderDefaultBaseUrl" xml:space="preserve">
+    <value>默认基础 URL：</value>
+  </data>
+<data name="AgentProviderUrlRequired" xml:space="preserve">
+    <value>您自己的服务器需要基础 URL。</value>
+  </data>
+<data name="AgentProviderRemoveKey" xml:space="preserve">
+    <value>删除已保存的 API 密钥</value>
+  </data>
+<data name="AgentProviderResetUrl" xml:space="preserve">
+    <value>重置为默认值</value>
+  </data>
 <data name="AgentProviderConnectionSaved" xml:space="preserve">
     <value>已保存。如果 beacon client 正在运行，它会立即更新 AgentProvider。</value>
+  </data>
+<data name="AgentProviderConnectionName" xml:space="preserve">
+    <value>连接名称</value>
+  </data>
+<data name="AgentProviderConnectionNameHint" xml:space="preserve">
+    <value>在你的账户内唯一。默认为提供商 ID。</value>
+  </data>
+<data name="AgentProviderProtocol" xml:space="preserve">
+    <value>协议</value>
+  </data>
+<data name="AgentProviderProtocolOpenAi" xml:space="preserve">
+    <value>OpenAI 兼容</value>
+  </data>
+<data name="AgentProviderProtocolAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+<data name="AgentProviderExecutionLocation" xml:space="preserve">
+    <value>执行位置</value>
+  </data>
+<data name="AgentProviderLocationRemote" xml:space="preserve">
+    <value>远程端点</value>
+  </data>
+<data name="AgentProviderLocationManagedLocal" xml:space="preserve">
+    <value>本地托管 (llama-swap)</value>
+  </data>
+<data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
+    <value>Workstation 本地附加</value>
+  </data>
+<data name="AgentProviderWorkstation" xml:space="preserve">
+    <value>Workstation</value>
+  </data>
+<data name="AgentProviderWorkstationHint" xml:space="preserve">
+    <value>本地执行位置仅描述归属；Beacon 不会停止不属于它的进程。</value>
+  </data>
+<data name="AgentProviderWorkstationRequired" xml:space="preserve">
+    <value>本地连接必须指定 workstation。</value>
+  </data>
+<data name="AgentProviderEnabled" xml:space="preserve">
+    <value>已启用</value>
+  </data>
+<data name="AgentProviderDisabled" xml:space="preserve">
+    <value>已禁用</value>
+  </data>
+<data name="AgentProviderSaveChanges" xml:space="preserve">
+    <value>保存更改</value>
+  </data>
+<data name="AgentProviderConnection" xml:space="preserve">
+    <value>连接</value>
+  </data>
+<data name="AgentProviderConnectionAuto" xml:space="preserve">
+    <value>自动（按提供商匹配）</value>
+  </data>
+<data name="AgentProviderDiscoverModels" xml:space="preserve">
+    <value>发现模型</value>
+  </data>
+<data name="AgentProviderDiscoverNoWorkstation" xml:space="preserve">
+    <value>Discovery 在 workstation 上运行；请连接一台 workstation 或手动输入模型 ID。</value>
+  </data>
+<data name="AgentProviderDiscoveredModels" xml:space="preserve">
+    <value>发现的模型</value>
+  </data>
+<data name="AgentProviderNoDiscoveredModels" xml:space="preserve">
+    <value>端点未返回模型。请手动输入模型 ID。</value>
   </data>
 <data name="NoAgentProviderConnections" xml:space="preserve">
     <value>还没有连接。</value>
@@ -2453,6 +2528,15 @@
   </data>
   <data name="ProviderModelIdHint" xml:space="preserve">
     <value>请使用 provider/model 格式，例如 xai/grok-3 或 anthropic/claude-sonnet-4-5。</value>
+  </data>
+  <data name="ProviderModelIdHintConnected" xml:space="preserve">
+    <value>所选连接决定提供商；只需简短的模型 ID，例如 grok-3。</value>
+  </data>
+  <data name="Connection" xml:space="preserve">
+    <value>连接</value>
+  </data>
+  <data name="AgentModelUnlinked" xml:space="preserve">
+    <value>未绑定连接</value>
   </data>
   <data name="TaskAttachmentsTitle" xml:space="preserve">
     <value>附件</value>

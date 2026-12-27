@@ -62,9 +62,15 @@ public sealed class ManualSessionSpawner : ISessionSpawner
     private SpawnedSession SessionFrom(LocalModelBackend backend)
     {
         // FreeToken and OpenAI-compatible models are addressed through provider/model IDs.
-        // They must never be converted into a llama-swap process command.
+        // They must never be converted into a llama-swap process command, and the daemon
+        // resolves the provider from the string, so the display name is never the model ref.
         if (backend.BackendType != ModelBackendType.LlamaCpp)
-            return new SpawnedSession(backend.Id, backend.Name, null);
+        {
+            var modelRef = string.IsNullOrWhiteSpace(backend.ProviderModelId)
+                ? backend.Name
+                : backend.ProviderModelId.Trim();
+            return new SpawnedSession(backend.Id, modelRef, null);
+        }
 
         var port = _catalog.Port.ToString(CultureInfo.InvariantCulture);
         var command = backend.LaunchCommand.Replace("${PORT}", port, StringComparison.Ordinal);

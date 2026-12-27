@@ -6,6 +6,8 @@ using Domain.Enums;
 using Application.Runtime;
 /// <summary>
 /// One user-owned model backend, including whether it may stay resident with other models.
+/// ConnectionId/ConnectionName link a remote model to the provider connection that serves it;
+/// the connection descriptor fields are enum names and stay empty when no connection is linked.
 /// </summary>
 public record LocalModelBackendDto(
     Guid Id,
@@ -19,7 +21,13 @@ public record LocalModelBackendDto(
     DateTime? UpdatedAt,
     bool Concurrent = false,
     string Note = "",
-    string ProviderModelId = "");
+    string ProviderModelId = "",
+    string BaseUrl = "",
+    bool HasApiKey = false,
+    Guid? ConnectionId = null,
+    string ConnectionName = "",
+    string ConnectionProtocol = "",
+    string ConnectionExecutionLocation = "");
 /// <summary>
 /// A project pipeline role bound to a model backend.
 /// </summary>
@@ -53,6 +61,13 @@ public record ModelRegistryDto(
     IReadOnlyList<AgentTemplateDto> Templates);
 /// <summary>
 /// Create or update a backend. Id is null on create. Concurrent marks the resident group.
+/// A remote (non-LlamaCpp) backend with an explicit ConnectionId links to that owned connection
+/// and never rewrites its URL or credential; the ProviderModelId may then be the bare model id
+/// (the connection supplies the provider) or a legacy "provider/model" string that must match.
+/// Without a ConnectionId the legacy flow applies BaseUrl/ApiKey/ClearApiKey to the provider's
+/// connection in the same transaction (auto-created when missing, refused when ambiguous).
+/// An empty BaseUrl keeps the stored connection URL; a null/empty ApiKey keeps the stored cipher
+/// unless ClearApiKey removes it. LlamaCpp backends never carry a connection.
 /// </summary>
 public record UpsertLocalModelBackendRequest(
     Guid? Id,
@@ -65,7 +80,11 @@ public record UpsertLocalModelBackendRequest(
     IReadOnlyList<string>? ExtraFlags = null,
     bool Concurrent = false,
     string? Note = null,
-    string? ProviderModelId = null);
+    string? ProviderModelId = null,
+    string? BaseUrl = null,
+    string? ApiKey = null,
+    bool ClearApiKey = false,
+    Guid? ConnectionId = null);
 /// <summary>
 /// Command for upsert local model backend.
 /// </summary>

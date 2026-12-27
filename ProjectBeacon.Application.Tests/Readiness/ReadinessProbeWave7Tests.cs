@@ -346,11 +346,36 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
     }
 
     [Fact]
-    public async Task Run_EmptyBaseUrl_KeepsSynchronousIncompleteResult()
+    public async Task Run_EmptyBaseUrl_KnownProvider_ResolvesDefaultAndProbes()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        // A legacy row saved without a base URL: the known provider's built-in default resolves
+        // (TZ multi-provider §5.2), so the connection is fully configured and gets probed.
+        var connection = AgentProviderConnection.Create(
+            _ownerId, "openai", "gpt-test", null, "v2:cipher-placeholder");
+        _db.AgentProviderConnections.Add(connection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        SeedDevice(online: true);
+
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(run.Success, run.Error);
+        Assert.Equal(ReadinessStatus.Checking, run.Value!.Status);
+        var command = await _db.WorkstationCommands.SingleAsync(TestContext.Current.CancellationToken);
+        using var payload = System.Text.Json.JsonDocument.Parse(command.PayloadJson!);
+        Assert.Equal("https://api.openai.com/v1",
+            payload.RootElement.GetProperty("baseUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Run_EmptyBaseUrl_CustomProvider_KeepsSynchronousIncompleteResult()
     {
         var factory = HandlerSqlite.Factory(_connection);
         var connection = AgentProviderConnection.Create(
-            _ownerId, "openai", "gpt-test", null, "v2:cipher-placeholder");
+            _ownerId, "my-server", "gpt-test", null, "v2:cipher-placeholder");
         _db.AgentProviderConnections.Add(connection);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         SeedDevice(online: true);
@@ -364,6 +389,28 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
         Assert.Equal(ReadinessStatus.NotConfigured, run.Value!.Status);
         Assert.Equal(ReadinessReason.ConfigIncomplete, run.Value.Reason);
         Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Run_AnonymousCapableProvider_WithoutKey_ProbesWithoutCredentialGate()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        // Custom/local OpenAI-compatible endpoints may allow anonymous access: a missing key is
+        // not "credential missing" for them (TZ §3.2.4), the device probe decides.
+        var connection = AgentProviderConnection.Create(
+            _ownerId, "my-server", "llama-local", "https://provider.invalid/v1", null);
+        _db.AgentProviderConnections.Add(connection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        SeedDevice(online: true);
+
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(run.Success, run.Error);
+        Assert.Equal(ReadinessStatus.Checking, run.Value!.Status);
+        Assert.Single(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private void SeedCheckingRow(Guid connectionId)

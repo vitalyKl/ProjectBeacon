@@ -177,8 +177,83 @@
 <data name="AgentProviderApiKeyHint" xml:space="preserve">
     <value>Optional. Leer lassen, wenn dieser Computer bereits angemeldet ist oder ein früher gespeicherter Schlüssel bleiben soll.</value>
   </data>
+<data name="AgentProviderDefaultBaseUrl" xml:space="preserve">
+    <value>Standard-Basis-URL:</value>
+  </data>
+<data name="AgentProviderUrlRequired" xml:space="preserve">
+    <value>Für Ihren eigenen Server ist eine Basis-URL erforderlich.</value>
+  </data>
+<data name="AgentProviderRemoveKey" xml:space="preserve">
+    <value>Gespeicherten API-Schlüssel entfernen</value>
+  </data>
+<data name="AgentProviderResetUrl" xml:space="preserve">
+    <value>Auf Standard zurücksetzen</value>
+  </data>
 <data name="AgentProviderConnectionSaved" xml:space="preserve">
     <value>Gespeichert. Wenn beacon client läuft, aktualisiert er AgentProvider jetzt.</value>
+  </data>
+<data name="AgentProviderConnectionName" xml:space="preserve">
+    <value>Verbindungsname</value>
+  </data>
+<data name="AgentProviderConnectionNameHint" xml:space="preserve">
+    <value>Einzigartig für Ihr Konto. Standardmäßig die Provider-Kennung.</value>
+  </data>
+<data name="AgentProviderProtocol" xml:space="preserve">
+    <value>Protokoll</value>
+  </data>
+<data name="AgentProviderProtocolOpenAi" xml:space="preserve">
+    <value>OpenAI-kompatibel</value>
+  </data>
+<data name="AgentProviderProtocolAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
+<data name="AgentProviderExecutionLocation" xml:space="preserve">
+    <value>Ausführungsort</value>
+  </data>
+<data name="AgentProviderLocationRemote" xml:space="preserve">
+    <value>Remote-Endpoint</value>
+  </data>
+<data name="AgentProviderLocationManagedLocal" xml:space="preserve">
+    <value>Lokal verwaltet (llama-swap)</value>
+  </data>
+<data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
+    <value>Lokal an Workstation (angehängt)</value>
+  </data>
+<data name="AgentProviderWorkstation" xml:space="preserve">
+    <value>Workstation</value>
+  </data>
+<data name="AgentProviderWorkstationHint" xml:space="preserve">
+    <value>Lokale Ausführungsorte beschreiben nur die Zugehörigkeit; Beacon stoppt keine Prozesse, die ihm nicht gehören.</value>
+  </data>
+<data name="AgentProviderWorkstationRequired" xml:space="preserve">
+    <value>Eine lokale Verbindung muss eine Workstation benennen.</value>
+  </data>
+<data name="AgentProviderEnabled" xml:space="preserve">
+    <value>Aktiviert</value>
+  </data>
+<data name="AgentProviderDisabled" xml:space="preserve">
+    <value>Deaktiviert</value>
+  </data>
+<data name="AgentProviderSaveChanges" xml:space="preserve">
+    <value>Änderungen speichern</value>
+  </data>
+<data name="AgentProviderConnection" xml:space="preserve">
+    <value>Verbindung</value>
+  </data>
+<data name="AgentProviderConnectionAuto" xml:space="preserve">
+    <value>Automatisch (nach Provider)</value>
+  </data>
+<data name="AgentProviderDiscoverModels" xml:space="preserve">
+    <value>Modelle finden</value>
+  </data>
+<data name="AgentProviderDiscoverNoWorkstation" xml:space="preserve">
+    <value>Discovery läuft auf einer Workstation; schließen Sie eine an oder geben Sie die Modell-ID manuell ein.</value>
+  </data>
+<data name="AgentProviderDiscoveredModels" xml:space="preserve">
+    <value>Gefundene Modelle</value>
+  </data>
+<data name="AgentProviderNoDiscoveredModels" xml:space="preserve">
+    <value>Der Endpoint hat keine Modelle geliefert. Geben Sie die Modell-ID manuell ein.</value>
   </data>
 <data name="NoAgentProviderConnections" xml:space="preserve">
     <value>Noch keine Verbindungen.</value>
@@ -2445,6 +2520,15 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   </data>
   <data name="ProviderModelIdHint" xml:space="preserve">
     <value>Geben Sie eine Kennung im Format provider/model an, zum Beispiel xai/grok-3 oder anthropic/claude-sonnet-4-5.</value>
+  </data>
+  <data name="ProviderModelIdHintConnected" xml:space="preserve">
+    <value>Die ausgewählte Verbindung bestimmt den Provider; eine kurze Modell-ID wie grok-3 genügt.</value>
+  </data>
+  <data name="Connection" xml:space="preserve">
+    <value>Verbindung</value>
+  </data>
+  <data name="AgentModelUnlinked" xml:space="preserve">
+    <value>Keine Verbindung verknüpft</value>
   </data>
   <data name="TaskAttachmentsTitle" xml:space="preserve">
     <value>Anhänge</value>

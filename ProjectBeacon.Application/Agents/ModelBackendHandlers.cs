@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Agents;
 using Application.Common;
 using Application.Authorization;
 using Application.Devices;
+using Application.Security;
 using Domain.Enums;
 using Domain.Entities.Agents;
 using Domain.Entities.Projects;
@@ -78,9 +79,25 @@ internal static class ModelAccount
 
 internal static class ModelBackendMappers
 {
-    public static LocalModelBackendDto ToDto(LocalModelBackend backend) =>
+    public static LocalModelBackendDto ToDto(LocalModelBackend backend, AgentProviderConnection? connection = null) =>
         new(backend.Id, backend.Name, backend.BackendType, backend.LaunchCommand,
-            backend.ContextSize, backend.Ttl, backend.ExtraFlags, backend.UserId, backend.UpdatedAt, backend.Concurrent, backend.Note, backend.ProviderModelId);
+            backend.ContextSize, backend.Ttl, backend.ExtraFlags, backend.UserId, backend.UpdatedAt, backend.Concurrent, backend.Note, backend.ProviderModelId,
+            ConnectionBaseUrl(backend, connection),
+            connection is not null && !string.IsNullOrEmpty(connection.ApiKeyCipher),
+            connection?.Id,
+            connection?.Name ?? string.Empty,
+            connection?.Protocol.ToString() ?? string.Empty,
+            connection?.ExecutionLocation.ToString() ?? string.Empty);
+
+    private static string ConnectionBaseUrl(LocalModelBackend backend, AgentProviderConnection? connection)
+    {
+        if (connection is not null && !string.IsNullOrWhiteSpace(connection.BaseUrl))
+            return connection.BaseUrl;
+        if (backend.BackendType == ModelBackendType.LlamaCpp
+            || !ProviderConnectionDefaults.TrySplitProviderModel(backend.ProviderModelId, out var provider, out _))
+            return string.Empty;
+        return ProviderConnectionDefaults.DefaultBaseUrl(provider) ?? string.Empty;
+    }
 
     public static AgentTemplateDto ToDto(AgentTemplate template) =>
         new(template.Id, template.Name, template.Mode, template.SoloBackendId,
@@ -96,8 +113,13 @@ internal static class ModelBackendMappers
 public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocalModelBackendCommand, Result<LocalModelBackendDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly ISecretProtector _secrets;
 
-    public UpsertLocalModelBackendHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public UpsertLocalModelBackendHandler(IBeaconDbFactory dbFactory, ISecretProtector secrets)
+    {
+        _dbFactory = dbFactory;
+        _secrets = secrets;
+    }
 
     public async Task<Result<LocalModelBackendDto>> HandleAsync(UpsertLocalModelBackendCommand command, CancellationToken ct = default)
     {
@@ -114,10 +136,16 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
             if (string.IsNullOrWhiteSpace(launch) || launch.Length > 1000)
                 return Result.Failure<LocalModelBackendDto>("LaunchCommand is required (max 1000 characters).");
         }
-        else if (providerModelId.Length == 0 || providerModelId.Length > 200 || !providerModelId.Contains('/'))
+        else if (providerModelId.Length == 0 || providerModelId.Length > 200
+            || (!ProviderConnectionDefaults.TrySplitProviderModel(providerModelId, out _, out _)
+                && !ProviderConnectionDefaults.IsValidModelId(providerModelId)))
         {
             return Result.Failure<LocalModelBackendDto>("Provider model id is required, like xai/grok-3.");
         }
+        var baseUrl = request.BaseUrl?.Trim() ?? string.Empty;
+        if (request.BackendType != ModelBackendType.LlamaCpp && baseUrl.Length > 0
+            && !ProviderConnectionDefaults.IsValidBaseUrl(baseUrl))
+            return Result.Failure<LocalModelBackendDto>("Base URL must be an absolute HTTP(S) URL (max 500 characters).");
         if ((request.Note?.Length ?? 0) > 2000)
             return Result.Failure<LocalModelBackendDto>("Note is too long (max 2000 characters).");
         if (request.ContextSize < 0 || request.Ttl < 0)
@@ -127,25 +155,123 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
             return Result.Failure<LocalModelBackendDto>(ModelAccount.Unresolved);
 
         await using var db = _dbFactory.CreateDbContext();
+        // A remote backend resolves the provider connection that serves it (TZ §4.2): an
+        // explicit ConnectionId links directly and the connection keeps owning its URL and
+        // credential; the legacy provider/model string resolves by provider key and is never
+        // guessed when several connections share that key (§4.3).
+        AgentProviderConnection? connection = null;
+        Guid? connectionId = null;
+        var effectiveProviderModelId = providerModelId;
+        if (request.BackendType == ModelBackendType.LlamaCpp)
+        {
+            if (request.ConnectionId is not null)
+                return Result.Failure<LocalModelBackendDto>(
+                    "LlamaCpp models are not bound to provider connections.", ErrorKind.Conflict);
+        }
+        else if (request.ConnectionId is { } requestedConnectionId)
+        {
+            connection = await db.AgentProviderConnections.FirstOrDefaultAsync(
+                c => c.Id == requestedConnectionId && c.UserId == request.UserId, ct);
+            if (connection is null)
+                return Result.Failure<LocalModelBackendDto>("Connection not found.", ErrorKind.NotFound);
+            if (!connection.Enabled)
+                return Result.Failure<LocalModelBackendDto>(
+                    $"Connection '{connection.Name}' is disabled.", ErrorKind.Conflict);
+            if (ProviderConnectionDefaults.TrySplitProviderModel(providerModelId, out var legacyProvider, out var legacyModel))
+            {
+                if (!string.Equals(legacyProvider, connection.ProviderId, StringComparison.OrdinalIgnoreCase))
+                    return Result.Failure<LocalModelBackendDto>(
+                        $"Model '{legacyProvider}/{legacyModel}' does not match connection '{connection.Name}' (provider '{connection.ProviderId}').");
+                effectiveProviderModelId = $"{connection.ProviderId}/{legacyModel}";
+            }
+            else if (ProviderConnectionDefaults.IsValidModelId(providerModelId))
+            {
+                // The connection already determines the provider; a bare id is the model part.
+                effectiveProviderModelId = $"{connection.ProviderId}/{providerModelId.Trim()}";
+            }
+            else
+            {
+                return Result.Failure<LocalModelBackendDto>("Provider model id is required, like xai/grok-3.");
+            }
+            connectionId = connection.Id;
+        }
+        else if (ProviderConnectionDefaults.TrySplitProviderModel(providerModelId, out var providerId, out var modelId))
+        {
+            var matches = await db.AgentProviderConnections
+                .Where(c => c.UserId == request.UserId && c.ProviderId == providerId)
+                .OrderBy(c => c.Name)
+                .ToListAsync(ct);
+            if (matches.Count > 1)
+                return Result.Failure<LocalModelBackendDto>(
+                    $"Multiple connections exist for provider '{providerId}'. Select one explicitly.", ErrorKind.Conflict);
+            if (matches.Count == 1 && !matches[0].Enabled)
+                return Result.Failure<LocalModelBackendDto>(
+                    $"Connection '{matches[0].Name}' is disabled.", ErrorKind.Conflict);
+            var upserted = await UpsertProviderConnectionAsync(
+                db, request.UserId, providerId, modelId, baseUrl, request.ApiKey, request.ClearApiKey,
+                matches.Count == 1 ? matches[0] : null, ct);
+            if (!upserted.Success)
+                return Result.Failure<LocalModelBackendDto>(upserted.Error!);
+            connection = upserted.Value!;
+            connectionId = connection.Id;
+        }
+
+        if (request.BackendType != ModelBackendType.LlamaCpp && connectionId is null)
+            return Result.Failure<LocalModelBackendDto>(
+                "Provider model id must use provider/model format, or select a connection.", ErrorKind.Conflict);
+
         if (request.Id is { } id)
         {
             var existing = await db.LocalModelBackends.FirstOrDefaultAsync(b => b.Id == id && b.UserId == request.UserId, ct);
             if (existing is null)
                 return Result.Failure<LocalModelBackendDto>("Model backend not found.", ErrorKind.NotFound);
-            existing.Update(name, request.BackendType, launch, request.ContextSize, request.Ttl, request.ExtraFlags, request.Concurrent, request.Note, providerModelId);
+            existing.Update(name, request.BackendType, launch, request.ContextSize, request.Ttl, request.ExtraFlags, request.Concurrent, request.Note, effectiveProviderModelId, connectionId);
             await DesiredState.BumpUserAsync(db, request.UserId, ct);
             await DesiredState.BumpUserProjectsAsync(db, request.UserId, ct);
             await db.SaveChangesAsync(ct);
-            return Result.Ok(ModelBackendMappers.ToDto(existing));
+            return Result.Ok(ModelBackendMappers.ToDto(existing, connection));
         }
 
         var backend = LocalModelBackend.Create(name, request.BackendType, launch,
-            request.ContextSize, request.Ttl, request.UserId, request.ExtraFlags, request.Concurrent, request.Note, providerModelId);
+            request.ContextSize, request.Ttl, request.UserId, request.ExtraFlags, request.Concurrent, request.Note, effectiveProviderModelId, connectionId);
         db.LocalModelBackends.Add(backend);
         await DesiredState.BumpUserAsync(db, request.UserId, ct);
         await DesiredState.BumpUserProjectsAsync(db, request.UserId, ct);
         await db.SaveChangesAsync(ct);
-        return Result.Ok(ModelBackendMappers.ToDto(backend));
+        return Result.Ok(ModelBackendMappers.ToDto(backend, connection));
+    }
+
+    private async Task<Result<AgentProviderConnection>> UpsertProviderConnectionAsync(
+        IBeaconDb db, Guid userId, string providerId, string modelId,
+        string baseUrl, string? apiKey, bool clearApiKey,
+        AgentProviderConnection? existing, CancellationToken ct)
+    {
+        var explicitBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? null : baseUrl.Trim();
+        var cipher = clearApiKey
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(apiKey) ? null : _secrets.Seal(apiKey.Trim());
+        if (existing is null)
+        {
+            // Create: explicit URL wins, a known provider falls back to its default, a custom
+            // provider must supply one (TZ §5.2) — never store an unusable empty URL.
+            var effectiveBaseUrl = explicitBaseUrl ?? ProviderConnectionDefaults.DefaultBaseUrl(providerId);
+            if (string.IsNullOrWhiteSpace(effectiveBaseUrl))
+                return Result.Failure<AgentProviderConnection>(
+                    $"Base URL is required for provider '{providerId}'. Set one in the model settings or in Settings → Provider connections.");
+            var created = AgentProviderConnection.Create(userId, providerId, modelId, effectiveBaseUrl, cipher ?? string.Empty);
+            db.AgentProviderConnections.Add(created);
+            return Result.Ok(created);
+        }
+
+        // Update: editing a model must not rewrite the connection's default model, and an empty
+        // URL field never overwrites the stored one; a legacy empty URL is healed with the
+        // provider default when one exists.
+        var resolvedBaseUrl = explicitBaseUrl
+            ?? (string.IsNullOrWhiteSpace(existing.BaseUrl)
+                ? ProviderConnectionDefaults.DefaultBaseUrl(providerId)
+                : existing.BaseUrl);
+        existing.Update(existing.ModelId, resolvedBaseUrl, cipher);
+        return Result.Ok(existing);
     }
 }
 /// <summary>
@@ -307,10 +433,19 @@ public sealed class GetModelRegistryHandler : ICommandHandler<GetModelRegistryCo
         var bindings = ModelProjectScope.TryGet(db, out _)
             ? await db.RoleBindings.OrderBy(r => r.Role).ToListAsync(ct)
             : [];
+        // The model's own ConnectionId decides which connection describes it; provider-key
+        // matching is gone, so several connections per provider never collide for display.
+        var connectionsById = (await db.AgentProviderConnections
+                     .Where(c => c.UserId == command.UserId)
+                     .ToListAsync(ct))
+            .ToDictionary(c => c.Id);
 
         return Result.Ok(new ModelRegistryDto(
             command.UserId,
-            backends.Select(ModelBackendMappers.ToDto).ToList(),
+            backends.Select(backend => backend.ConnectionId is { } connectionId
+                && connectionsById.TryGetValue(connectionId, out var connection)
+                    ? ModelBackendMappers.ToDto(backend, connection)
+                    : ModelBackendMappers.ToDto(backend)).ToList(),
             bindings.Select(ModelBackendMappers.ToDto).ToList(),
             templates.Select(ModelBackendMappers.ToDto).ToList()));
     }
