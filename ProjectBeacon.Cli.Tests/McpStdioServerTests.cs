@@ -207,7 +207,7 @@ public sealed class McpStdioServerTests
                 {
                     id = subtaskId.ToString("D"),
                     status = "InProgress",
-                    allowedMcpTools = new[] { "read_file", "hash_file", "task_attach_file" },
+                    allowedMcpTools = new[] { "read_file", "hash_file", "task_attach_file", "context_compile", "export_agents_md" },
                     allowedPaths = new[] { "src" }
                 }
             }
@@ -277,6 +277,36 @@ public sealed class McpStdioServerTests
                     arguments = new { path = "outside.txt" }
                 }
             }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 5,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "context_compile",
+                    arguments = new
+                    {
+                        taskId,
+                        repoId = projectId,
+                        path = "outside.txt",
+                        budgetTokens = 1024,
+                        includeTreeCapsule = false,
+                        includeChangedScope = false
+                    }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 6,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "export_agents_md",
+                    arguments = new { path = "outside.txt" }
+                }
+            }));
             input.Position = 0;
             using var output = new MemoryStream();
 
@@ -284,17 +314,19 @@ public sealed class McpStdioServerTests
 
             output.Position = 0;
             var frames = await ReadAllFramesAsync(output);
-            Assert.Equal(4, frames.Count);
+            Assert.Equal(6, frames.Count);
             var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
             var toolsJson = listResponse["result"]!["tools"]!.ToJsonString();
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
             Assert.Contains("hash_file", toolsJson, StringComparison.Ordinal);
             Assert.Contains("task_attach_file", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("context_compile", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("export_agents_md", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("get_task", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("write_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("task_pipeline_status", toolsJson, StringComparison.Ordinal);
 
-            foreach (var callId in new[] { 2, 3, 4 })
+            foreach (var callId in new[] { 2, 3, 4, 5, 6 })
             {
                 var callResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == callId);
                 Assert.True(callResponse["result"]?["isError"]?.GetValue<bool>());
@@ -303,6 +335,9 @@ public sealed class McpStdioServerTests
                 Assert.DoesNotContain("must remain unread", errorText, StringComparison.Ordinal);
             }
             Assert.Contains(requestPaths, requestPath => requestPath == $"/v1/tasks/{taskId:D}/pipeline");
+            Assert.DoesNotContain(requestPaths, requestPath => requestPath == $"/v1/projects/{projectId:D}/context/compile");
+            Assert.DoesNotContain(requestPaths, requestPath => requestPath.StartsWith("/v1/projects/", StringComparison.Ordinal)
+                && requestPath.Contains("/context/export/agents-md", StringComparison.Ordinal));
         }
         finally
         {
