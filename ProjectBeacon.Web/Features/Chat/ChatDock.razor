@@ -119,7 +119,7 @@
                     PhaseColor="Color.Info"
                     @bind-Draft="_draft"
                     Busy="_busy"
-                    CanQuickSend="@(_session.Status != ChatSessionStatus.Streaming)"
+                    CanQuickSend="@(_session.Status != ChatSessionStatus.Streaming && !IsTaskContextUnavailable)"
                     Send="Send" />
                 }
             }
@@ -360,6 +360,13 @@
             || !Guid.TryParse(segments[1], out var taskId))
             return;
         _routeTaskContextRequested = true;
+        // A task-bound session from the previous route must never be shown under a
+        // different task. A free chat can remain selected as explicit transient context.
+        if (_session?.TaskId is { } selectedTaskId && selectedTaskId != taskId)
+        {
+            _session = null;
+            _parts = [];
+        }
         try
         {
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
@@ -367,18 +374,27 @@
             {
                 _routeContextErrorMessage = Notifications.FormatFailure(
                     task, L["Tasks"].Value, L["Load"].Value, new { TaskId = taskId, Resource = "chat context" });
+                _session = null;
+                _parts = [];
                 return;
             }
 
             if (task.Value is null)
             {
                 _routeContextErrorMessage = L["ChatTaskContextUnavailable"].Value;
+                _session = null;
+                _parts = [];
                 return;
             }
 
             _contextTaskId = task.Value.Id;
             _contextTaskTitle = task.Value.Title;
             _contextPageLabel = $"{L["TaskDetail"].Value}: {task.Value.Title}";
+            if (_session?.TaskId is { } selectedTaskId && selectedTaskId != task.Value.Id)
+            {
+                _session = null;
+                _parts = [];
+            }
         }
         catch (Exception exception)
         {
@@ -389,6 +405,8 @@
             _routeContextErrorMessage = Notifications.FormatDiagnosticMessage(
                 "ChatTaskContextUnavailable",
                 diagnosticId);
+            _session = null;
+            _parts = [];
         }
 
         return;
@@ -444,18 +462,33 @@
     private async Task Open()
     {
         _open = true;
+        if (IsTaskContextUnavailable)
+        {
+            _session = null;
+            _parts = [];
+            return;
+        }
+
         await ReloadSessions();
-        // Quick access follows the most recently active conversation. A task page adds
-        // transient page context but must not hide or silently rebind an existing free chat.
-        // Task-bound sessions are created explicitly through CreateNewChat.
-        _session = _sessions.FirstOrDefault();
+        if (_contextTaskId is { } taskId)
+        {
+            // Prefer a conversation permanently bound to this task. A free project chat
+            // remains available as transient page context, but another task's chat is not.
+            _session = _sessions.FirstOrDefault(session => session.TaskId == taskId)
+                ?? _sessions.FirstOrDefault(session => session.TaskId is null);
+        }
+        else
+        {
+            _session = _sessions.FirstOrDefault();
+        }
+
         if (_session is not null)
             await ReloadParts();
     }
 
     private async Task Send()
     {
-        if (_session is null || string.IsNullOrWhiteSpace(_draft))
+        if (IsTaskContextUnavailable || _session is null || string.IsNullOrWhiteSpace(_draft))
             return;
         _busy = true;
         _failed = false;
