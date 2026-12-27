@@ -277,7 +277,8 @@ internal sealed record NativeAgentModelStepResult(
     IReadOnlyList<NativeToolCallAccumulator> ToolCalls,
     string FinishReason,
     long FirstTokenAt,
-    bool EmittedContent);
+    bool EmittedContent,
+    double GenerationSeconds = 0);
 
 
 

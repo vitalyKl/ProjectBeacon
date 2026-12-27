@@ -66,6 +66,7 @@ internal sealed class NativeAgentModelStepRunner(
         var finishReason = "stop";
         var requestCompleted = false;
         var contextOverflowRetryUsed = false;
+        var generationSeconds = 0d;
 
         for (var attempt = 1; attempt <= MaxAttempts && !requestCompleted; attempt++)
         {
@@ -81,14 +82,18 @@ internal sealed class NativeAgentModelStepRunner(
             async Task StreamProviderAttemptAsync()
             {
                 var provider = createProvider();
-                await foreach (var item in provider.StreamAsync(request, ct))
+                var attemptFirstOutputAt = 0L;
+                try
                 {
+                    await foreach (var item in provider.StreamAsync(request, ct))
+                    {
                     ct.ThrowIfCancellationRequested();
                     switch (item.Kind)
                     {
                         case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
+                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
                             markFirstOutput();
-                            firstTokenAt = firstTokenAt == 0 ? Stopwatch.GetTimestamp() : firstTokenAt;
+                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
                             stepEmittedContent = true;
                             emittedContent = true;
                             stepText.Append(item.Text);
@@ -98,8 +103,9 @@ internal sealed class NativeAgentModelStepRunner(
                             break;
 
                         case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
                             markFirstOutput();
-                            firstTokenAt = firstTokenAt == 0 ? Stopwatch.GetTimestamp() : firstTokenAt;
+                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
                             stepEmittedContent = true;
                             emittedContent = true;
                             await _appendDelta(
@@ -134,7 +140,9 @@ internal sealed class NativeAgentModelStepRunner(
                             break;
 
                         case ChatProviderEventKind.ToolCallDelta:
+                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
                             markFirstOutput();
+                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
                             stepEmittedContent = true;
                             emittedContent = true;
                             var index = item.ToolIndex ?? 0;
@@ -145,6 +153,16 @@ internal sealed class NativeAgentModelStepRunner(
                             }
                             accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
                             break;
+                    }
+                    }
+                }
+                finally
+                {
+                    if (attemptFirstOutputAt > 0)
+                    {
+                        var elapsed = Stopwatch.GetElapsedTime(attemptFirstOutputAt).TotalSeconds;
+                        if (double.IsFinite(elapsed) && elapsed > 0)
+                            generationSeconds += elapsed;
                     }
                 }
             }
@@ -215,7 +233,8 @@ internal sealed class NativeAgentModelStepRunner(
             toolCalls.Values.ToArray(),
             finishReason,
             firstTokenAt,
-            emittedContent);
+            emittedContent,
+            generationSeconds);
     }
 
     private static bool IsRetryable(Exception ex) =>
