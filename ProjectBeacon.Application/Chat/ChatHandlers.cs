@@ -538,6 +538,9 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
             return Result.Failure<ChatSessionDto>("Question already answered.");
         if (string.IsNullOrWhiteSpace(session.ExternalSessionId))
             return Result.Failure<ChatSessionDto>("Chat session has no device session yet.");
+        if (session.Status != ChatSessionStatus.Streaming)
+            return Result.Failure<ChatSessionDto>(
+                "Chat session is no longer waiting for input.", ErrorKind.Conflict);
 
         // Claim this one-shot form with a compare-and-set update. Two requests can both
         // read the unanswered transcript part before either one writes it; matching the
@@ -547,12 +550,23 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         body["answer"] = answer.DeepClone();
         var answeredBody = body.ToJsonString();
         var claimed = await db.ChatParts
-            .Where(part => part.Id == question.Id && part.Body == originalBody)
+            .Where(part => part.Id == question.Id && part.Body == originalBody
+                && db.ChatSessions.Any(active =>
+                    active.Id == session.Id && active.Status == ChatSessionStatus.Streaming))
             .ExecuteUpdateAsync(update => update
                 .SetProperty(part => part.Body, answeredBody)
                 .SetProperty(part => part.Complete, true), ct);
         if (claimed == 0)
-            return Result.Failure<ChatSessionDto>("Question already answered.", ErrorKind.Conflict);
+        {
+            var currentStatus = await db.ChatSessions.AsNoTracking()
+                .Where(active => active.Id == session.Id)
+                .Select(active => (ChatSessionStatus?)active.Status)
+                .FirstOrDefaultAsync(ct);
+            return currentStatus != ChatSessionStatus.Streaming
+                ? Result.Failure<ChatSessionDto>(
+                    "Chat session is no longer waiting for input.", ErrorKind.Conflict)
+                : Result.Failure<ChatSessionDto>("Question already answered.", ErrorKind.Conflict);
+        }
 
         Result<WorkstationCommandDto> queued;
         try
