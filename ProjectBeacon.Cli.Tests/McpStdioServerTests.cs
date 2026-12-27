@@ -228,6 +228,7 @@ public sealed class McpStdioServerTests
     {
         var taskId = Guid.NewGuid();
         var projectId = Guid.NewGuid();
+        var subtaskId = Guid.NewGuid();
         var env = McpEnvironment.Of(
             ("BEACON_API_URL", "https://beacon.test/"),
             ("BEACON_API_TOKEN", "test-token"),
@@ -240,7 +241,19 @@ public sealed class McpStdioServerTests
                 && request.RequestUri?.PathAndQuery == $"/v1/tasks/{taskId:D}/pipeline")
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("""{"unexpected":[]}""", Encoding.UTF8, "application/json")
+                    Content = new StringContent(JsonSerializer.Serialize(new
+                    {
+                        subtasks = new[]
+                        {
+                            new
+                            {
+                                id = subtaskId.ToString("D"),
+                                status = "InProgress",
+                                allowedMcpTools = new[] { "read_file" },
+                                allowedPaths = "not-an-array"
+                            }
+                        }
+                    }), Encoding.UTF8, "application/json")
                 };
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }))
@@ -257,10 +270,11 @@ public sealed class McpStdioServerTests
         try
         {
             using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
             WriteFrame(input, JsonSerializer.Serialize(new
             {
                 jsonrpc = "2.0",
-                id = 1,
+                id = 2,
                 method = "tools/call",
                 @params = new
                 {
@@ -274,7 +288,11 @@ public sealed class McpStdioServerTests
             await McpStdioServer.RunAsync(root, input, output, api, env);
 
             output.Position = 0;
-            var response = Assert.Single(await ReadAllFramesAsync(output));
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(2, frames.Count);
+            var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
+            Assert.Empty(listResponse["result"]!["tools"]!.AsArray());
+            var response = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 2);
             Assert.True(response["result"]?["isError"]?.GetValue<bool>());
             var message = ContentText(response);
             Assert.Contains("pipeline scope could not be loaded", message, StringComparison.Ordinal);
