@@ -118,11 +118,11 @@
                         }
                         else if (f.Type == "number")
                         {
-                            <MudNumericField T="double?" Value="GetNumber(f.Key)" ValueChanged="v => SetNumber(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudNumericField T="double?" Value="GetNumber(f.Key)" ValueChanged="v => SetNumber(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Number" />
                         }
                         else if (f.Type == "integer")
                         {
-                            <MudNumericField T="long?" Value="GetInteger(f.Key)" ValueChanged="v => SetInteger(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" Step="1" />
+                            <MudNumericField T="long?" Value="GetInteger(f.Key)" ValueChanged="v => SetInteger(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Number" Step="1" />
                         }
                         else if (f.Type == "boolean")
                         {
