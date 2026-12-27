@@ -18,14 +18,6 @@ public static partial class McpStdioServer
             env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(role) && hasBoundTask && !isInteractiveChat)
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
-        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat && hasBoundTask)
-        {
-            if (api is null)
-                return Result(id, new JsonObject { ["tools"] = new JsonArray() });
-            // Task binding has already been verified from the persisted ChatSession when
-            // the harness token was issued. Do not query or depend on pipeline state here.
-            return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, TaskBoundChatTools) });
-        }
         if (api is null || !hasBoundTask)
         {
             if (IsPipelineRole(role))
@@ -39,6 +31,16 @@ public static partial class McpStdioServer
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
 
         var allowlists = SubtaskScopeGuard.ParsePipeline(body);
+        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat)
+        {
+            // Apply the same active-subtask grant resolution used at call time. A single
+            // restricted InProgress subtask narrows both the advertised tools and paths;
+            // multiple restricted subtasks fail closed until the request names an explicit
+            // subtask, which a human chat session intentionally does not do implicitly.
+            var taskTools = FilterToolsByName(tools, TaskBoundChatTools);
+            var guardedTaskTools = SubtaskScopeGuard.FilterTools(taskTools, allowlists, explicitSubtaskId: null);
+            return Result(id, new JsonObject { ["tools"] = guardedTaskTools });
+        }
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, PipelineToolPolicy.ToolsForRole("Planner")) });
         if (string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
