@@ -45,6 +45,17 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
 
     [Fact]
+    public void TaskDetail_OffersChatBoundToTheCurrentTask()
+    {
+        var task = DbContext.Tasks.First();
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        var link = cut.Find($"a[href='/chat?taskId={task.Id:D}']");
+        Assert.Contains("Chat", link.TextContent);
+    }
+
+    [Fact]
     public void TaskDetail_SecondaryDetailsAreCollapsedUntilSelected()
     {
         var task = DbContext.Tasks.First();
