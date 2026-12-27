@@ -91,6 +91,58 @@ public sealed class MafChatClientTests
     }
 
     [Fact]
+    public async Task RefreshesChatTurnBudgetForEachMafProviderRequest()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new RecordingProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        var remainingSeconds = 600;
+        using var client = new MafChatClient(
+            providerSession,
+            contextBudget: null,
+            chatTurnRemainingSecondsProvider: () => remainingSeconds);
+        var options = new ChatOptions { Instructions = "Use only the supplied Beacon tools.", Tools = [new StubFunction()] };
+
+        var firstUpdates = new List<ChatResponseUpdate>();
+        await foreach (var update in client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "Inspect the project.")],
+            options,
+            TestContext.Current.CancellationToken))
+            firstUpdates.Add(update);
+
+        var firstBudget = Assert.IsType<string>(
+            provider.Requests[0].Messages[0]?["content"]?.GetValue<string>());
+        Assert.Contains("about 600 seconds remain", firstBudget, StringComparison.Ordinal);
+
+        var call = Assert.IsType<FunctionCallContent>(
+            Assert.Single(firstUpdates.SelectMany(update => update.Contents).OfType<FunctionCallContent>()));
+        remainingSeconds = 45;
+        var continuation = new ChatMessage[]
+        {
+            new(ChatRole.Assistant, new List<AIContent> { call }),
+            new(ChatRole.Tool, new List<AIContent>
+            {
+                new FunctionResultContent(call.CallId, """{"calls":[{"result":"ok"}]}""")
+            })
+        };
+        await foreach (var _ in client.GetStreamingResponseAsync(
+            continuation, options, TestContext.Current.CancellationToken))
+        {
+        }
+
+        var secondBudget = Assert.IsType<string>(
+            provider.Requests[1].Messages[0]?["content"]?.GetValue<string>());
+        Assert.Contains("about 45 seconds remain", secondBudget, StringComparison.Ordinal);
+        Assert.Contains("CHAT TURN DEADLINE", secondBudget, StringComparison.Ordinal);
+        Assert.DoesNotContain("about 600 seconds remain", secondBudget, StringComparison.Ordinal);
+        Assert.Equal(2, client.ReadMetrics().ProviderRequestCount);
+    }
+
+    [Fact]
     public async Task RuntimeTurnCancellationStopsProviderEvenWhenResponseEnumerationTokenIsNotCancelled()
     {
         await using var llama = new ClientLlamaSwap();
