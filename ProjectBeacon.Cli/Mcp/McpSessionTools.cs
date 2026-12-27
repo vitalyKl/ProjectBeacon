@@ -12,7 +12,7 @@ public static partial class McpStdioServer
     [
         Tool(McpToolNames.ModelBind, "Bind a pipeline role (planner, actor, review) to a local model backend. Requires Beacon API credentials and BEACON_PROJECT_ID.",
             Props(("role", "string", true), ("modelBackendId", "string", true))),
-        Tool(McpToolNames.ModelStatus, "Show local model backends, role bindings and llama-swap proxy status. Requires Beacon API credentials and BEACON_PROJECT_ID.",
+        Tool(McpToolNames.ModelStatus, "Show local model backends, role bindings and local model runtime status. Requires Beacon API credentials and BEACON_PROJECT_ID.",
             Props()),
         Tool(McpToolNames.TaskCreateSubtask, "Create a subtask on the session task; works only while the task pipeline is in the Planning or Executing stage. profile selects a built-in agent profile (explorer, implementer, bugfixer, test-writer, refactorer, docs-writer, build-config, verifier, knowledge-curator); optionalMcpTools requires profile. allowedMcpTools and optionalMcpTools are arrays of built-in tool names; allowedMcpTools can only narrow the profile's default grants and the API rejects expansion. allowedPaths is an array of safe repository-relative paths; some profiles require explicit allowedPaths or restrict them to their default subtree, and the error lists the allowed paths. wakePlannerAfter resumes the planner when this subtask completes.",
             Props(("instructions", "string", true), ("profile", "string", false), ("allowedMcpTools", "array", false), ("allowedPaths", "array", false), ("wakePlannerAfter", "boolean", false), ("optionalMcpTools", "array", false))),

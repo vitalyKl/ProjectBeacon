@@ -2,7 +2,7 @@ using ProjectBeacon.Application.Runtime;
 
 namespace ProjectBeacon.Web.Theme;
 /// <summary>
-/// Turns llama-swap status into Offline, Starting, Stopping, Busy, Degraded, Failed, or Ready.
+/// Turns local model runtime status into Offline, Starting, Stopping, Busy, Degraded, Failed, or Ready.
 /// </summary>
 public static class RuntimeHealth
 {

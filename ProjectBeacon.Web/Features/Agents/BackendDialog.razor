@@ -81,7 +81,7 @@
             @if (_type == ModelBackendType.LlamaCpp)
             {
                 @* TZ §5.1A: TTL, resident flags and process residency apply only to local
-                   llama-swap processes; remote endpoints never start or stop anything. *@
+                   local model processes; remote endpoints never start or stop anything. *@
                 <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
                 <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>

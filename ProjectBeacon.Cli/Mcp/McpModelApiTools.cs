@@ -17,9 +17,9 @@ internal static partial class McpApiTools
             () => Props(("modelBackendId", "string", true)), ModelDelete),
         new(McpToolNames.ModelUnbind, "Remove a pipeline role binding. role: planner, actor, review.",
             () => Props(("role", "string", true)), ModelUnbind),
-        new(McpToolNames.ProxyReload, "Ask the workstation to reload llama-swap.",
+        new(McpToolNames.ProxyReload, "Ask the workstation to reload the local model runtime.",
             () => Props(), (_, api, _, ct) => SendAsync(api, HttpMethod.Post, "v1/models/proxy/reload", new JsonObject(), ct)),
-        new(McpToolNames.ProxyUnload, "Ask the workstation to unload llama-swap.",
+        new(McpToolNames.ProxyUnload, "Ask the workstation to unload the local models.",
             () => Props(), (_, api, _, ct) => SendAsync(api, HttpMethod.Post, "v1/models/proxy/unload", new JsonObject(), ct))
     ];
 
