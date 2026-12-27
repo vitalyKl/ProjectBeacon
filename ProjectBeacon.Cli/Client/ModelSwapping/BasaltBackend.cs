@@ -198,7 +198,7 @@ public sealed class BasaltBackend : IModelBackend
                     }
                     _fsm.TryTransition(BackendState.Ready);
                     _readySince = DateTimeOffset.UtcNow;
-                    await ApplyMeasuredAsync(process, spec);
+                    await ApplyMeasuredAsync(process, spec, ct);
                     StartSupervision(spec);
                     Log?.Invoke($"{Name}: start OK {sw.ElapsedMilliseconds}ms");
                     return;
@@ -264,9 +264,16 @@ public sealed class BasaltBackend : IModelBackend
     public async Task<bool> HealthCheckAsync(CancellationToken ct)
     {
         var healthy = await IsModelLoadedAsync(ct);
-        if (healthy && _fsm.Current is BackendState.Starting or BackendState.Idle)
-            _fsm.TryTransition(BackendState.Ready);
-        else if (!healthy && _process is { HasExited: true } && _fsm.Current != BackendState.Idle)
+        if (healthy)
+        {
+            if (_fsm.Current is BackendState.Starting or BackendState.Idle)
+                _fsm.TryTransition(BackendState.Ready);
+            // The metrics endpoint answers while the model is loaded; refresh the measured
+            // footprint on every health pass so the status surfaces stay current.
+            ActualVramMb = await ReadActualVramMbAsync(ct);
+            VramFootprintMb = ActualVramMb > 0 ? ActualVramMb : EstimatedVramMb;
+        }
+        else if (_process is { HasExited: true } && _fsm.Current != BackendState.Idle)
         {
             var code = SafeExitCode(_process);
             if (code == RefusedConfigExitCode)
@@ -421,12 +428,59 @@ public sealed class BasaltBackend : IModelBackend
         VramFootprintMb = EstimatedVramMb;
     }
 
-    private async Task ApplyMeasuredAsync(Process process, RuntimeModelSpec spec)
+    private async Task ApplyMeasuredAsync(Process process, RuntimeModelSpec spec, CancellationToken ct)
     {
         WorkingSetMb = ReadWorkingSetMb(process);
         EstimatedVramMb = VramEstimate.FromSpec(spec);
-        ActualVramMb = 0;
-        VramFootprintMb = EstimatedVramMb;
+        ActualVramMb = await ReadActualVramMbAsync(ct).ConfigureAwait(false);
+        VramFootprintMb = ActualVramMb > 0 ? ActualVramMb : EstimatedVramMb;
+    }
+
+    /// <summary>
+    /// Basalt exposes the loaded-model VRAM through <c>/metrics?format=prometheus</c> as
+    /// <c>basalt_gpu_memory_used_bytes{gpu,name}</c> samples (docs: running.md). The samples
+    /// are summed across GPU labels; an unreachable or unparsable endpoint leaves the actual
+    /// measurement at 0 and the estimate in charge of the footprint (TZ §7.4).
+    /// </summary>
+    private async Task<long> ReadActualVramMbAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var response = await _http
+                .GetAsync($"http://127.0.0.1:{Port}/metrics?format=prometheus", ct)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return 0;
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var bytes = ParseGpuMemoryUsedBytes(body);
+            return bytes > 0 ? bytes / (1024 * 1024) : 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return 0;
+        }
+    }
+
+    internal static long ParseGpuMemoryUsedBytes(string prometheus)
+    {
+        const string metric = "basalt_gpu_memory_used_bytes";
+        long total = 0;
+        foreach (var raw in prometheus.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith(metric, StringComparison.Ordinal))
+                continue;
+            // The *_peak variants share the metric prefix; only the exact sample matches.
+            var afterName = line[metric.Length..];
+            if (afterName.Length > 0 && afterName[0] != '{' && afterName[0] != ' ')
+                continue;
+            var close = line.IndexOf('}');
+            var rest = close >= 0 ? line[(close + 1)..] : line[metric.Length..];
+            var value = rest.Trim().Split(' ')[0];
+            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var sample))
+                total += (long)sample;
+        }
+        return total;
     }
 
     private void ClearFootprint()

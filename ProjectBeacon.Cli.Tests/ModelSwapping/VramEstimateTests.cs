@@ -28,6 +28,29 @@ public sealed class VramEstimateTests
     }
 
     [Fact]
+    public void FromSpec_BasaltPackInExtraFlags_UsesFileSize()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "beacon-vram-" + Guid.NewGuid().ToString("N") + ".basalt");
+        try
+        {
+            File.WriteAllBytes(path, new byte[5 * 1024 * 1024]);
+            var spec = new RuntimeModelSpec("qwen", "basalt serve", 4096, 300, ["--model", path], Engine: RuntimeEngine.Basalt);
+            Assert.Equal(5, VramEstimate.FromSpec(spec));
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
+    public void FromSpec_ExtraFlagsIgnoredForNonBasaltEngines()
+    {
+        var spec = new RuntimeModelSpec("qwen", "llama-server", 4096, 300, ["--model", "missing.gguf"]);
+        Assert.Equal(4, VramEstimate.FromSpec(spec));
+    }
+
+    [Fact]
     public void ParseProcessMb_SumsMatchingPid()
     {
         var text = "12, 400\n99, 10\n12, 112\n";

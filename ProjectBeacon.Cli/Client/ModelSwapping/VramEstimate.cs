@@ -1,13 +1,17 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
-/// Estimates model memory in MiB from the gguf file size, or from context size divided by 1024 when the file is missing.
+/// Estimates model memory in MiB from the model file size (the gguf pack for llama.cpp, the
+/// .basalt pack for Basalt — resolved from the launch command, and for Basalt also from the
+/// extra flags), or from context size divided by 1024 when the file is missing. Strata packs
+/// are not locally resolvable, so Strata stays context-based (TZ §8.3).
 /// </summary>
 public static class VramEstimate
 {
     public static long FromSpec(RuntimeModelSpec spec)
     {
-        var file = ModelFile(spec.LaunchCommand);
+        var file = ModelFile(spec.LaunchCommand)
+            ?? (spec.Engine == RuntimeEngine.Basalt ? ModelFileFromFlags(spec.ExtraFlags) : null);
         if (file is not null && File.Exists(file))
         {
             var mb = new FileInfo(file).Length / (1024 * 1024);
@@ -44,11 +48,18 @@ public static class VramEstimate
     public static string? ModelFile(string? command)
     {
         var (_, args) = CommandLineSplit.Split(command);
-        for (var i = 0; i < args.Length; i++)
+        return ModelFileFromTokens(args);
+    }
+
+    internal static string? ModelFileFromFlags(IReadOnlyList<string> flags) => ModelFileFromTokens(flags);
+
+    private static string? ModelFileFromTokens(IReadOnlyList<string> tokens)
+    {
+        for (var i = 0; i < tokens.Count; i++)
         {
-            var token = args[i];
+            var token = tokens[i];
             if (token is "-m" or "--model")
-                return i + 1 < args.Length ? args[i + 1] : null;
+                return i + 1 < tokens.Count ? tokens[i + 1] : null;
             if (token.StartsWith("--model=", StringComparison.Ordinal))
                 return token["--model=".Length..];
         }

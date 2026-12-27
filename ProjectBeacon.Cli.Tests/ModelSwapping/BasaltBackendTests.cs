@@ -172,6 +172,46 @@ public sealed class BasaltBackendTests : IDisposable
     }
 
     [Fact]
+    public void ParseGpuMemoryUsedBytes_SumsExactSamplesOnly()
+    {
+        const string body = """
+        # HELP basalt_gpu_memory_used_bytes Used GPU memory.
+        # TYPE basalt_gpu_memory_used_bytes gauge
+        basalt_gpu_memory_used_bytes{gpu="0",name="NVIDIA GeForce RTX 5090"} 3145728
+        basalt_gpu_memory_used_bytes{gpu="1",name="NVIDIA GeForce RTX 4090"} 1048576
+        basalt_gpu_memory_used_bytes_peak 999999999
+        basalt_requests_running 3
+        basalt_requests_waiting{reason="queue"} 0
+        """;
+
+        Assert.Equal(4194304, BasaltBackend.ParseGpuMemoryUsedBytes(body));
+    }
+
+    [Fact]
+    public async Task HealthCheckAsync_MetricsDriveActualFirstFootprint()
+    {
+        var handler = new RoutingHandler();
+        var b = new BasaltBackend(handler) { Name = "test", Port = 8100, SkipRealProcess = true };
+        _backends.Add(b);
+        await b.StartAsync(Spec(), CancellationToken.None);
+        Assert.Equal(4, b.EstimatedVramMb);
+
+        handler.Responder = req => req.RequestUri!.AbsolutePath == "/health"
+            ? Json("""{"loaded":true}""")
+            : Text("basalt_gpu_memory_used_bytes{gpu=\"0\"} 2097152\n");
+        Assert.True(await b.HealthCheckAsync(CancellationToken.None));
+        Assert.Equal(2, b.ActualVramMb);
+        Assert.Equal(2, b.VramFootprintMb);
+
+        handler.Responder = req => req.RequestUri!.AbsolutePath == "/health"
+            ? Json("""{"loaded":true}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
+        Assert.True(await b.HealthCheckAsync(CancellationToken.None));
+        Assert.Equal(0, b.ActualVramMb);
+        Assert.Equal(4, b.VramFootprintMb);
+    }
+
+    [Fact]
     public async Task StartAsync_MissingPack_FaultsWithoutLaunching()
     {
         var b = new BasaltBackend { Name = "test", Port = 8100 };
@@ -196,4 +236,23 @@ public sealed class BasaltBackendTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(Responder());
     }
+
+    private sealed class RoutingHandler : HttpMessageHandler
+    {
+        public Func<HttpRequestMessage, HttpResponseMessage> Responder { get; set; } =
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(Responder(request));
+    }
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "application/json")
+    };
+
+    private static HttpResponseMessage Text(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "text/plain")
+    };
 }

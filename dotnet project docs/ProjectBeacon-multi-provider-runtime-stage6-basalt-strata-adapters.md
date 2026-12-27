@@ -183,9 +183,14 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 
 ### 3.5 Resource estimates (TZ §8.3)
 
-- `VramEstimate.FromSpec` becomes engine-aware: Basalt — pack file size (`.basalt`) when the
-  path resolves, else context-based; Strata — context-based (pack sizes are published but not
-  locally resolvable); actual metrics win whenever reported (existing actual-vs-est rule).
+- `VramEstimate.FromSpec` is engine-aware (6e): the model file resolves from the launch
+  command for every engine, and for Basalt also from the extra flags (the `--model` pack
+  convention); Strata stays context-based (pack sizes are published but not locally
+  resolvable); actual metrics win whenever reported (existing actual-vs-est rule).
+- Basalt metrics (6e): `BasaltBackend` reads `/metrics?format=prometheus`, sums the exact
+  `basalt_gpu_memory_used_bytes` samples (the `*_peak` variants are excluded), and refreshes
+  `ActualVramMb`/`VramFootprintMb` on every health pass. Strata has no confirmed metrics
+  source (§7 Q3): its actual measurement stays 0 and the estimate stays in charge.
 - Admission keeps using `TryAdmitAsync(ReservedExcept(name) + cost)`; the estimate is a
   forecast, never presented as a measurement (TZ §8.3).
 
@@ -198,8 +203,9 @@ that the docs do not confirm stays fail-closed and is listed in §7.
   CLI stub seams mirroring `SkipRealProcess`).
 - **6d** AttachedLocal: never-process-managed regression test, concurrency verification
   (existing scheduler behavior, no new mechanism — §3.4), status/UI labeling, tests.
-- **6e** Metrics + estimates: Basalt `/metrics` parsing, Strata status parsing, engine-aware
-  `VramEstimate`, admission tests.
+- **6e** Metrics + estimates: Basalt `/metrics` parsing, engine-aware `VramEstimate` (Basalt
+  pack from the extra flags), actual-vs-estimate footprint rule, tests. Strata metrics stay
+  fail-closed until a source is confirmed (§7 Q3).
 - **6f** Docs + acceptance: AGENTS.md pitfalls/commands, living docs where they describe the
   runtime, TZ §18 checklist verification, full test sweep.
 
@@ -215,8 +221,11 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 - [x] Engine-specific configuration parameters applied (Basalt config file; Strata launch
       flags; ExtraFlags pass-through for the rest — PLE/expert flags ride the pass-through
       until verified, §7 Q6).
-- [ ] Metrics and resource estimates reported; actual-vs-estimate labeling preserved. (6e)
-- [ ] Both engines participate in the shared queue and VRAM admission (TZ §18 exit). (6e)
+- [x] Metrics and resource estimates reported; actual-vs-estimate labeling preserved (6e —
+      Basalt `/metrics`; Strata estimate-only until §7 Q3 confirms a source).
+- [x] Both engines participate in the shared queue and VRAM admission (TZ §18 exit) — both
+      engines flow through the same tick/desired set, swap lock, and admission cost as
+      llama.cpp (6c/6e tests).
 - [x] Additive wire: pre-stage-6 clients unaffected (`Engine` defaults, legacy YAML unchanged).
 - [x] No user-machine paths hardcoded (TZ §7.5; config root comes from workstation settings);
       no invented lifecycle commands (§7 Q-list; Strata stop uses the engine's own contract).

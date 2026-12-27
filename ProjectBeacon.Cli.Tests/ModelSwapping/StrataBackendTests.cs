@@ -89,6 +89,8 @@ public sealed class StrataBackendTests : IDisposable
         Assert.Null(b.Error);
         Assert.Equal(32, b.EstimatedVramMb);
         Assert.Equal(b.EstimatedVramMb, b.VramFootprintMb);
+        // No confirmed metrics source yet (stage-6 design §7 Q3): the estimate stays in charge.
+        Assert.Equal(0, b.ActualVramMb);
     }
 
     [Fact]
