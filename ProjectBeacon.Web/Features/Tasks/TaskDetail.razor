@@ -26,9 +26,6 @@
 <PageTitle>@L["TaskDetail"]</PageTitle>
 
 <div class="beacon-task-page">
-
-
-
 @if (State.Loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" aria-label="@L["Loading"]" />
@@ -47,132 +44,379 @@ else
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@State.TaskLoadErrorMessage</MudAlert>
     }
+
     <TaskDetailPrelude RenderVersion="@State.RenderVersion" />
+
+    @if (State.Pipeline is { } pipeline)
+    {
+        <section class="beacon-task-pipeline-summary" aria-label="@L["Pipeline"]">
+            <div class="beacon-task-pipeline-summary-head">
+                <MudText Typo="Typo.subtitle2">@L["Pipeline"]</MudText>
+                <StatusChip Color="@PipelineStatusColor(pipeline.Stage)" Label="@PipelineStatusLabel(pipeline.Stage)" />
+            </div>
+            @if (pipeline.Stage is { } stage && stage is not TaskPipelineStage.None and not TaskPipelineStage.Cancelled)
+            {
+                <div class="beacon-task-stages" role="list">
+                    <div class="beacon-task-stage @PipelineStepClass(stage, 0)" role="listitem"
+                         aria-current="@(PipelineStepClass(stage, 0) == "is-current" ? "step" : null)">
+                        <span class="beacon-task-stage-mark" aria-hidden="true"></span>
+                        <span>@L["StagePlanning"]</span>
+                        <span class="beacon-task-stage-connector" aria-hidden="true"></span>
+                    </div>
+                    <div class="beacon-task-stage @PipelineStepClass(stage, 1)" role="listitem"
+                         aria-current="@(PipelineStepClass(stage, 1) == "is-current" ? "step" : null)">
+                        <span class="beacon-task-stage-mark" aria-hidden="true"></span>
+                        <span>@L["StageExecuting"]</span>
+                        <span class="beacon-task-stage-connector" aria-hidden="true"></span>
+                    </div>
+                    <div class="beacon-task-stage @PipelineStepClass(stage, 2)" role="listitem"
+                         aria-current="@(PipelineStepClass(stage, 2) == "is-current" ? "step" : null)">
+                        <span class="beacon-task-stage-mark" aria-hidden="true"></span>
+                        <span>@L["StageReviewing"]</span>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+
     <div class="beacon-task-grid">
-        @* The layout already supplies the main landmark; this column stays a
-           div so the page does not nest two mains (cold-review finding). *@
         <div class="beacon-task-main">
             <section class="beacon-task-workflow">
                 <header class="beacon-task-workflow-head">
                     <h2 class="mud-typography mud-typography-h6">@L["Work"]</h2>
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="beacon-task-work-actions">
-                        @if (State.Pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
-                        {
-                            <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
-                        }
-                        @if (State.Pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
-                                       Disabled="State.Busy">@L["CreateSubtask"]</MudButton>
-                        }
-                        @if (State.CanSubmitReviewVerdict && State.Pipeline?.Stage == TaskPipelineStage.Reviewing)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
-                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
-                                       Disabled="State.Busy">@L["ReopenSubtask"]</MudButton>
-                        }
-                        @if (State.IsAdmin && State.Pipeline?.Stage is TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Approved)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
-                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ForceClose))"
-                                       Disabled="State.Busy">@L["ForceClose"]</MudButton>
-                        }
-                    </MudStack>
+                    @if (State.Pipeline?.Sessions.Any(session => session.Status == SessionStatus.WaitingForUser) == true)
+                    {
+                        <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
+                    }
                 </header>
-                @if (State.Pipeline is { } activityPipeline && activityPipeline.Sessions.Any(s =>
-                    (s.Role is PipelineRole.Planner or PipelineRole.Review)
-                    && (s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed)))
-                {
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
-                        <MudText Typo="Typo.subtitle1">@L["TaskCurrentActivity"]</MudText>
-                        @foreach (var session in activityPipeline.Sessions
-                            .Where(s => (s.Role is PipelineRole.Planner or PipelineRole.Review)
-                                && (s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed))
-                            .OrderByDescending(s => s.LastActivityAt ?? s.LaunchedAt))
-                        {
-                            <PipelineActivityPanel TaskId="TaskId" Session="session" />
-                            @if (session.Status == SessionStatus.Failed)
-                            {
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => State.OnRetrySession(session))" Disabled="State.Busy">@L["RetrySession"]</MudButton>
-                            }
-                        }
-                    </MudPaper>
-                }
                 <TaskWorkPanel Phases="State.Phases" OpenPhaseId="State.OpenPhaseId" Pipeline="State.Pipeline" OnToggle="State.TogglePhase"
                                Busy="State.Busy" Preflight="State.Pipeline?.Preflight" OnStartActorSession="State.OnStartActorSession"
                                OnReportResult="@(subtask => State.OpenPipelineDialog(PipelineDialogMode.ReportResult, subtask))"
                                OnFailSubtask="@(subtask => State.OpenPipelineDialog(PipelineDialogMode.FailSubtask, subtask))"
                                OnCancelSubtask="State.OnCancelSubtask"
                                OnLaunchSession="State.OnLaunchSession" OnRetrySession="State.OnRetrySession" />
-                @if (State.Pipeline?.Stage is not null && State.Pipeline.Stage != TaskPipelineStage.None)
-                {
-                    <TaskPipelinePanel Pipeline="State.Pipeline" Busy="State.Busy"
-                                       CanManageLanding="@State.CanManageLanding"
-                                       OnRequestLanding="State.OnRequestLanding"
-                                       OnExecuteLanding="State.OnExecuteLanding"
-                                       OnRevertLanding="State.OnRevertLanding"
-                                       OnLaunch="State.OnLaunchSession" OnRetry="State.OnRetrySession" OnCancel="State.OnCancelPipelineSession" />
-                }
             </section>
         </div>
-        @* Named complementary landmark: the drawer aside and this one would
-           otherwise be two unnamed same-type landmarks (landmark-unique). *@
+
         <aside class="beacon-task-aside" aria-label="@L["TaskDetail"]">
-            <section class="beacon-panel beacon-surface-section">
+            <TaskStepsPanel Steps="State.Steps" CanManage="State.CanManageTaskSteps" Busy="State.Busy"
+                            @bind-StepTitle="State.StepTitle"
+                            OnAdd="State.OnAddStep" OnToggle="State.OnToggleStep" OnDelete="State.OnDeleteStep" />
+
+            <section class="beacon-panel beacon-surface-section beacon-task-activity">
                 <header class="beacon-ops-head">
-                    <div class="beacon-ops-title">@L["TaskDetail"]</div>
+                    <div class="beacon-ops-title">@L["RecentActivity"]</div>
                 </header>
                 <div class="beacon-ops-pad">
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
-                        <MudButton Variant="Variant.Text" OnClick="State.EditTask">@L["Edit"]</MudButton>
-                    </MudStack>
-                    @if (State.Task.Status == "Done" && State.Task.CompletedAt.HasValue)
+                    @if (State.Pipeline is { } activityPipeline && activityPipeline.Sessions.Count > 0)
                     {
-                        <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="State.Task.CompletedAt" Format="d" /></MudText>
+                        <div class="beacon-task-activity-list">
+                            @foreach (var session in activityPipeline.Sessions
+                                .OrderByDescending(item => item.LastActivityAt ?? item.LaunchedAt)
+                                .Take(3))
+                            {
+                                <div class="beacon-task-activity-item">
+                                    <div class="beacon-task-activity-head">
+                                        <strong>@SessionRoleLabel(session.Role)</strong>
+                                        <StatusChip Color="@SessionStatusColor(session.Status)" Label="@SessionStatusLabel(session.Status)" />
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(session.ModelName))
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@session.ModelName</MudText>
+                                    }
+                                    @if (session.LastActivityAt is { } lastActivity)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                            <LocalTime Value="lastActivity" Format="g" />
+                                        </MudText>
+                                    }
+                                    else if (session.LaunchedAt is { } launchedAt)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                            <LocalTime Value="launchedAt" Format="g" />
+                                        </MudText>
+                                    }
+                                    @if (session.Status == SessionStatus.Failed)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                                                   OnClick="@(() => State.OnRetrySession(session))" Disabled="State.Busy">
+                                            @L["RetrySession"]
+                                        </MudButton>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoRecentActivity"]</MudText>
                     }
                 </div>
             </section>
-                <TaskStepsPanel Steps="State.Steps" CanManage="State.CanManageTaskSteps" Busy="State.Busy"
-                 @bind-StepTitle="State.StepTitle"
-                 OnAdd="State.OnAddStep" OnToggle="State.OnToggleStep" OnDelete="State.OnDeleteStep" />
-                <TaskReviewNotesPanel Task="State.Task" OnSaved="State.Reload" />
         </aside>
     </div>
-    <MudTabs Rounded="true" ApplyEffectsToContainer="false" Class="mt-4 beacon-task-tabs">
-    <MudTabPanel Text="@L["Discussion"]">
-        <TaskDiscussionPanel Task="State.Task" OnSaved="State.Reload" />
-        <TaskAttachmentsPanel Task="State.Task" />
-    </MudTabPanel>
-    <MudTabPanel Text="@L["TaskAgentRequests"]">
-        @if (State.Pipeline is { } formsPipeline)
+
+    <section class="beacon-task-more" aria-label="@L["TaskDetail"]">
+        <nav class="beacon-task-details-nav" role="group" aria-label="@L["TaskDetail"]">
+            <MudButton Size="Size.Small" Variant="@DetailsSectionVariant("review")" Color="@DetailsSectionColor("review")"
+                       OnClick="@(() => ToggleDetailsSection("review"))"
+                       aria-expanded="@IsDetailsSectionOpen("review")" aria-controls="beacon-task-details-content"
+                       data-testid="task-details-review">
+                @L["Review"]
+            </MudButton>
+            <MudButton Size="Size.Small" Variant="@DetailsSectionVariant("discussion")" Color="@DetailsSectionColor("discussion")"
+                       OnClick="@(() => ToggleDetailsSection("discussion"))"
+                       aria-expanded="@IsDetailsSectionOpen("discussion")" aria-controls="beacon-task-details-content"
+                       data-testid="task-details-discussion">
+                @L["Discussion"]
+            </MudButton>
+            <MudButton Size="Size.Small" Variant="@DetailsSectionVariant("context")" Color="@DetailsSectionColor("context")"
+                       OnClick="@(() => ToggleDetailsSection("context"))"
+                       aria-expanded="@IsDetailsSectionOpen("context")" aria-controls="beacon-task-details-content"
+                       data-testid="task-details-context">
+                @L["Context"]
+            </MudButton>
+            <MudButton Size="Size.Small" Variant="@DetailsSectionVariant("pipeline")" Color="@DetailsSectionColor("pipeline")"
+                       OnClick="@(() => ToggleDetailsSection("pipeline"))"
+                       aria-expanded="@IsDetailsSectionOpen("pipeline")" aria-controls="beacon-task-details-content"
+                       data-testid="task-details-pipeline">
+                @L["Pipeline"]
+            </MudButton>
+        </nav>
+
+        @if (_openDetailsSection == "review")
         {
-            <PipelinePendingFormsPanel TaskId="TaskId" Sessions="formsPipeline.Sessions" />
+            <section class="beacon-task-details-content" id="beacon-task-details-content" data-testid="task-details-review-panel">
+                <div class="beacon-task-details-stack">
+                    <TaskReviewNotesPanel Task="State.Task" OnSaved="State.Reload" />
+                    <TaskProposalsPanel Proposals="ProposalsState.TaskProposals" Busy="State.Busy" OnRefresh="ProposalsState.ReloadTaskProposals" />
+                    <TaskAgentResultsPanel RenderVersion="@State.RenderVersion" />
+                    <TaskReviewersPanel RenderVersion="@State.RenderVersion" />
+                </div>
+            </section>
         }
-    </MudTabPanel>
-    <MudTabPanel Text="@L["Context"]">
-        <TaskContextPanel Task="State.Task" />
-    </MudTabPanel>
-    <MudTabPanel Text="@($"{L["TaskProposals"]} ({ProposalsState.TaskProposals.Count})")">
-    <TaskProposalsPanel Proposals="ProposalsState.TaskProposals" Busy="State.Busy" OnRefresh="ProposalsState.ReloadTaskProposals" />
-</MudTabPanel>
-    <MudTabPanel Text="@L["TaskAgentResults"]">
-        <TaskAgentResultsPanel RenderVersion="@State.RenderVersion" />
-    </MudTabPanel>
-    <MudTabPanel Text="@L["TaskWorkspace"]">
-        <TaskWorkspacePanel RenderVersion="@State.RenderVersion" />
-    </MudTabPanel>
-    <MudTabPanel Text="@L["Reviewers"]">
-        <TaskReviewersPanel RenderVersion="@State.RenderVersion" />
-    </MudTabPanel>
-    <MudTabPanel Text="@L["ContentHistory"]">
-        <TaskContentHistoryPanel Task="@(State.Task!)" Versions="ContentHistoryState.TaskContentHistory"
-                              ShowHistory="ContentHistoryState.ShowTaskContentHistory" Loading="ContentHistoryState.TaskHistoryLoading" Busy="State.Busy"
-                              OnLoad="ContentHistoryState.LoadTaskContentHistory" OnRestore="ContentHistoryState.RestoreTaskContentVersion" />
-    </MudTabPanel>
-    </MudTabs>
+        else if (_openDetailsSection == "discussion")
+        {
+            <section class="beacon-task-details-content" id="beacon-task-details-content" data-testid="task-details-discussion-panel">
+                <TaskDiscussionPanel Task="State.Task" OnSaved="State.Reload" />
+            </section>
+        }
+        else if (_openDetailsSection == "context")
+        {
+            <section class="beacon-task-details-content" id="beacon-task-details-content" data-testid="task-details-context-panel">
+                <div class="beacon-task-details-stack">
+                    <TaskContextPanel Task="State.Task" />
+                    <TaskAttachmentsPanel Task="State.Task" />
+                    <TaskWorkspacePanel RenderVersion="@State.RenderVersion" />
+                    <TaskContentHistoryPanel Task="@(State.Task!)" Versions="ContentHistoryState.TaskContentHistory"
+                                             ShowHistory="ContentHistoryState.ShowTaskContentHistory" Loading="ContentHistoryState.TaskHistoryLoading" Busy="State.Busy"
+                                             OnLoad="ContentHistoryState.LoadTaskContentHistory" OnRestore="ContentHistoryState.RestoreTaskContentVersion" />
+                </div>
+            </section>
+        }
+        else if (_openDetailsSection == "pipeline")
+        {
+            <section class="beacon-task-details-content" id="beacon-task-details-content" data-testid="task-details-pipeline-panel">
+                <div class="beacon-task-details-stack">
+                    @if (State.Pipeline is { } detailsPipeline)
+                    {
+                        <PipelinePendingFormsPanel TaskId="TaskId" Sessions="detailsPipeline.Sessions" />
+                        @if (detailsPipeline.Stage is not null && detailsPipeline.Stage != TaskPipelineStage.None)
+                        {
+                            <TaskPipelinePanel Pipeline="detailsPipeline" Busy="State.Busy"
+                                               CanManageLanding="@State.CanManageLanding"
+                                               OnRequestLanding="State.OnRequestLanding"
+                                               OnExecuteLanding="State.OnExecuteLanding"
+                                               OnRevertLanding="State.OnRevertLanding"
+                                               OnLaunch="State.OnLaunchSession" OnRetry="State.OnRetrySession" OnCancel="State.OnCancelPipelineSession" />
+                        }
+                        @foreach (var session in detailsPipeline.Sessions.Where(session =>
+                            (session.Role is PipelineRole.Planner or PipelineRole.Review)
+                            && (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed))
+                            .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
+                        {
+                            <PipelineActivityPanel TaskId="TaskId" Session="session" />
+                        }
+                    }
+                </div>
+            </section>
+        }
+    </section>
 }
 </div>
+
+@code {
+    [Parameter] public Guid TaskId { get; set; }
+
+    private string? _openDetailsSection;
+    private string? _openDetailsSection;
+
+    protected override void OnInitialized()
+    {
+        State.AttachPage(this);
+        State.Workspace = WorkspaceState;
+        State.Reviewers = ReviewersState;
+        State.Proposals = ProposalsState;
+        State.ContentHistory = ContentHistoryState;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.TaskId = TaskId;
+        State.RenderHook = () => InvokeAsync(StateHasChanged);
+        await State.InitializeAsync();
+    }
+
+    private void ToggleDetailsSection(string section) =>
+        _openDetailsSection = string.Equals(_openDetailsSection, section, StringComparison.Ordinal) ? null : section;
+
+    private bool IsDetailsSectionOpen(string section) =>
+        string.Equals(_openDetailsSection, section, StringComparison.Ordinal);
+
+    private Variant DetailsSectionVariant(string section) =>
+        IsDetailsSectionOpen(section) ? Variant.Outlined : Variant.Text;
+
+    private Color DetailsSectionColor(string section) =>
+        IsDetailsSectionOpen(section) ? Color.Primary : Color.Default;
+
+    private string SessionRoleLabel(PipelineRole role) => role switch
+    {
+        PipelineRole.Planner => L["RoleBindingPlanner"].Value,
+        PipelineRole.Actor => L["RoleBindingActor"].Value,
+        PipelineRole.Review => L["Review"].Value,
+        _ => role.ToString()
+    };
+
+    private string SessionStatusLabel(SessionStatus status) => L[status.ToString()].Value;
+
+    private static Color SessionStatusColor(SessionStatus status) => status switch
+    {
+        SessionStatus.Active => Color.Info,
+        SessionStatus.WaitingForUser => Color.Warning,
+        SessionStatus.Failed => Color.Error,
+        SessionStatus.Closed => Color.Success,
+        _ => Color.Default
+    };
+
+    private string PipelineStatusLabel(TaskPipelineStage? stage) => stage switch
+    {
+        TaskPipelineStage.Planning => L["StagePlanning"].Value,
+        TaskPipelineStage.Executing => L["StageExecuting"].Value,
+        TaskPipelineStage.ReopenedForRevision => L["StageReopenedForRevision"].Value,
+        TaskPipelineStage.Reviewing => L["StageReviewing"].Value,
+        TaskPipelineStage.Approved => L["StageApproved"].Value,
+        TaskPipelineStage.Closed => L["Closed"].Value,
+        TaskPipelineStage.Cancelled => L["StageCancelled"].Value,
+        _ => L["PipelineNotStarted"].Value
+    };
+
+    private static Color PipelineStatusColor(TaskPipelineStage? stage) => stage switch
+    {
+        TaskPipelineStage.Planning or TaskPipelineStage.Executing => Color.Info,
+        TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Reviewing => Color.Warning,
+        TaskPipelineStage.Approved or TaskPipelineStage.Closed => Color.Success,
+        TaskPipelineStage.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string PipelineStepClass(TaskPipelineStage stage, int step)
+    {
+        var currentStep = stage switch
+        {
+            TaskPipelineStage.Planning => 0,
+            TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision => 1,
+            TaskPipelineStage.Reviewing => 2,
+            TaskPipelineStage.Approved or TaskPipelineStage.Closed => 3,
+            _ => -1
+        };
+        if (currentStep > step)
+            return "is-complete";
+        return currentStep == step ? "is-current" : string.Empty;
+    }
+
+    private void ToggleDetailsSection(string section) =>
+        _openDetailsSection = string.Equals(_openDetailsSection, section, StringComparison.Ordinal) ? null : section;
+
+    private bool IsDetailsSectionOpen(string section) =>
+        string.Equals(_openDetailsSection, section, StringComparison.Ordinal);
+
+    private Variant DetailsSectionVariant(string section) =>
+        IsDetailsSectionOpen(section) ? Variant.Outlined : Variant.Text;
+
+    private Color DetailsSectionColor(string section) =>
+        IsDetailsSectionOpen(section) ? Color.Primary : Color.Default;
+
+    private string SessionRoleLabel(PipelineRole role) => role switch
+    {
+        PipelineRole.Planner => L["RoleBindingPlanner"].Value,
+        PipelineRole.Actor => L["RoleBindingActor"].Value,
+        PipelineRole.Review => L["Review"].Value,
+        _ => role.ToString()
+    };
+
+    private string SessionStatusLabel(SessionStatus status) => L[status.ToString()].Value;
+
+    private static Color SessionStatusColor(SessionStatus status) => status switch
+    {
+        SessionStatus.Active => Color.Info,
+        SessionStatus.WaitingForUser => Color.Warning,
+        SessionStatus.Failed => Color.Error,
+        SessionStatus.Closed => Color.Success,
+        _ => Color.Default
+    };
+
+    private string PipelineStatusLabel(TaskPipelineStage? stage) => stage switch
+    {
+        TaskPipelineStage.Planning => L["StagePlanning"].Value,
+        TaskPipelineStage.Executing => L["StageExecuting"].Value,
+        TaskPipelineStage.ReopenedForRevision => L["StageReopenedForRevision"].Value,
+        TaskPipelineStage.Reviewing => L["StageReviewing"].Value,
+        TaskPipelineStage.Approved => L["StageApproved"].Value,
+        TaskPipelineStage.Closed => L["Closed"].Value,
+        TaskPipelineStage.Cancelled => L["StageCancelled"].Value,
+        _ => L["PipelineNotStarted"].Value
+    };
+
+    private static Color PipelineStatusColor(TaskPipelineStage? stage) => stage switch
+    {
+        TaskPipelineStage.Planning or TaskPipelineStage.Executing => Color.Info,
+        TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Reviewing => Color.Warning,
+        TaskPipelineStage.Approved or TaskPipelineStage.Closed => Color.Success,
+        TaskPipelineStage.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string PipelineStepClass(TaskPipelineStage stage, int step)
+    {
+        var currentStep = stage switch
+        {
+            TaskPipelineStage.Planning => 0,
+            TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision => 1,
+            TaskPipelineStage.Reviewing => 2,
+            TaskPipelineStage.Approved or TaskPipelineStage.Closed => 3,
+            _ => -1
+        };
+
+        if (currentStep > step)
+            return "is-complete";
+        return currentStep == step ? "is-current" : string.Empty;
+    }
+
+    public void Dispose()
+    {
+        // The renderer disposes an outgoing page only after a successor has already
+        // initialized the shared state during the diff. Gating on ownership makes the
+        // predecessor's dispose a no-op on task-to-task navigation, while the last
+        // owner (navigation away from tasks, circuit end) still stops the poll and
+        // clears the hook.
+        if (State.DetachPage(this))
+        {
+            State.StopPolling();
+            State.RenderHook = null;
+        }
+    }
+}
+
 
 @code {
     [Parameter] public Guid TaskId { get; set; }

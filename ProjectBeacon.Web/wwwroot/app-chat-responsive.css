@@ -588,12 +588,6 @@
 }
 
 @media (max-width: 767.98px) {
-    .beacon-task-work-actions {
-        width: 100%;
-        margin-left: 0;
-        justify-content: flex-start;
-    }
-
     .beacon-task-subtask-head {
         flex-wrap: wrap;
     }
@@ -708,4 +702,43 @@
 .beacon-task-context-usage .beacon-budget-label > :last-child {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
+}
+
+
+.beacon-task-steps-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.beacon-task-steps-progress {
+    margin-bottom: var(--space-2);
+}
+
+.beacon-task-step-add {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-3);
+    border: var(--border-hairline) solid var(--color-border);
+    border-radius: var(--radius-small);
+    background: var(--color-surface-1);
+}
+
+.beacon-task-step-row {
+    min-width: 0;
+    padding-block: var(--space-1);
+}
+
+.beacon-task-step-row + .beacon-task-step-row {
+    border-top: var(--border-hairline) solid var(--color-border-subtle);
+}
+
+@media (max-width: 767.98px) {
+    .beacon-task-activity-head {
+        align-items: flex-start;
+    }
 }

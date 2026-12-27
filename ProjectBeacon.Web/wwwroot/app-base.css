@@ -302,94 +302,32 @@ body:has(.mud-layout:not(.control-layout)) {
     scrollbar-gutter: stable;
 }
 
-/* PB-55: the task page's bounded scroll regions shift on classic-scrollbar
-   platforms (Windows) when a scrollbar appears or disappears. Reserve the
-   gutter on each so the content width stays put. */
-.beacon-task-page > .beacon-task-hero,
-.beacon-task-page .beacon-task-main,
-.beacon-task-page .beacon-task-aside,
-.beacon-task-page > .mud-tabs .mud-tabs-panels,
-.beacon-task-prelude {
+/* Task Detail has one vertical scroll owner: the page content container. */
+.beacon-page-content:has(.beacon-task-page) {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
 
-/* Task detail keeps its work areas and tab content inside the viewport. */
-.beacon-page-content:has(.beacon-task-page) {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
 .beacon-task-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
+    display: block;
+    min-height: 100%;
+    overflow: visible;
+    padding-bottom: var(--space-8);
 }
 
-.beacon-task-page > .beacon-task-hero {
-    flex: 0 1 auto;
-    max-height: 34%;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.beacon-task-page > .beacon-task-grid {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
+.beacon-task-prelude,
 .beacon-task-page .beacon-task-main,
-.beacon-task-page .beacon-task-aside {
+.beacon-task-page .beacon-task-aside,
+.beacon-task-page .beacon-task-details-content {
     min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    max-height: none;
+    overflow: visible;
 }
 
-.beacon-task-page > .mud-tabs {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    max-height: 34%;
-    min-height: 0;
-    overflow: hidden;
-}
-
-.beacon-task-page > .mud-tabs .mud-tabs-panels {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-}
-
-@media (max-width: 1199.98px) {
-    .beacon-task-page > .beacon-task-grid {
-        display: flex;
-        flex-direction: column;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-gutter: stable;
-    }
-
-    .beacon-task-page .beacon-task-main,
-    .beacon-task-page .beacon-task-aside {
-        flex: 0 0 auto;
-        max-height: none;
-        overflow: visible;
-    }
-}
-
-@media (max-width: 767.98px) {
-    .beacon-task-page > .beacon-task-hero {
-        max-height: 30%;
-    }
-
-    .beacon-task-page > .mud-tabs {
-        max-height: 36%;
-    }
+.beacon-task-page .beacon-task-details-content {
+    scroll-margin-top: var(--space-4);
 }
 
 @media print {
@@ -409,39 +347,3 @@ body:has(.mud-layout:not(.control-layout)) {
     }
 }
 
-/* Task title, warnings, history and agent approvals share one bounded scroll region. */
-.beacon-task-prelude {
-    flex: 0 1 auto;
-    max-height: 36%;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.beacon-task-prelude > .beacon-task-hero {
-    max-height: none;
-    overflow: visible;
-}
-
-.beacon-task-page > .beacon-task-grid {
-    flex: 1 1 0;
-}
-
-@media (max-width: 767.98px) {
-    .beacon-task-prelude {
-        max-height: 34%;
-    }
-}
-
-/* Short viewports (landscape phones, small split windows): the hero and bottom-tab regions are
-   capped at 34-36% each, which still reserves ~70% of the page and leaves the work area under ~30%.
-   Both regions scroll, so on short screens they hand that space back to the grid. (PB-41) */
-@media (max-height: 700px) {
-    .beacon-task-prelude {
-        max-height: 28%;
-    }
-
-    .beacon-task-page > .mud-tabs {
-        max-height: 28%;
-    }
-}
