@@ -423,6 +423,105 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public async Task TaskBoundInteractiveChatCannotSelectSiblingSubtaskGrants()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var restrictedSubtaskId = Guid.NewGuid();
+        var siblingSubtaskId = Guid.NewGuid();
+        var pipelineJson = JsonSerializer.Serialize(new
+        {
+            subtasks = new[]
+            {
+                new
+                {
+                    id = restrictedSubtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = new[] { "read_file" },
+                    allowedPaths = new[] { "src" }
+                },
+                new
+                {
+                    id = siblingSubtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = new[] { "read_file" },
+                    allowedPaths = new[] { "tests" }
+                }
+            }
+        });
+        var requestPaths = new ConcurrentQueue<string>();
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requestPaths.Enqueue(path);
+            if (request.Method == HttpMethod.Get && path == $"/v1/tasks/{taskId:D}/pipeline")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(pipelineJson, Encoding.UTF8, "application/json")
+                };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-no-subtask-select-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.Combine(root, "tests"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "tests", "sibling-secret.txt"), "sibling subtask data",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new
+                    {
+                        path = "tests/sibling-secret.txt",
+                        subtaskId = siblingSubtaskId
+                    }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(2, frames.Count);
+
+            var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
+            Assert.Empty(listResponse["result"]!["tools"]!.AsArray());
+
+            var callResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 2);
+            Assert.True(callResponse["result"]?["isError"]?.GetValue<bool>());
+            var errorText = callResponse["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+            Assert.Contains("cannot select an explicit subtask scope", errorText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("sibling subtask data", errorText, StringComparison.Ordinal);
+            Assert.DoesNotContain(requestPaths, path => path.Contains("sibling-secret.txt", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task ActorCanCallAlwaysAvailableTaskPipelineStatusWithoutExplicitGrant()
     {
         var projectId = Guid.NewGuid();
