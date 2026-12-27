@@ -302,8 +302,9 @@ public sealed class MafCommandApprovalTests
             using var nestedCalls = callsElement.ValueKind == JsonValueKind.String
                 ? JsonDocument.Parse(callsElement.GetString() ?? "[]")
                 : JsonDocument.Parse(callsElement.GetRawText());
-            var askUserCall = Assert.Single(nestedCalls.RootElement.EnumerateArray().Where(call =>
-                string.Equals(call.GetProperty("tool").GetString(), "ask_user", StringComparison.Ordinal)));
+            var askUserCall = Assert.Single(
+                nestedCalls.RootElement.EnumerateArray(),
+                call => string.Equals(call.GetProperty("tool").GetString(), "ask_user", StringComparison.Ordinal));
             Assert.False(askUserCall.GetProperty("error").GetBoolean(),
                 "The MAF ask_user tool must complete successfully. Batch result: " + provider.LastToolResult);
             var answerText = askUserCall.GetProperty("result").GetString() ?? "{}";
