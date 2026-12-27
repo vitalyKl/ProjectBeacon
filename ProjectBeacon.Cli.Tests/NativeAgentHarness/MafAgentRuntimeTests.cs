@@ -736,6 +736,8 @@ public sealed class MafAgentRuntimeTests
             Assert.Equal(2, provider.RequestCount);
             var telemetry = await runtime.ReadHarnessEventsAsync(sessionId, CancellationToken.None);
             Assert.Contains(telemetry, entry => entry.Kind == "context-overflow-retry");
+            // TZ §9.4: wire-level compaction and overflow retries stay visible in the journal.
+            Assert.Contains(telemetry, entry => entry.Kind == "request-context-guard");
         }
         finally
         {

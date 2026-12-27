@@ -134,12 +134,19 @@ management of all local requests.
 ### 3.4 Normalization gaps (§9.4, sub-stage 7e)
 
 - Compaction with explicit journal events, the context budget with output reserve, and the
-  overflow-retry ladder already satisfy §9.4's size/compaction rules — 7e verifies them with
-  tests instead of rebuilding them.
-- The open gap is attachments/images: what happens to non-text `ChatPart` content when the
-  next turn targets a model without vision support. 7e inventories the part→prompt path and
-  implements the TZ rule: never drop silently — either a clear user-facing message or the
-  explicitly configured safe transformation.
+  overflow-retry ladder already satisfy §9.4's size/compaction rules — 7e pins them with
+  journal-event assertions on the existing compaction tests instead of rebuilding them:
+  native `compaction` / `compaction-fallback` / `context-overflow-retry`
+  (`NativeAgentContextBuilder`, `NativeAgentModelStepRunner`) and MAF
+  `context-overflow-retry` / `request-context-guard` (`MafAgentRuntime`), all read back
+  through `ReadHarnessEventsAsync`.
+- Attachment inventory result: chat prompts are text-only by design — `ChatPart` kinds are
+  text/tool/question, the chat UI has no attachment input, and `DaemonChatSession`/runtimes
+  carry plain text. Agent-side task attachments never enter a model turn silently: the MCP
+  read path returns text inside an untrusted-data envelope, verified raster images as image
+  content, and rejects other media types with an explicit message
+  (`McpTaskApiTools.TaskReadAttachment`). Conclusion: there is no silent-drop path to fix;
+  a future chat attachment feature must carry the §9.4 rule with it.
 
 ### 3.5 Pipeline stages (§10, sub-stage 7f)
 
@@ -169,8 +176,9 @@ management of all local requests.
   error-normalization parity test.
 - **7d** §9.1/§9.2 contract tests: turn pinning, inter-turn switching across engines,
   shared history.
-- **7e** §9.4: compaction/journal-event verification tests; attachment/image normalization
-  gap fix (clear message or configured safe transformation).
+- **7e** §9.4: journal-event assertions on the existing compaction tests (native + MAF);
+  attachment inventory concluded — chat is text-only, MCP attachment reads are already
+  explicit (§3.4), no code change.
 - **7f** §10: LaunchSpec/runtime identity verification, waiting status, cancellation lease
   release tests, remote-no-VRAM tests; connection/protocol fields only on a confirmed gap.
 - **7g** Cross-provider E2E, docs, acceptance checklist verification.
@@ -214,9 +222,9 @@ management of all local requests.
 - **Q2 «Default for new chats» setting:** the existing `User.ChatModelBackendId` preference
   already acts as the default; 7b documents it as that setting. A separate boolean toggle is
   deferred until a user need is confirmed.
-- **Q3 Attachment normalization depth:** which non-text part kinds exist today and what the
-  «explicitly configured safe transformation» may be is unconfirmed; 7e inventories first and
-  implements the clear-message path by default.
+- **Q3 Attachment normalization depth:** RESOLVED by the 7e inventory — chat is text-only
+  (no attachment path exists to normalize) and agent attachment reads are already explicit
+  (§3.4). No code change; the rule travels with any future chat attachment feature.
 - **Q4 LaunchSpec contents:** whether the stored LaunchSpec already identifies engine/runtime
   (and protocol/connection for remote roles) is unconfirmed; 7f inspects the spawner output
   before adding fields.

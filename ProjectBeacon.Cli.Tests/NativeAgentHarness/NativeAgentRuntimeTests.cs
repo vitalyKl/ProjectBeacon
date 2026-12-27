@@ -1885,6 +1885,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.DoesNotContain("incomplete checkpoint from provider", checkpointContent, StringComparison.Ordinal);
             foreach (var i in Enumerable.Range(1, 4))
                 Assert.Contains($"User message {i}", transcriptText, StringComparison.Ordinal);
+            // TZ §9.4: the fallback strategy records an explicit journal event instead of
+            // truncating the history start.
+            var fallbackEvents = await runtime.ReadHarnessEventsAsync(session, CancellationToken.None);
+            Assert.Contains(fallbackEvents, entry => entry.Kind == "compaction-fallback");
         }
         finally
         {
@@ -1959,6 +1963,9 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
             Assert.Contains("User message 4", transcript, StringComparison.Ordinal);
+            // TZ §9.4: compaction through the configured strategy records an explicit journal event.
+            var harnessEvents = await runtime.ReadHarnessEventsAsync(session, CancellationToken.None);
+            Assert.Contains(harnessEvents, entry => entry.Kind == "compaction");
             var finalRequest = provider.Requests.Last();
             Assert.Equal(1, finalRequest.OfType<JsonObject>().Count(message =>
                 message["role"]?.GetValue<string>() == "system"));
@@ -2141,6 +2148,9 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(provider.StatusToolAdvertisedAfterCompaction);
             Assert.False(provider.SawWasNotAdvertised);
             Assert.Contains(McpToolNames.SubtaskReportResult, mcp.CalledTools);
+            // TZ §9.4: the overflow retry that forced compaction records an explicit journal event.
+            var overflowEvents = await runtime.ReadHarnessEventsAsync(session, CancellationToken.None);
+            Assert.Contains(overflowEvents, entry => entry.Kind == "context-overflow-retry");
             // "was not advertised" only ever reaches the transcript as a tool result, never the log sink.
             var parts = await CollectRuntimePartsAsync(runtime, session);
             Assert.DoesNotContain(parts, part => part.Kind == "tool"
