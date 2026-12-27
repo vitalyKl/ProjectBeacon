@@ -194,13 +194,19 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     public async Task Prompt_StayAwakeUntilMaxDurationWhenNoPartsArrive()
     {
         var chatId = Guid.NewGuid();
+        var clock = new ManualTimeProvider();
         var runtime = new SilentRuntime();
-        var timing = new DaemonTiming
+        var timing = new DaemonTiming(clock)
         {
             ChatPollInterval = TimeSpan.FromMilliseconds(1),
             ChatIdleTimeout = TimeSpan.FromMilliseconds(1),
             ChatMaxDuration = TimeSpan.FromMilliseconds(10),
-            DelayAsync = (_, ct) => Task.CompletedTask
+            DelayAsync = (delay, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                clock.Advance(delay);
+                return Task.CompletedTask;
+            }
         };
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
@@ -216,12 +222,52 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             model = (string?)null
         }), CancellationToken.None);
         Assert.True(ok, error);
-        // The quiet timeout must not close a turn that has no assistant part yet: the loop
-        // stopped only at the max duration (1 baseline + 10 polls).
+        // The quiet timeout must not close a turn that has no assistant part yet: the
+        // shared active-time budget stopped it after the baseline and ten 1ms polls.
         Assert.Contains(@"""interrupted"":true", result!);
         Assert.Equal(11, runtime.StatusCalls);
         Assert.DoesNotContain(_posts, x => x.Path == $"/v1/chat/sessions/{chatId}/parts");
         Assert.Single(_posts, x => x.Path == $"/v1/chat/sessions/{chatId}/idle");
+    }
+
+    [Fact]
+    public async Task Prompt_StopsAtActiveBudgetWhenStatusPollingConsumesTheRemainingTime()
+    {
+        var clock = new ManualTimeProvider();
+        var runtime = new SlowStatusRuntime(clock);
+        var timing = new DaemonTiming(clock)
+        {
+            ChatPollInterval = TimeSpan.FromMilliseconds(1),
+            ChatIdleTimeout = TimeSpan.FromHours(1),
+            ChatMaxDuration = TimeSpan.FromSeconds(10),
+            DelayAsync = (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            }
+        };
+        var chat = new DaemonChatSession(
+            NewDependencies(runtime),
+            new StubGate(runtime),
+            new StubLlamaSync(),
+            new StubState(),
+            timing);
+
+        var (ok, result, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        {
+            chatSessionId = Guid.NewGuid(),
+            externalSessionId = "native-session-slow-poll",
+            text = "continue while the tool call is running",
+            model = (string?)null
+        }), CancellationToken.None);
+
+        Assert.True(ok, error);
+        using var resultDocument = JsonDocument.Parse(result!);
+        Assert.True(resultDocument.RootElement.GetProperty("interrupted").GetBoolean());
+        Assert.Equal(10, runtime.RemainingAtPromptStart);
+        Assert.Equal(4, runtime.ActiveStatusCalls);
+        Assert.Equal(5, runtime.StatusCalls); // one baseline read plus four active polls
+        Assert.Equal(1, runtime.AbortCalls);
     }
 
     [Fact]
@@ -669,6 +715,59 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         }
 
         public Task AbortAsync(string sessionId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<AgentSessionUsage> ReadUsageAsync(string sessionId, CancellationToken ct)
+            => Task.FromResult(new AgentSessionUsage(0, 0, 0, 0));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>Simulates long-running tool/API work during each active daemon poll.</summary>
+    private sealed class SlowStatusRuntime(ManualTimeProvider clock) : IAgentRuntime
+    {
+        private int _statusCalls;
+        private int _activeStatusCalls;
+        private int _abortCalls;
+
+        public int? RemainingAtPromptStart { get; private set; }
+        public int StatusCalls => Volatile.Read(ref _statusCalls);
+        public int ActiveStatusCalls => Volatile.Read(ref _activeStatusCalls);
+        public int AbortCalls => Volatile.Read(ref _abortCalls);
+
+        public Task<string> CreateSessionAsync(string title, CancellationToken ct)
+            => Task.FromResult("native-session-slow-poll");
+
+        public Task SendPromptAsync(
+            string sessionId, string text, string? model, CancellationToken ct, AgentPromptControls? controls = null)
+        {
+            RemainingAtPromptStart = controls?.ChatTurnRemainingSecondsProvider?.Invoke();
+            return Task.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(
+            string sessionId,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
+        {
+            var call = Interlocked.Increment(ref _statusCalls);
+            if (call > 1)
+            {
+                Interlocked.Increment(ref _activeStatusCalls);
+                clock.Advance(TimeSpan.FromSeconds(3));
+            }
+            return Task.FromResult<AgentTurnStatus?>(null);
+        }
+
+        public Task AbortAsync(string sessionId, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _abortCalls);
+            return Task.CompletedTask;
+        }
 
         public Task<AgentSessionUsage> ReadUsageAsync(string sessionId, CancellationToken ct)
             => Task.FromResult(new AgentSessionUsage(0, 0, 0, 0));
