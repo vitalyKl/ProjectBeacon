@@ -10,7 +10,17 @@ using ProjectBeacon.Infrastructure.LlamaSwap;
 /// </summary>
 public sealed partial class ClientLlamaSwap : IAsyncDisposable
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private readonly HttpClient _http;
+
+    public ClientLlamaSwap()
+    {
+        _http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    }
+
+    internal ClientLlamaSwap(HttpMessageHandler handler)
+    {
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+    }
     private int _port = 8080;
     private DateTime? _lastSwap;
     private string? _lastLoaded;

@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Tests;
 
+using System.Net;
 using ProjectBeacon.Cli.Client;
 
 public sealed class ClientLlamaSwapContextWindowTests
@@ -14,5 +15,38 @@ public sealed class ClientLlamaSwapContextWindowTests
         Assert.Null(ClientLlamaSwap.ParseContextWindow("""{"n_ctx":"4096"}"""));
         Assert.Null(ClientLlamaSwap.ParseContextWindow("not json"));
         Assert.Null(ClientLlamaSwap.ParseContextWindow("[]"));
+    }
+
+    [Fact]
+    public async Task ProbeContextWindow_CachesPerModelAndInvalidatesOnSwap()
+    {
+        var hits = 0;
+        using var handler = new StubHandler(() =>
+        {
+            hits++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"n_ctx":4096}""")
+            };
+        });
+        await using var llama = new ClientLlamaSwap(handler) { SkipRealProcess = true };
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        var baseUrl = "http://127.0.0.1:8080/v1";
+
+        Assert.Equal(4096, await llama.ProbeContextWindowAsync("qwen", baseUrl, CancellationToken.None));
+        Assert.Equal(4096, await llama.ProbeContextWindowAsync("qwen", baseUrl, CancellationToken.None));
+        Assert.Equal(1, hits);
+
+        await llama.TickAsync("models:\n  embed:\n    cmd: \"llama-server -m e.gguf\"\n", 8080, CancellationToken.None);
+        Assert.Equal("embed", llama.Status.LoadedModel);
+
+        Assert.Equal(4096, await llama.ProbeContextWindowAsync("qwen", baseUrl, CancellationToken.None));
+        Assert.Equal(2, hits);
+    }
+
+    private sealed class StubHandler(Func<HttpResponseMessage> responseFactory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responseFactory());
     }
 }

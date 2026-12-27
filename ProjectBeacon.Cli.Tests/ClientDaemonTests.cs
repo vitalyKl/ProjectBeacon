@@ -136,6 +136,22 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
+    public async Task LlamaSwap_TickAsync_PortBusy_RetriesOnTheNextTickWhenThePortFrees()
+    {
+        var probes = 0;
+        await using var llama = new ClientLlamaSwap
+        {
+            PortHolderProbe = _ => Interlocked.Increment(ref probes) == 1 ? 4242 : 0
+        };
+        var yaml = "models:\n  qwen:\n    cmd: \"beacon-test-missing-exe -m x.gguf\"\n";
+        await llama.TickAsync(yaml, 9999, CancellationToken.None);
+        Assert.Contains("4242", llama.Status.Error ?? string.Empty);
+
+        await llama.TickAsync(yaml, 9999, CancellationToken.None);
+        Assert.DoesNotContain("in use", llama.Status.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Enroll_ReturnsToken_OnLoginAndCreate()
     {
         var handler = new RouteHandler
@@ -362,6 +378,31 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_UnloadProxy_StopsLlama()
+    {
+        using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+        };
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        var (ok, _, error) = await daemon.ExecuteAsync(
+            new WorkstationDaemon.CommandWire
+            {
+                Id = Guid.NewGuid(),
+                Kind = WorkstationCommandKind.UnloadProxy,
+                ProjectId = Guid.NewGuid(),
+                LocalRoot = _dir,
+                PayloadJson = "{}"
+            },
+            CancellationToken.None);
+        Assert.True(ok, error);
+        Assert.False(llama.Status.Available);
+        Assert.Null(llama.Status.LoadedModel);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ChatPrompt_RejectsAbsolutePathAndEscape()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
@@ -557,6 +598,64 @@ public sealed class ClientDaemonTests : IDisposable
         Assert.Equal(ModelResidencyPolicy.Exclusive, specs[1].Residency);
         Assert.Equal(4096, specs[1].ContextSize);
         Assert.Equal(300, specs[1].TtlSeconds);
+    }
+
+    [Fact]
+    public async Task LlamaSync_ServerOutage_KeepsTheLastSyncedConfigAndServes()
+    {
+        var mode = 0;
+        var handler = new RouteHandler
+        {
+            Impl = req =>
+            {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.Contains("llamaswap-config", StringComparison.Ordinal))
+                {
+                    return mode switch
+                    {
+                        0 => Json(new
+                        {
+                            yaml = "models: {}\n",
+                            port = 8080,
+                            models = new[]
+                            {
+                                new { name = "qwen", launchCommand = "llama-server -m q.gguf --port ${PORT}", contextSize = 0, ttl = 300, extraFlags = new string[0], concurrent = false }
+                            }
+                        }),
+                        1 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                        _ => throw new HttpRequestException("control plane unreachable")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+        };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConcurrentPortBase = 9000 };
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+        var sync = new DaemonLlamaSync(deps, state);
+        try
+        {
+            await sync.SyncNowAsync(CancellationToken.None);
+            Assert.True(llama.Status.Available);
+            var startCount = llama.StartCount;
+
+            mode = 1;
+            await sync.SyncNowAsync(CancellationToken.None);
+            Assert.True(llama.Status.Available);
+            Assert.Equal(startCount, llama.StartCount);
+
+            mode = 2;
+            await sync.SyncNowAsync(CancellationToken.None);
+            Assert.True(llama.Status.Available);
+            Assert.Equal(startCount, llama.StartCount);
+            Assert.Equal("http://127.0.0.1:8080/v1", llama.GetOwnModelBaseUrl("qwen"));
+        }
+        finally
+        {
+            sync.Release();
+        }
     }
 
     private static HttpResponseMessage Json(object body) =>

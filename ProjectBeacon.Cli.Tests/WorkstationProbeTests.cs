@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Tests;
 
 using System.Text.Json;
 
+using Application.Devices;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Domain.Common;
 
@@ -25,6 +26,24 @@ public sealed class WorkstationProbeTests
         Assert.Equal("maf", runtime.GetProperty("runtime").GetString());
         Assert.True(runtime.GetProperty("available").GetBoolean());
         Assert.True(runtime.GetProperty("healthy").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ProbeJson_CarriesModelRuntimeStatus_UnderTheDeviceStatusChannel()
+    {
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+
+        var probeJson = WorkstationProbe.ProbeJson(llama.StatusWire(), null, null);
+        var status = DeviceLlamaSwapProxy.ParseProbe(probeJson);
+
+        Assert.NotNull(status);
+        Assert.True(status!.Available);
+        Assert.True(status.Healthy);
+        Assert.Equal("qwen", status.LoadedModel);
+        Assert.NotNull(status.LoadedModels);
+        Assert.Single(status.LoadedModels);
+        Assert.Equal("qwen", status.LoadedModels[0].Name);
     }
 
     [Fact]
