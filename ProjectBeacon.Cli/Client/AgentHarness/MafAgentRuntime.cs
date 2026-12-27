@@ -48,7 +48,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         Func<WorkstationSettings> loadSettings,
         Action<string>? log = null,
         Func<HttpClient, string, string?, IChatProvider>? providerFactory = null,
-        Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>>? mcpClientFactory = null)
+        Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>>? mcpClientFactory = null,
+        RuntimeMetricsCollector? metrics = null)
     {
         _llama = llama;
         _llamaSync = llamaSync;
@@ -63,7 +64,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             _llama,
             _llamaSync,
             _loadSettings,
-            providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)));
+            providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)),
+            metrics);
         _toolCatalog = new NativeAgentToolCatalog(_loadSettings);
 
         var commandApproval = new NativeAgentCommandApprovalService(_log);

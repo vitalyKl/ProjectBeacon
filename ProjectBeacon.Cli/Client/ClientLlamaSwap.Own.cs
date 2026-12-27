@@ -12,6 +12,9 @@ using ModelSwapping;
 
 public sealed partial class ClientLlamaSwap
 {
+    /// <summary>Workstation runtime metrics sink (TZ §19); null keeps every recording call a no-op.</summary>
+    internal RuntimeMetricsCollector? Metrics { get; set; }
+
     /// <summary>Whether a local model belongs to the resident group and may run alongside other models.</summary>
     internal bool IsModelConcurrent(string name)
         => GetModelResidency(name) == ModelResidencyPolicy.Resident;
@@ -82,14 +85,23 @@ public sealed partial class ClientLlamaSwap
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Metrics?.RecordAdmissionRejected();
             return false;
         }
 
         if (reading.QueryFailed)
+        {
+            Metrics?.RecordAdmissionRejected();
             return false;
+        }
         if (reading.FreeMb < 0)
             return true;
-        return reading.FreeMb >= need;
+        if (reading.FreeMb < need)
+        {
+            Metrics?.RecordAdmissionRejected();
+            return false;
+        }
+        return true;
     }
 
     private static long Footprint(IModelBackend backend, RuntimeModelSpec spec)
@@ -188,7 +200,9 @@ public sealed partial class ClientLlamaSwap
 
         foreach (var name in _own.Keys.Where(k => !desired.ContainsKey(k)).ToList())
         {
+            var stopWatch = Stopwatch.StartNew();
             await _own[name].StopAsync(ct);
+            Metrics?.RecordStop(stopWatch.Elapsed.TotalMilliseconds);
             _own[name].Dispose();
             _own.Remove(name);
             _coordinator.Unregister(name);
@@ -203,7 +217,9 @@ public sealed partial class ClientLlamaSwap
 
             if (_own.TryGetValue(name, out var backend) && backend.Endpoint != p)
             {
+                var stopWatch = Stopwatch.StartNew();
                 await backend.StopAsync(ct);
+                Metrics?.RecordStop(stopWatch.Elapsed.TotalMilliseconds);
                 backend.Dispose();
                 _coordinator.Deactivate(name);
                 _own.Remove(name);
@@ -220,19 +236,43 @@ public sealed partial class ClientLlamaSwap
                 backend = CreateBackend(name, p, spec);
                 _own[name] = backend;
             }
+            var wasFaulted = backend.State == BackendState.Faulted;
+            var startWatch = Stopwatch.StartNew();
             try
             {
                 await backend.StartAsync(spec, ct);
+                Metrics?.RecordStart(startWatch.Elapsed.TotalMilliseconds);
                 if (backend.State == BackendState.Ready)
+                {
                     _coordinator.TryActivate(name);
+                    if (wasFaulted)
+                        Metrics?.RecordRecovery();
+                    if (p == _port && Metrics is not null)
+                    {
+                        // The swap-slot model just became ready: that activation is the switch.
+                        var from = Status.LoadedModel;
+                        var elapsedMs = startWatch.Elapsed.TotalMilliseconds;
+                        Metrics.RecordModelSwitch(elapsedMs);
+                        Metrics.RecordSwitch(name, from, elapsedMs, "ready");
+                    }
+                }
+                else if (backend.State == BackendState.Faulted)
+                    Metrics?.RecordStartFailure();
             }
             catch (Exception)
             {
+                Metrics?.RecordStartFailure();
                 // StartAsync already recorded the fault; the next tick retries.
             }
         }
 
         Status = BuildOwnStatus();
+        if (Metrics is not null)
+        {
+            Metrics.SetResidentModels(_own.Count);
+            var vramMb = _own.Values.Sum(backend => (long)backend.VramFootprintMb);
+            Metrics.SetVramUsedBytes(vramMb * 1024L * 1024L);
+        }
     }
 
     /// <summary>

@@ -182,8 +182,11 @@ Checklist audit with file:line evidence; every finding is fixed or recorded as r
 ## 4. Sub-stage plan
 
 - **8a** Inventory + this design doc.
-- **8b** `RuntimeMetricsCollector` + wiring (scheduler, swap activation, backends, provider
-  boundary) + `runtimeMetrics` probe section + client tests.
+- **8b** — done. `RuntimeMetricsCollector` (`Cli/Client/ModelSwapping/`) + wiring: scheduler
+  queue wait and active-request gauge, swap activation durations and the bounded switch ring,
+  admission rejections, recovery/start-failure counters, resident-model and VRAM gauges,
+  provider-boundary failure categories and first-token latency, `runtimeMetrics` heartbeat
+  probe section. Client tests: `RuntimeMetricsCollectorTests` (12).
 - **8c** Server ingestion: probe parsing, `DeviceRuntimeMetricSample` entity/EF/migration,
   pruning, query handlers + tests.
 - **8d** Web runtime dashboard card + switch/queue diagnostics + resx ×5 + BUnit tests.

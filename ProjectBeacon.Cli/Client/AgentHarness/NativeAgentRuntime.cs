@@ -34,7 +34,8 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
         Action<string>? log = null,
         Func<HttpClient, string, string?, IChatProvider>? providerFactory = null,
         Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>>? mcpClientFactory = null,
-        Action<WorkstationSettings>? saveSettings = null)
+        Action<WorkstationSettings>? saveSettings = null,
+        RuntimeMetricsCollector? metrics = null)
     {
         _llama = llama;
         _llamaSync = llamaSync;
@@ -75,7 +76,8 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
             _llama,
             _llamaSync,
             _loadSettings,
-            providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)));
+            providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)),
+            metrics);
         var toolCatalog = new NativeAgentToolCatalog(_loadSettings);
         var scopedMcpClientFactory = mcpClientFactory ?? StartMcpClientAsync;
         _turnCoordinator = new NativeAgentTurnCoordinator(

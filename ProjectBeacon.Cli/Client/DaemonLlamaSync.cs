@@ -37,7 +37,7 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
     private readonly ClientLlamaSwap _llama;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly IDaemonRuntimeState _state;
-    private readonly ModelExecutionScheduler _scheduler = new();
+    private readonly ModelExecutionScheduler _scheduler;
 
     public DaemonLlamaSync(DaemonDependencies deps, IDaemonRuntimeState state)
     {
@@ -45,6 +45,7 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
         _llama = deps.Llama;
         _loadSettings = deps.LoadSettings;
         _state = state;
+        _scheduler = new ModelExecutionScheduler(deps.Metrics);
     }
 
     public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) =>

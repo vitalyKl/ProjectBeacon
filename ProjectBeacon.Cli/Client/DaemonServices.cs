@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Client;
 
 using Application.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>Process objects owned by the workstation daemon and its runtime factory.</summary>
 internal sealed class DaemonDependencies
@@ -10,18 +11,21 @@ internal sealed class DaemonDependencies
         HttpClient http,
         ClientLlamaSwap llama,
         Func<WorkstationSettings> loadSettings,
-        Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory)
+        Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory,
+        RuntimeMetricsCollector? metrics = null)
     {
         Http = http;
         Llama = llama;
         LoadSettings = loadSettings;
         RuntimeFactory = runtimeFactory;
+        Metrics = metrics ?? new RuntimeMetricsCollector();
     }
 
     public HttpClient Http { get; }
     public ClientLlamaSwap Llama { get; }
     public Func<WorkstationSettings> LoadSettings { get; }
     public Func<IDaemonLlamaSync, IAgentRuntime> RuntimeFactory { get; }
+    public RuntimeMetricsCollector Metrics { get; }
 }
 
 internal static class DaemonServices

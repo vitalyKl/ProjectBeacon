@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using ProjectBeacon.Application.Agents;
@@ -16,13 +17,15 @@ internal sealed class NativeAgentProviderService(
     ClientLlamaSwap llama,
     IDaemonLlamaSync llamaSync,
     Func<WorkstationSettings> loadSettings,
-    Func<HttpClient, string, string?, IChatProvider> providerFactory)
+    Func<HttpClient, string, string?, IChatProvider> providerFactory,
+    RuntimeMetricsCollector? workstationMetrics = null)
 {
     private readonly HttpClient _controlPlane = controlPlane;
     private readonly ClientLlamaSwap _llama = llama;
     private readonly IDaemonLlamaSync _llamaSync = llamaSync;
     private readonly Func<WorkstationSettings> _loadSettings = loadSettings;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory = providerFactory;
+    private readonly RuntimeMetricsCollector? _workstationMetrics = workstationMetrics;
 
     public async Task<NativeAgentProviderSession> OpenSessionAsync(
         string model,
@@ -30,7 +33,7 @@ internal sealed class NativeAgentProviderService(
         NativeAgentProviderMetricsCollector? metrics = null)
     {
         var resolved = await ResolveAsync(model, ct);
-        return new NativeAgentProviderSession(resolved, _llama, _llamaSync, _providerFactory, metrics);
+        return new NativeAgentProviderSession(resolved, _llama, _llamaSync, _providerFactory, metrics, _workstationMetrics);
     }
 
     private async Task<NativeResolvedProvider> ResolveAsync(string model, CancellationToken ct)
@@ -107,6 +110,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     private readonly IDaemonLlamaSync _llamaSync;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory;
     private readonly NativeAgentProviderMetricsCollector _metrics;
+    private readonly RuntimeMetricsCollector? _workstationMetrics;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     internal NativeAgentProviderSession(
@@ -114,13 +118,15 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
         ClientLlamaSwap llama,
         IDaemonLlamaSync llamaSync,
         Func<HttpClient, string, string?, IChatProvider> providerFactory,
-        NativeAgentProviderMetricsCollector? metrics = null)
+        NativeAgentProviderMetricsCollector? metrics = null,
+        RuntimeMetricsCollector? workstationMetrics = null)
     {
         _resolved = resolved;
         _llama = llama;
         _llamaSync = llamaSync;
         _providerFactory = providerFactory;
         _metrics = metrics ?? new NativeAgentProviderMetricsCollector();
+        _workstationMetrics = workstationMetrics;
     }
 
     public string Model => _resolved.Model;
@@ -167,25 +173,69 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
     public async Task RunModelRequestAsync(Func<Task> request, CancellationToken requestCt)
     {
-        if (!_resolved.IsLocal)
+        // The workstation metrics observe one request without changing scheduling: the first
+        // output of the session's first request is the first-token latency (TZ §19).
+        var firstOutputBefore = _metrics.FirstOutputTimestamp;
+        var requestStartedBefore = _metrics.FirstProviderRequestStartedAt;
+        _workstationMetrics?.BeginRequest();
+        try
         {
-            await _metrics.RunRequestAsync(request);
-            return;
-        }
-
-        await _llamaSync.RunModelRequestAsync(
-            () => _llama.GetModelResidency(_resolved.Model),
-            async () =>
+            if (!_resolved.IsLocal)
             {
-                // Read residency after acquiring the lifecycle lease. Models that need the shared
-                // slot may only be selected once they own it.
-                if (_llama.GetModelResidency(_resolved.Model)
-                        is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
-                    await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
                 await _metrics.RunRequestAsync(request);
-            },
-            requestCt);
+            }
+            else
+            {
+                await _llamaSync.RunModelRequestAsync(
+                    () => _llama.GetModelResidency(_resolved.Model),
+                    async () =>
+                    {
+                        // Read residency after acquiring the lifecycle lease. Models that need the shared
+                        // slot may only be selected once they own it.
+                        if (_llama.GetModelResidency(_resolved.Model)
+                                is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
+                            await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
+                        await _metrics.RunRequestAsync(request);
+                    },
+                    requestCt);
+            }
+
+            _workstationMetrics?.RecordProviderRequest();
+            if (_workstationMetrics is not null && firstOutputBefore == 0 && requestStartedBefore == 0)
+            {
+                var firstOutput = _metrics.FirstOutputTimestamp;
+                var requestStarted = _metrics.FirstProviderRequestStartedAt;
+                if (firstOutput > 0 && requestStarted > 0)
+                    _workstationMetrics.RecordFirstToken(
+                        Stopwatch.GetElapsedTime(requestStarted, firstOutput).TotalMilliseconds);
+            }
+        }
+        catch (Exception ex) when (ex is ChatProviderException or HttpRequestException)
+        {
+            _workstationMetrics?.RecordProviderFailure(CategoryOf(ex));
+            throw;
+        }
+        finally
+        {
+            _workstationMetrics?.EndRequest();
+        }
     }
+
+    /// <summary>Normalized provider-failure category for the workstation metrics (TZ §19).</summary>
+    private static string CategoryOf(Exception ex) => ex switch
+    {
+        ChatProviderException chat when chat.ProviderErrorType is { Length: > 0 } errorType => errorType,
+        ChatProviderException chat when chat.ReportedContextWindow is not null
+            || chat.ReportedPromptTokens is not null => "context_length",
+        ChatProviderException chat => (int)(chat.StatusCode ?? 0) switch
+        {
+            429 => "rate_limit",
+            >= 500 => "server",
+            _ => "client",
+        },
+        HttpRequestException => "transport",
+        _ => "other",
+    };
 
     public async Task<string> SummarizeAsync(ChatProviderRequest summaryRequest, CancellationToken requestCt)
     {

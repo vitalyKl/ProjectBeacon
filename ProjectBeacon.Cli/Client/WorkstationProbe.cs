@@ -5,11 +5,15 @@ using System.Reflection;
 using System.Text.Json;
 using ProjectBeacon.Domain.Common;
 /// <summary>
-/// Builds heartbeat probeJson: tool paths, clientVersion from the assembly informational version, plus optional model runtime status, host load, and active agent-runtime status.
+/// Builds heartbeat probeJson: tool paths, clientVersion from the assembly informational version, plus optional model runtime status, host load, active agent-runtime status, and runtime metrics.
 /// </summary>
 public static class WorkstationProbe
 {
-    public static string ProbeJson(object? llamaSwapStatus = null, object? hostLoad = null, object? agentRuntimeStatus = null)
+    public static string ProbeJson(
+        object? llamaSwapStatus = null,
+        object? hostLoad = null,
+        object? agentRuntimeStatus = null,
+        object? runtimeMetrics = null)
     {
         var gitPath = Which("git");
         var probe = new Dictionary<string, object?>
@@ -32,6 +36,8 @@ public static class WorkstationProbe
             probe["hostLoad"] = hostLoad;
         if (agentRuntimeStatus is not null)
             probe["agentRuntime"] = agentRuntimeStatus;
+        if (runtimeMetrics is not null)
+            probe["runtimeMetrics"] = runtimeMetrics;
         return JsonSerializer.Serialize(probe);
     }
 

@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Client;
 
 using System.Net.Http.Json;
 using Domain.Common;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -14,6 +15,7 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
     private readonly IDaemonAgentRuntimeGate _gate;
     private readonly IDaemonRuntimeState _state;
     private readonly DaemonTiming _timing;
+    private readonly RuntimeMetricsCollector _metrics;
 
     public DaemonHeartbeatLoop(
         DaemonDependencies deps,
@@ -29,6 +31,7 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
         _gate = gate;
         _state = state;
         _timing = timing;
+        _metrics = deps.Metrics;
     }
 
     public async Task RunAsync(CancellationToken ct)
@@ -85,7 +88,7 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
 
                 var heartbeat = await _http.PostAsJsonAsync(ApiRoutes.DeviceHeartbeat, new WorkstationHeartbeatRequest(
                     WorkstationProbe.ProbeJson(
-                        _llama.StatusWire(), HostLoadSampler.ToWire(host), _gate.RuntimeStatusWire()),
+                        _llama.StatusWire(), HostLoadSampler.ToWire(host), _gate.RuntimeStatusWire(), _metrics.Wire()),
                     workstationJson,
                     DaemonInstance.Id), ct);
                 var code = (int)heartbeat.StatusCode;

@@ -218,6 +218,10 @@ internal sealed class NativeAgentProviderMetricsCollector
     public void MarkFirstOutput()
         => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
 
+    internal long FirstProviderRequestStartedAt => Interlocked.Read(ref _firstProviderRequestStartedAt);
+
+    internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+
     public NativeAgentProviderMetrics Read()
     {
         lock (_sync)

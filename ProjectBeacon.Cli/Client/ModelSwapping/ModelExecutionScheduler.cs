@@ -1,5 +1,7 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
+using System.Diagnostics;
+
 /// <summary>
 /// Schedules complete Native agent tasks according to the model residency policy (TZ §8.2).
 /// Exclusive and on-demand local models share a daemon-wide priority task queue; resident and
@@ -23,8 +25,15 @@ internal sealed class NoopModelTaskLease : IModelTaskLease
 internal sealed class ModelExecutionScheduler
 {
     private readonly AsyncReaderWriterGate _lifecycle = new();
-    private readonly ModelTaskQueue _tasks = new();
+    private readonly ModelTaskQueue _tasks;
     private readonly AsyncReaderWriterGate _swapGroup = new();
+    private readonly RuntimeMetricsCollector? _metrics;
+
+    public ModelExecutionScheduler(RuntimeMetricsCollector? metrics = null)
+    {
+        _metrics = metrics;
+        _tasks = new ModelTaskQueue(metrics);
+    }
 
     /// <summary>
     /// Runs a complete agent task under one queue ticket. Exclusive and on-demand models share a
@@ -42,7 +51,15 @@ internal sealed class ModelExecutionScheduler
         if (residency is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
         {
             await Task.Yield();
-            await action(NoopModelTaskLease.Instance);
+            _metrics?.BeginRequest();
+            try
+            {
+                await action(NoopModelTaskLease.Instance);
+            }
+            finally
+            {
+                _metrics?.EndRequest();
+            }
             return;
         }
 
@@ -50,7 +67,15 @@ internal sealed class ModelExecutionScheduler
         // The ticket is assigned before yielding so queue order follows prompt arrival rather
         // than whichever ThreadPool work item happens to start first.
         await Task.Yield();
-        await action(taskLease);
+        _metrics?.BeginRequest();
+        try
+        {
+            await action(taskLease);
+        }
+        finally
+        {
+            _metrics?.EndRequest();
+        }
     }
 
     public Task RunModelRequestAsync(
@@ -67,24 +92,32 @@ internal sealed class ModelExecutionScheduler
         ArgumentNullException.ThrowIfNull(getResidency);
         ArgumentNullException.ThrowIfNull(action);
 
-        // Read residency only while maintenance is excluded. If the model needs the shared slot,
-        // release the lifecycle read lease before waiting for the FIFO swap slot, then reacquire
-        // it and re-check: a config update may have changed the residency policy while this
-        // request was queued.
-        using var initialLifecycleLease = await _lifecycle.AcquireReadAsync(ct);
-        if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
+        _metrics?.BeginRequest();
+        try
         {
+            // Read residency only while maintenance is excluded. If the model needs the shared slot,
+            // release the lifecycle read lease before waiting for the FIFO swap slot, then reacquire
+            // it and re-check: a config update may have changed the residency policy while this
+            // request was queued.
+            using var initialLifecycleLease = await _lifecycle.AcquireReadAsync(ct);
+            if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
+            {
+                await action();
+                return;
+            }
+
+            initialLifecycleLease.Dispose();
+            using var swapLease = await _swapGroup.AcquireWriteAsync(ct);
+            using var lifecycleLease = await _lifecycle.AcquireReadAsync(ct);
+            if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
+                swapLease.Dispose();
+
             await action();
-            return;
         }
-
-        initialLifecycleLease.Dispose();
-        using var swapLease = await _swapGroup.AcquireWriteAsync(ct);
-        using var lifecycleLease = await _lifecycle.AcquireReadAsync(ct);
-        if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
-            swapLease.Dispose();
-
-        await action();
+        finally
+        {
+            _metrics?.EndRequest();
+        }
     }
 
 
@@ -92,16 +125,18 @@ internal sealed class ModelExecutionScheduler
     /// Cooperative priority queue. Ready tickets are dispatched by work class first and arrival
     /// sequence second; a resumed ticket therefore precedes later arrivals of the same class.
     /// </summary>
-    private sealed class ModelTaskQueue
+    private sealed class ModelTaskQueue(RuntimeMetricsCollector? metrics)
     {
         private readonly object _sync = new();
         private readonly SortedDictionary<long, Ticket> _tickets = new();
+        private readonly RuntimeMetricsCollector? _metrics = metrics;
         private long _nextSequence;
         private Ticket? _active;
 
         public async Task<IModelTaskLease> AcquireAsync(ModelWorkPriority priority, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            var enqueuedAt = Stopwatch.GetTimestamp();
             Ticket ticket;
             Task signal;
             lock (_sync)
@@ -114,6 +149,7 @@ internal sealed class ModelExecutionScheduler
             try
             {
                 await signal.WaitAsync(ct).ConfigureAwait(false);
+                _metrics?.RecordQueueWait(Stopwatch.GetElapsedTime(enqueuedAt).TotalMilliseconds);
                 return new TaskLease(this, ticket);
             }
             catch

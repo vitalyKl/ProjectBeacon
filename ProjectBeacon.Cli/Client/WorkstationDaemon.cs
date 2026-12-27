@@ -5,6 +5,7 @@ using Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client.AgentHarness;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 /// <summary>
 /// Long-polls device commands and heartbeats the control plane. Dispatches only WorkstationCommandKind values. An unknown kind throws.
 /// </summary>
@@ -45,6 +46,8 @@ public sealed class WorkstationDaemon : IAsyncDisposable
                 http.DefaultRequestHeaders.Authorization?.Parameter);
         _connectionIsFallback = connection is null;
         _llama.Log = message => _state.Log(message);
+        var metrics = new RuntimeMetricsCollector();
+        _llama.Metrics = metrics;
         var settingsLoader = loadSettings ?? (() => WorkstationSettings.Load());
         string selectedRuntime;
         string? settingsError = null;
@@ -63,9 +66,9 @@ public sealed class WorkstationDaemon : IAsyncDisposable
 
         var useMafHarness = string.Equals(selectedRuntime, "maf", StringComparison.Ordinal);
         Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory = useMafHarness
-            ? llamaSync => new MafAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg))
-            : llamaSync => new NativeAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg));
-        var deps = new DaemonDependencies(http, llama, settingsLoader, runtimeFactory);
+            ? llamaSync => new MafAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg), metrics: metrics)
+            : llamaSync => new NativeAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg), metrics: metrics);
+        var deps = new DaemonDependencies(http, llama, settingsLoader, runtimeFactory, metrics);
         _services = DaemonServices.Build(deps, _timing, _state);
         _gate = _services.GetRequiredService<IDaemonAgentRuntimeGate>();
         _llamaSync = _services.GetRequiredService<IDaemonLlamaSync>();
