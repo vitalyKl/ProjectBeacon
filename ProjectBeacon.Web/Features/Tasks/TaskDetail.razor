@@ -247,8 +247,6 @@ else
 
 @code {
     [Parameter] public Guid TaskId { get; set; }
-
-    private string? _openDetailsSection;
     private string? _openDetailsSection;
 
     protected override void OnInitialized()
@@ -334,116 +332,9 @@ else
         return currentStep == step ? "is-current" : string.Empty;
     }
 
-    private void ToggleDetailsSection(string section) =>
-        _openDetailsSection = string.Equals(_openDetailsSection, section, StringComparison.Ordinal) ? null : section;
-
-    private bool IsDetailsSectionOpen(string section) =>
-        string.Equals(_openDetailsSection, section, StringComparison.Ordinal);
-
-    private Variant DetailsSectionVariant(string section) =>
-        IsDetailsSectionOpen(section) ? Variant.Outlined : Variant.Text;
-
-    private Color DetailsSectionColor(string section) =>
-        IsDetailsSectionOpen(section) ? Color.Primary : Color.Default;
-
-    private string SessionRoleLabel(PipelineRole role) => role switch
-    {
-        PipelineRole.Planner => L["RoleBindingPlanner"].Value,
-        PipelineRole.Actor => L["RoleBindingActor"].Value,
-        PipelineRole.Review => L["Review"].Value,
-        _ => role.ToString()
-    };
-
-    private string SessionStatusLabel(SessionStatus status) => L[status.ToString()].Value;
-
-    private static Color SessionStatusColor(SessionStatus status) => status switch
-    {
-        SessionStatus.Active => Color.Info,
-        SessionStatus.WaitingForUser => Color.Warning,
-        SessionStatus.Failed => Color.Error,
-        SessionStatus.Closed => Color.Success,
-        _ => Color.Default
-    };
-
-    private string PipelineStatusLabel(TaskPipelineStage? stage) => stage switch
-    {
-        TaskPipelineStage.Planning => L["StagePlanning"].Value,
-        TaskPipelineStage.Executing => L["StageExecuting"].Value,
-        TaskPipelineStage.ReopenedForRevision => L["StageReopenedForRevision"].Value,
-        TaskPipelineStage.Reviewing => L["StageReviewing"].Value,
-        TaskPipelineStage.Approved => L["StageApproved"].Value,
-        TaskPipelineStage.Closed => L["Closed"].Value,
-        TaskPipelineStage.Cancelled => L["StageCancelled"].Value,
-        _ => L["PipelineNotStarted"].Value
-    };
-
-    private static Color PipelineStatusColor(TaskPipelineStage? stage) => stage switch
-    {
-        TaskPipelineStage.Planning or TaskPipelineStage.Executing => Color.Info,
-        TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Reviewing => Color.Warning,
-        TaskPipelineStage.Approved or TaskPipelineStage.Closed => Color.Success,
-        TaskPipelineStage.Cancelled => Color.Error,
-        _ => Color.Default
-    };
-
-    private static string PipelineStepClass(TaskPipelineStage stage, int step)
-    {
-        var currentStep = stage switch
-        {
-            TaskPipelineStage.Planning => 0,
-            TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision => 1,
-            TaskPipelineStage.Reviewing => 2,
-            TaskPipelineStage.Approved or TaskPipelineStage.Closed => 3,
-            _ => -1
-        };
-
-        if (currentStep > step)
-            return "is-complete";
-        return currentStep == step ? "is-current" : string.Empty;
-    }
-
     public void Dispose()
     {
-        // The renderer disposes an outgoing page only after a successor has already
-        // initialized the shared state during the diff. Gating on ownership makes the
-        // predecessor's dispose a no-op on task-to-task navigation, while the last
-        // owner (navigation away from tasks, circuit end) still stops the poll and
-        // clears the hook.
-        if (State.DetachPage(this))
-        {
-            State.StopPolling();
-            State.RenderHook = null;
-        }
-    }
-}
-
-
-@code {
-    [Parameter] public Guid TaskId { get; set; }
-
-    protected override void OnInitialized()
-    {
-        State.AttachPage(this);
-        State.Workspace = WorkspaceState;
-        State.Reviewers = ReviewersState;
-        State.Proposals = ProposalsState;
-        State.ContentHistory = ContentHistoryState;
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        State.TaskId = TaskId;
-        State.RenderHook = () => InvokeAsync(StateHasChanged);
-        await State.InitializeAsync();
-    }
-
-    public void Dispose()
-    {
-        // The renderer disposes an outgoing page only after a successor has already
-        // initialized the shared state during the diff. Gating on ownership makes the
-        // predecessor's dispose a no-op on task-to-task navigation, while the last
-        // owner (navigation away from tasks, circuit end) still stops the poll and
-        // clears the hook.
+        // Keep shared state alive while the renderer transitions between task detail pages.
         if (State.DetachPage(this))
         {
             State.StopPolling();

@@ -110,6 +110,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
         cut.Find("[data-testid='task-details-discussion']").Click();
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
 
         Assert.Contains("A comment from the current user.", cut.Markup);
         Assert.Contains("A comment from another participant.", cut.Markup);
@@ -678,7 +679,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             builder => builder.Add(component => component.TaskId, task.Id));
 
         cut.Find("[data-testid='task-details-review']").Click();
-        Assert.Contains("Proposals", cut.Markup);
+        Assert.Contains("This task has no proposals.", cut.Markup);
     }
 
     [Fact]

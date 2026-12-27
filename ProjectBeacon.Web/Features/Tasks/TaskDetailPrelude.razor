@@ -20,6 +20,13 @@
             </div>
 
             <h1 class="beacon-task-title" title="@State.Task.Title">@State.Task.Title</h1>
+                        @if (State.Task.Status == "Done" && State.Task.CompletedAt.HasValue)
+            {
+                <MudText Typo="Typo.body2" Class="mt-1 mud-text-secondary">
+                    @L["Done"] <LocalTime Value="State.Task.CompletedAt" Format="d" />
+                </MudText>
+            }
+
             @if (!string.IsNullOrEmpty(State.Task.Description))
             {
                 <div class="beacon-task-goal">
@@ -285,16 +292,6 @@
 @code {
     [Parameter] public int RenderVersion { get; set; }
     private static readonly TaskItemStatus[] StatusOptions = Enum.GetValues<TaskItemStatus>();
-    private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>
-        $"{workstation.DeviceName} · {workstation.DeviceId.ToString("N")[..8]}";
-}
-
-
-@code {
-    [Parameter] public int RenderVersion { get; set; }
-
-    private static readonly TaskItemStatus[] StatusOptions = Enum.GetValues<TaskItemStatus>();
-
     private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>
         $"{workstation.DeviceName} · {workstation.DeviceId.ToString("N")[..8]}";
 }
