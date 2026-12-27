@@ -79,10 +79,31 @@ internal static partial class McpApiTools
 
     private static bool TryProject(McpEnvironment env, JsonObject? args, out Guid projectId, out string error)
     {
-        var raw = Text(args, "projectId");
-        if (string.IsNullOrWhiteSpace(raw))
-            raw = env.Get("BEACON_PROJECT_ID");
-        if (Guid.TryParse(raw, out projectId))
+        var requested = Text(args, "projectId");
+        var boundRaw = env.Get("BEACON_PROJECT_ID");
+        if (!string.IsNullOrWhiteSpace(boundRaw))
+        {
+            if (!Guid.TryParse(boundRaw, out var boundProjectId) || boundProjectId == Guid.Empty)
+            {
+                projectId = Guid.Empty;
+                error = "BEACON_PROJECT_ID is not set (or is not a GUID). Set it to the project GUID for this MCP session.";
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(requested)
+                && (!Guid.TryParse(requested, out var requestedProjectId) || requestedProjectId != boundProjectId))
+            {
+                projectId = Guid.Empty;
+                error = "projectId must match BEACON_PROJECT_ID for the current MCP workspace.";
+                return false;
+            }
+
+            projectId = boundProjectId;
+            error = "";
+            return true;
+        }
+
+        if (Guid.TryParse(requested, out projectId) && projectId != Guid.Empty)
         {
             error = "";
             return true;
@@ -92,7 +113,6 @@ internal static partial class McpApiTools
         error = "BEACON_PROJECT_ID is not set (or is not a GUID). Set it to the project GUID for this MCP session.";
         return false;
     }
-
     private static bool TryTask(McpEnvironment env, JsonObject? args, out Guid taskId, out string error)
     {
         var raw = Text(args, "taskId");
