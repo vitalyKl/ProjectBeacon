@@ -32,6 +32,7 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
+    private readonly Func<int?>? _chatTurnRemainingSecondsProvider;
     private readonly CancellationTokenSource _turnCancellationSource = new();
     private readonly CancellationTokenRegistration _turnCancellationRegistration;
     private readonly object _usageLock = new();
@@ -58,12 +59,14 @@ internal sealed class MafChatClient : IChatClient
         HarnessContextBudget? contextBudget,
         HarnessTokenEstimator? tokenEstimator = null,
         Action<string>? diagnosticLog = null,
-        CancellationToken turnCancellationToken = default)
+        CancellationToken turnCancellationToken = default,
+        Func<int?>? chatTurnRemainingSecondsProvider = null)
     {
         _providerSession = providerSession;
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
+        _chatTurnRemainingSecondsProvider = chatTurnRemainingSecondsProvider;
         // Bridge the runtime turn token for the full lifetime of this chat client, not only
         // while an individual async iterator is executing. MAF may stop enumerating a response
         // without forwarding the runtime token to IChatClient.
@@ -536,7 +539,17 @@ internal sealed class MafChatClient : IChatClient
     {
         var requestMessages = new JsonArray();
         var inputMessages = messages.ToList();
-        if (!string.IsNullOrWhiteSpace(options?.Instructions))
+        var instructions = options?.Instructions;
+        if (_chatTurnRemainingSecondsProvider?.Invoke() is { } remainingSeconds)
+        {
+            var budgetInstruction = remainingSeconds <= 45
+                ? $"CHAT TURN DEADLINE: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Do not start new broad work. Finish the most important current action, preserve any partial result, and give the user a concise status plus the next concrete step now."
+                : $"CHAT TURN BUDGET: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Plan the remaining work to finish within this budget and leave time for a concise user-facing summary. User-input form waits are excluded from this budget.";
+            instructions = string.IsNullOrWhiteSpace(instructions)
+                ? budgetInstruction
+                : instructions + Environment.NewLine + Environment.NewLine + budgetInstruction;
+        }
+        if (!string.IsNullOrWhiteSpace(instructions))
         {
             var systemMessage = inputMessages.FirstOrDefault(message => message.Role == ChatRole.System);
             if (systemMessage is null)
@@ -544,18 +557,18 @@ internal sealed class MafChatClient : IChatClient
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = options.Instructions
+                    ["content"] = instructions
                 });
             }
             else
             {
-                var instructions = new StringBuilder(options.Instructions);
+                var mergedInstructions = new StringBuilder(instructions);
                 if (!string.IsNullOrWhiteSpace(systemMessage.Text))
-                    instructions.AppendLine().AppendLine().Append(systemMessage.Text);
+                    mergedInstructions.AppendLine().AppendLine().Append(systemMessage.Text);
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = instructions.ToString()
+                    ["content"] = mergedInstructions.ToString()
                 });
                 inputMessages.Remove(systemMessage);
             }
