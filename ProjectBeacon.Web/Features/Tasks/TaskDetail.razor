@@ -96,12 +96,6 @@ else
                             @string.Format(L["AgentUsageOutputTotal"].Value, taskUsage.OutputTokens)
                         </MudText>
                     }
-                    @if (taskUsage.AverageOutputTokensPerSecond is { } averageSpeed)
-                    {
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            @string.Format(L["AgentUsageAverageSpeed"].Value, averageSpeed)
-                        </MudText>
-                    }
                 </MudStack>
             }
         </section>
