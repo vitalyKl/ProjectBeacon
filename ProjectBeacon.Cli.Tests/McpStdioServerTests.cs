@@ -224,6 +224,69 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public async Task TaskBoundInteractiveChatCannotCallLocalToolsWhenPipelineScopeResponseIsMalformed()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get
+                && request.RequestUri?.PathAndQuery == $"/v1/tasks/{taskId:D}/pipeline")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"unexpected":[]}""", Encoding.UTF8, "application/json")
+                };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-malformed-scope-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "scope.txt"),
+            "must not be read without a valid pipeline scope",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new { path = "scope.txt" }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var response = Assert.Single(await ReadAllFramesAsync(output));
+            Assert.True(response["result"]?["isError"]?.GetValue<bool>());
+            var message = ContentText(response);
+            Assert.Contains("pipeline scope could not be loaded", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("must not be read", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task TaskBoundInteractiveChatUsesTheSameActiveSubtaskToolAndPathGuards()
     {
         var projectId = Guid.NewGuid();
