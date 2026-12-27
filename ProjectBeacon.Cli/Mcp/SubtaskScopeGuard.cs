@@ -18,7 +18,8 @@ public static class SubtaskScopeGuard
         McpToolNames.ReadFile, McpToolNames.WriteFile, McpToolNames.ApplyPatch, McpToolNames.GetTree,
         McpToolNames.SearchCode, McpToolNames.GetChangedScope, McpToolNames.GetSignatures,
         McpToolNames.GetCallers, McpToolNames.HashRange, McpToolNames.HashFile,
-        McpToolNames.TaskAttachFile
+        McpToolNames.TaskAttachFile, McpToolNames.ContextCompile, McpToolNames.ExportAgentsMd,
+        McpToolNames.VersionCheck
     };
 
     public static bool UsesPath(string tool) => PathTools.Contains(tool);
