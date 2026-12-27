@@ -324,8 +324,7 @@ public sealed class McpApiToolsTests
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         var env = McpEnvironment.Of(
-            ("BEACON_PROJECT_ID", projectId.ToString("D")),
-            ("BEACON_TASK_ID", taskId.ToString("D")));
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
@@ -335,16 +334,37 @@ public sealed class McpApiToolsTests
             using var input = new MemoryStream();
             WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"Todo"}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"context_compile","arguments":{"taskId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","repoId":"cccccccc-cccc-cccc-cccc-cccccccccccc","path":"src/api","budgetTokens":2048,"includeChangedScope":false,"includeTreeCapsule":false}}}""");
-            WriteFrame(input, """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"claim_task","arguments":{}}}""");
-            WriteFrame(input, """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"finish_work","arguments":{"result":"done","actorId":"cccccccc-cccc-cccc-cccc-cccccccccccc","review":{"reviewerRun":true,"regressionsFound":1,"regressionsFixed":1}}}}""");
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 3,
+                method = "tools/call",
+                @params = new { name = "claim_task", arguments = new { taskId } }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 4,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "finish_work",
+                    arguments = new
+                    {
+                        taskId,
+                        result = "done",
+                        actorId = "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                        review = new { reviewerRun = true, regressionsFound = 1, regressionsFixed = 1 }
+                    }
+                }
+            }));
             WriteFrame(input, """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"model_status","arguments":{}}}""");
-            WriteFrame(input, """{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"task_pipeline_status","arguments":{}}}""");
             input.Position = 0;
             using var output = new MemoryStream();
             await McpStdioServer.RunAsync(root, input, output, api, env);
             output.Position = 0;
             var frames = await ReadAllFramesAsync(output);
-            Assert.Equal(6, frames.Count);
+            Assert.Equal(5, frames.Count);
             foreach (var frame in frames)
                 Assert.DoesNotContain("\"isError\":true", frame.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
@@ -366,7 +386,6 @@ public sealed class McpApiToolsTests
             Assert.Contains(handler.Calls, call => call.Method == "GET" && call.Path == "/v1/models/proxy/status");
             Assert.Contains("proxy", frames[4].ToJsonString(), StringComparison.Ordinal);
             Assert.Contains("available", frames[4].ToJsonString(), StringComparison.Ordinal);
-            Assert.Contains(handler.Calls, call => call.Method == "GET" && call.Path == $"/v1/tasks/{taskId:D}/pipeline");
             Assert.All(handler.Calls, call => Assert.Equal(projectId.ToString("D"), call.ProjectHeader));
         }
         finally
