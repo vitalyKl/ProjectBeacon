@@ -111,16 +111,18 @@ else
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-pane">
             @if (_selected?.TaskId is { } boundTaskId)
             {
-                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2"
+                          data-testid="chat-task-binding">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                        <MudText Typo="Typo.body2">@L["TaskDetail"]: @boundTaskId.ToString("N")[..8]</MudText>
+                        <MudText Typo="Typo.body2">@L["ChatContextTask"]: @BoundTaskLabel(boundTaskId)</MudText>
                         <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/task/{boundTaskId:D}")">@L["TaskDetail"]</MudButton>
                     </MudStack>
                 </MudAlert>
             }
             else if (_contextTaskId is not null && _contextTaskTitle is not null)
             {
-                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2"
+                          data-testid="chat-task-context">
                     @L["Context"]: @L["TaskDetail"] · @_contextTaskTitle
                 </MudAlert>
             }
@@ -653,6 +655,11 @@ else
             _poll.Token,
             onIdleAsync: () => InvokeAsync(StateHasChanged));
     }
+
+    private string BoundTaskLabel(Guid taskId) =>
+        _contextTaskId == taskId && !string.IsNullOrWhiteSpace(_contextTaskTitle)
+            ? _contextTaskTitle!
+            : taskId.ToString("N")[..8];
 
     private string? LastKind => _parts.LastOrDefault()?.Kind;
 
