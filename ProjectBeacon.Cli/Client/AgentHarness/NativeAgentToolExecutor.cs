@@ -98,7 +98,8 @@ internal sealed class NativeAgentToolExecutor(
                     }
                     else
                     {
-                        var answer = await _commandApproval.RequestUserAnswerAsync(session, parsedArguments!, taskLease, ct);
+                        var answer = await _commandApproval.RequestUserAnswerAsync(
+                            session, parsedArguments!, taskLease, ct, controls?.ChatTurnUserWaitStateChanged);
                         isError = answer.IsError;
                         toolResult = answer.IsError ? "Tool error: " + answer.Text : answer.Text;
                     }
@@ -248,7 +249,8 @@ internal sealed class NativeAgentToolExecutor(
                                 suggestionAuthorization.WorkingDirectory,
                                 suggestions,
                                 taskLease,
-                                ct);
+                                ct,
+                                controls?.ChatTurnUserWaitStateChanged);
                             isError = result.IsError;
                             toolResult = result.IsError ? "Tool error: " + result.Text : result.Text;
                         }
@@ -297,7 +299,8 @@ internal sealed class NativeAgentToolExecutor(
                                 approvalProjectRoot,
                                 commandArgv,
                                 taskLease,
-                                ct);
+                                ct,
+                                controls?.ChatTurnUserWaitStateChanged);
 
                         if (!permission.Allowed)
                         {
