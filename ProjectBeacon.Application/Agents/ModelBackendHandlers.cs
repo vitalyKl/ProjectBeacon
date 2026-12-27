@@ -93,7 +93,7 @@ internal static class ModelBackendMappers
     {
         if (connection is not null && !string.IsNullOrWhiteSpace(connection.BaseUrl))
             return connection.BaseUrl;
-        if (backend.BackendType == ModelBackendType.LlamaCpp
+        if (backend.BackendType.IsLocalEngine()
             || !ProviderConnectionDefaults.TrySplitProviderModel(backend.ProviderModelId, out var provider, out _))
             return string.Empty;
         return ProviderConnectionDefaults.DefaultBaseUrl(provider) ?? string.Empty;
@@ -108,7 +108,9 @@ internal static class ModelBackendMappers
         new(binding.Id, binding.Role, binding.ModelBackendId, binding.ProjectId, binding.ProfileInstructions);
 }
 /// <summary>
-/// Creates or updates a user-owned model backend. Name is required and at most 200 characters. LlamaCpp requires a launch command. Context size and TTL must be non-negative.
+/// Creates or updates a user-owned model backend. Name is required and at most 200 characters.
+/// Local engine backends (llama.cpp, Basalt, Strata) require a launch command; remote types
+/// require a provider model id. Context size and TTL must be non-negative.
 /// </summary>
 public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocalModelBackendCommand, Result<LocalModelBackendDto>>
 {
@@ -128,10 +130,10 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
         if (name.Length == 0 || name.Length > 200)
             return Result.Failure<LocalModelBackendDto>("Name is required (max 200 characters).");
         var providerModelId = request.ProviderModelId?.Trim() ?? string.Empty;
-        var launch = request.BackendType == ModelBackendType.LlamaCpp
+        var launch = request.BackendType.IsLocalEngine()
             ? request.LaunchCommand?.Trim() ?? string.Empty
             : string.Empty;
-        if (request.BackendType == ModelBackendType.LlamaCpp)
+        if (request.BackendType.IsLocalEngine())
         {
             if (string.IsNullOrWhiteSpace(launch) || launch.Length > 1000)
                 return Result.Failure<LocalModelBackendDto>("LaunchCommand is required (max 1000 characters).");
@@ -143,7 +145,7 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
             return Result.Failure<LocalModelBackendDto>("Provider model id is required, like xai/grok-3.");
         }
         var baseUrl = request.BaseUrl?.Trim() ?? string.Empty;
-        if (request.BackendType != ModelBackendType.LlamaCpp && baseUrl.Length > 0
+        if (!request.BackendType.IsLocalEngine() && baseUrl.Length > 0
             && !ProviderConnectionDefaults.IsValidBaseUrl(baseUrl))
             return Result.Failure<LocalModelBackendDto>("Base URL must be an absolute HTTP(S) URL (max 500 characters).");
         if ((request.Note?.Length ?? 0) > 2000)
@@ -162,11 +164,11 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
         AgentProviderConnection? connection = null;
         Guid? connectionId = null;
         var effectiveProviderModelId = providerModelId;
-        if (request.BackendType == ModelBackendType.LlamaCpp)
+        if (request.BackendType.IsLocalEngine())
         {
             if (request.ConnectionId is not null)
                 return Result.Failure<LocalModelBackendDto>(
-                    "LlamaCpp models are not bound to provider connections.", ErrorKind.Conflict);
+                    "Local engine models are not bound to provider connections.", ErrorKind.Conflict);
         }
         else if (request.ConnectionId is { } requestedConnectionId)
         {
@@ -216,7 +218,7 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
             connectionId = connection.Id;
         }
 
-        if (request.BackendType != ModelBackendType.LlamaCpp && connectionId is null)
+        if (!request.BackendType.IsLocalEngine() && connectionId is null)
             return Result.Failure<LocalModelBackendDto>(
                 "Provider model id must use provider/model format, or select a connection.", ErrorKind.Conflict);
 

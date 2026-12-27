@@ -198,7 +198,8 @@ public record GetRuntimeDiagnosticsRequest(Guid ProjectId, Guid RuntimeId, Actor
 public record GetRuntimeDiagnosticsCommand(GetRuntimeDiagnosticsRequest Request) : ICommand<Result<RuntimeDiagnostics>>;
 /// <summary>
 /// One structured model entry the device runtime consumes directly; the launch command
-/// carries the same processed form the legacy YAML would render.
+/// carries the same processed form the legacy YAML would render. Engine is the stable wire
+/// key ("llama.cpp", "basalt", "strata"); the default keeps pre-stage-6 entries valid.
 /// </summary>
 public record DeviceModelConfigDto(
     string Name,
@@ -206,7 +207,8 @@ public record DeviceModelConfigDto(
     int ContextSize,
     int Ttl,
     IReadOnlyList<string> ExtraFlags,
-    bool Concurrent = false);
+    bool Concurrent = false,
+    string Engine = "llama.cpp");
 /// <summary>
 /// Generated llama-swap YAML, the port the client should use, and the structured model
 /// list. The YAML is a legacy shape kept for enrolled clients that predate structured delivery.

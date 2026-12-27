@@ -10,8 +10,10 @@ public sealed class LlamaSwapCatalog : ILlamaSwapCatalog
 
     public int Port { get; }
 
-    public string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags)
-        => LlamaSwapConfigGenerator.BuildCommand(new LlamaSwapModelSpec(name, launchCommand, contextSize, ttl, extraFlags));
+    public string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags, string engine = "llama.cpp")
+        => engine == "llama.cpp"
+            ? LlamaSwapConfigGenerator.BuildCommand(new LlamaSwapModelSpec(name, launchCommand, contextSize, ttl, extraFlags))
+            : (launchCommand ?? string.Empty).Trim();
 
     public string GenerateYaml(IReadOnlyList<LlamaSwapModelBinding> models)
         => LlamaSwapConfigGenerator.Generate(models

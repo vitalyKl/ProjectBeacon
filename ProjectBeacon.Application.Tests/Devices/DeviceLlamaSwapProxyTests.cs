@@ -442,4 +442,43 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         Assert.Equal(0, models[1].ContextSize);
         Assert.True(models[1].Concurrent);
     }
+
+    [Fact]
+    public async Task LlamaSwapConfig_LocalEngines_CarryEngineKey_AndStayOutOfYaml()
+    {
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var user = User.Create("dev3", "dev3@beacon.local", "hash");
+            var org = Org.Create("Org3");
+            _db.Users.Add(user);
+            _db.Orgs.Add(org);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            _db.LocalModelBackends.Add(LocalModelBackend.Create("llama", ModelBackendType.LlamaCpp, "llama-server -m a.gguf", 2048, 0, user.Id));
+            _db.LocalModelBackends.Add(LocalModelBackend.Create("rock", ModelBackendType.Basalt, "basalt serve --config b.json", 8192, 0, user.Id, concurrent: true));
+            _db.LocalModelBackends.Add(LocalModelBackend.Create("strat", ModelBackendType.Strata, "strata launch --family qwen --model q2_0", 4096, 0, user.Id));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var created = await new CreateDeviceHandler(HandlerSqlite.Factory(_connection))
+                .HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest("laptop3", "fp", user.Id)), TestContext.Current.CancellationToken);
+            deviceId = created.Value!.Id;
+        }
+
+        var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
+            .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
+        Assert.True(result.Success, result.Error);
+        var models = result.Value!.Models;
+        Assert.NotNull(models);
+        Assert.Equal(3, models.Count);
+        Assert.Equal("llama.cpp", models[0].Engine);
+        Assert.Equal("basalt", models[1].Engine);
+        Assert.Equal("strata", models[2].Engine);
+        // Basalt/Strata commands pass through untouched; the llama.cpp row keeps its normalization.
+        Assert.Equal("llama-server --jinja -m a.gguf --ctx-size 2048", models[0].LaunchCommand);
+        Assert.Equal("basalt serve --config b.json", models[1].LaunchCommand);
+        Assert.Equal("strata launch --family qwen --model q2_0", models[2].LaunchCommand);
+        // The legacy YAML keeps carrying only the llama.cpp rows (TZ stage-5 wire rules).
+        Assert.Contains("llama-server", result.Value.Yaml);
+        Assert.DoesNotContain("rock", result.Value.Yaml);
+        Assert.DoesNotContain("strat", result.Value.Yaml);
+    }
 }

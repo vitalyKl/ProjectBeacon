@@ -79,7 +79,7 @@ public static class ChatModelSelection
     }
 
     public static string ResolveBackendModelId(ModelBackendType backendType, string name, string providerModelId)
-        => backendType == ModelBackendType.LlamaCpp
+        => backendType.IsLocalEngine()
             ? $"beacon-local/{name.Trim()}"
             : providerModelId.Trim();
 

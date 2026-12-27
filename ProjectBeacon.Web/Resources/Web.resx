@@ -958,6 +958,18 @@
 <data name="BackendOpenAiCompatible" xml:space="preserve">
     <value>OpenAI compatible</value>
   </data>
+<data name="BackendBasalt" xml:space="preserve">
+    <value>Basalt</value>
+  </data>
+<data name="BackendStrata" xml:space="preserve">
+    <value>Strata</value>
+  </data>
+<data name="BasaltLaunchHint" xml:space="preserve">
+    <value>Command line used to start the Basalt server, e.g. basalt serve.</value>
+  </data>
+<data name="StrataLaunchHint" xml:space="preserve">
+    <value>Command line used to launch Strata, e.g. strata launch --family qwen --model q2_0.</value>
+  </data>
 <data name="RoleBindings" xml:space="preserve">
     <value>Role bindings</value>
   </data>

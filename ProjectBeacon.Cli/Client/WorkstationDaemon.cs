@@ -231,5 +231,8 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         public int Ttl { get; set; }
         public IReadOnlyList<string> ExtraFlags { get; set; } = [];
         public bool Concurrent { get; set; }
+
+        /// <summary>Engine key ("llama.cpp", "basalt", "strata"); absent or unknown reads as llama.cpp.</summary>
+        public string Engine { get; set; } = "llama.cpp";
     }
 }

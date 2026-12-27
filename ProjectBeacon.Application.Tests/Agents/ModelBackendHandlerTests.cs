@@ -630,6 +630,63 @@ public sealed class ModelBackendHandlerTests : IDisposable
         Assert.Null(session.LaunchSpec);
     }
 
+    [Theory]
+    [InlineData(ModelBackendType.Basalt)]
+    [InlineData(ModelBackendType.Strata)]
+    public async Task Upsert_LocalEngineBackend_RequiresLaunchCommandAndRejectsConnection(ModelBackendType backendType)
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var handler = new UpsertLocalModelBackendHandler(HandlerSqlite.Factory(_connection, Scope(projectId)), TestProtectors.Dev());
+
+        var missing = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "engine", backendType, "   ", 8192, 300, AccountA)), TestContext.Current.CancellationToken);
+        Assert.False(missing.Success);
+        Assert.Equal("LaunchCommand is required (max 1000 characters).", missing.Error);
+
+        var created = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "engine", backendType, "engine serve --port ${PORT}", 8192, 300, AccountA, new[] { "--flag" }, true)), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+        Assert.Equal(backendType, created.Value!.BackendType);
+        Assert.Equal("engine serve --port ${PORT}", created.Value.LaunchCommand);
+        Assert.Equal(new[] { "--flag" }, created.Value.ExtraFlags);
+        Assert.True(created.Value.Concurrent);
+        Assert.Null(created.Value.ConnectionId);
+
+        var bound = await handler.HandleAsync(new UpsertLocalModelBackendCommand(
+            new UpsertLocalModelBackendRequest(null, "engine2", backendType, "engine serve", 1024, 0, AccountA, ConnectionId: Guid.NewGuid())), TestContext.Current.CancellationToken);
+        Assert.False(bound.Success);
+        Assert.Equal("Local engine models are not bound to provider connections.", bound.Error);
+    }
+
+    [Theory]
+    [InlineData(ModelBackendType.Basalt)]
+    [InlineData(ModelBackendType.Strata)]
+    public async Task SessionSpawner_LocalEngineBackend_GettsProcessLaunchSpec(ModelBackendType backendType)
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
+        var ownerId = await SeedOwnerAsync(projectId);
+        var backend = LocalModelBackend.Create(
+            "local-engine", backendType, "engine serve --port ${PORT}", 8192, 0, ownerId);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.LocalModelBackends.Add(backend);
+            _db.RoleBindings.Add(RoleBinding.Create(PipelineRole.Actor, backend.Id, projectId));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var spawner = new ManualSessionSpawner(new Infrastructure.LlamaSwap.LlamaSwapCatalog());
+        await using var scopedDb = HandlerSqlite.Factory(_connection, Scope(projectId)).CreateDbContext();
+        var session = await spawner.SpawnAsync(
+            scopedDb, projectId, PipelineRole.Actor, Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(backend.Id, session.ModelBackendId);
+        Assert.Equal("local-engine", session.ModelName);
+        Assert.NotNull(session.LaunchSpec);
+        Assert.Contains("engine serve", session.LaunchSpec!, StringComparison.Ordinal);
+        // The reasoning-preserve suffix is an llama.cpp server flag; other engines never get it.
+        Assert.DoesNotContain("--no-reasoning-preserve", session.LaunchSpec!, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task SetRoleBinding_CreatesThenRepoints()
     {

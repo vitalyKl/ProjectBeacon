@@ -61,13 +61,14 @@ public record ModelRegistryDto(
     IReadOnlyList<AgentTemplateDto> Templates);
 /// <summary>
 /// Create or update a backend. Id is null on create. Concurrent marks the resident group.
-/// A remote (non-LlamaCpp) backend with an explicit ConnectionId links to that owned connection
+/// A remote backend with an explicit ConnectionId links to that owned connection
 /// and never rewrites its URL or credential; the ProviderModelId may then be the bare model id
 /// (the connection supplies the provider) or a legacy "provider/model" string that must match.
 /// Without a ConnectionId the legacy flow applies BaseUrl/ApiKey/ClearApiKey to the provider's
 /// connection in the same transaction (auto-created when missing, refused when ambiguous).
 /// An empty BaseUrl keeps the stored connection URL; a null/empty ApiKey keeps the stored cipher
-/// unless ClearApiKey removes it. LlamaCpp backends never carry a connection.
+/// unless ClearApiKey removes it. Local engine backends (llama.cpp, Basalt, Strata) never carry
+/// a connection and require a launch command.
 /// </summary>
 public record UpsertLocalModelBackendRequest(
     Guid? Id,

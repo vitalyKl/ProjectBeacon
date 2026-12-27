@@ -17,9 +17,11 @@
         <MudSelectItem Value="ModelBackendType.LlamaCpp">@L["BackendLlamaCpp"]</MudSelectItem>
         <MudSelectItem Value="ModelBackendType.FreeToken">@L["BackendFreeToken"]</MudSelectItem>
         <MudSelectItem Value="ModelBackendType.OpenAiCompatible">@L["BackendOpenAiCompatible"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.Basalt">@L["BackendBasalt"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.Strata">@L["BackendStrata"]</MudSelectItem>
     </MudSelect>
     <MudTextField @bind-Value="_name" Label="@L["ModelName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-    @if (_type != ModelBackendType.LlamaCpp)
+    @if (!_type.IsLocalEngine())
     {
         @* TZ §5.1A: a remote model links to a provider connection first; the connection owns
            the endpoint and credential, discovery and manual input fill the model id. *@
@@ -68,7 +70,7 @@
     <MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
     <MudExpansionPanels Class="mt-3" Elevation="0">
         <MudExpansionPanel Text="@L["Advanced"]">
-            @if (_type == ModelBackendType.LlamaCpp)
+            @if (_type.IsLocalEngine())
             {
                 <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
             }
@@ -78,10 +80,10 @@
                 <MudTextField @bind-Value="_providerModelId" Label="@L["ProviderModelId"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3"
                               HelperText="@(_connectionId is null ? L["ProviderModelIdHint"] : L["ProviderModelIdHintConnected"])" />
             }
-            @if (_type == ModelBackendType.LlamaCpp)
+            @if (_type.IsLocalEngine())
             {
                 @* TZ §5.1A: TTL, resident flags and process residency apply only to local
-                   local model processes; remote endpoints never start or stop anything. *@
+                   engine model processes; remote endpoints never start or stop anything. *@
                 <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
                 <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
@@ -159,7 +161,13 @@
             _providerModelId = model;
     }
 
-    private string LaunchHint => _type == ModelBackendType.LlamaCpp ? L["PickGgufFirst"].Value : L["LaunchCommandHint"].Value;
+    private string LaunchHint => _type switch
+    {
+        ModelBackendType.LlamaCpp => L["PickGgufFirst"].Value,
+        ModelBackendType.Basalt => L["BasaltLaunchHint"].Value,
+        ModelBackendType.Strata => L["StrataLaunchHint"].Value,
+        _ => L["LaunchCommandHint"].Value
+    };
 
     private void Cancel()
     {
@@ -411,14 +419,14 @@
     private async Task Save()
     {
         if (_saving) return;
-        if (_type == ModelBackendType.LlamaCpp && string.IsNullOrWhiteSpace(_launchCommand))
+        if (_type.IsLocalEngine() && string.IsNullOrWhiteSpace(_launchCommand))
         {
-            Notifications.Add(L["PickGgufFirst"].Value, Severity.Warning);
+            Notifications.Add(_type == ModelBackendType.LlamaCpp ? L["PickGgufFirst"].Value : L["LaunchCommandRequired"].Value, Severity.Warning);
             return;
         }
         // Without a selected connection the legacy provider/model string must carry the
         // provider; with one, the connection determines it and a bare model id is enough.
-        if (_type != ModelBackendType.LlamaCpp && _connectionId is null && !_providerModelId.Contains('/'))
+        if (!_type.IsLocalEngine() && _connectionId is null && !_providerModelId.Contains('/'))
         {
             Notifications.Add(L["ProviderModelIdHint"].Value, Severity.Warning);
             return;
@@ -435,7 +443,7 @@
             var result = await SaveBackend.HandleAsync(new UpsertLocalModelBackendCommand(new UpsertLocalModelBackendRequest(
                 Backend?.Id, _name, _type, _launchCommand, _contextSize, _ttl, UserId,
                 flags.Count > 0 ? flags : null, _concurrent, _note, _providerModelId,
-                ConnectionId: _type != ModelBackendType.LlamaCpp ? _connectionId : null)));
+                ConnectionId: !_type.IsLocalEngine() ? _connectionId : null)));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Agents"].Value, L["Load"].Value);

@@ -366,7 +366,8 @@ public class GetRuntimeDiagnosticsHandler : ICommandHandler<GetRuntimeDiagnostic
 }
 /// <summary>
 /// Renders the device model configuration from the user's backends: the legacy llama-swap YAML
-/// plus the structured model list new clients consume without parsing YAML.
+/// (llama.cpp rows only — the other engines have no llama-swap shape) plus the structured model
+/// list new clients consume without parsing YAML. Every structured row carries its engine key.
 /// </summary>
 public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigCommand, Result<LlamaSwapConfigDto>>
 {
@@ -386,21 +387,27 @@ public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigComma
         if (device is null || device.IsRevoked)
             return Result.Failure<LlamaSwapConfigDto>("Device not found.");
 
+        // Inlined on purpose: EF cannot translate the IsLocalEngine extension inside a query.
         var backends = await db.LocalModelBackends
-            .Where(b => b.UserId == device.UserId && b.BackendType == ModelBackendType.LlamaCpp)
+            .Where(b => b.UserId == device.UserId
+                && (b.BackendType == ModelBackendType.LlamaCpp
+                    || b.BackendType == ModelBackendType.Basalt
+                    || b.BackendType == ModelBackendType.Strata))
             .OrderBy(b => b.Name)
             .ToListAsync(ct);
         var specs = backends
+            .Where(b => b.BackendType == ModelBackendType.LlamaCpp)
             .Select(b => new LlamaSwapModelBinding(b.Name, b.LaunchCommand, b.ContextSize, b.Ttl, b.ExtraFlags, b.Concurrent))
             .ToList();
-        var models = specs
-            .Select(s => new DeviceModelConfigDto(
-                s.Name,
-                _catalog.BuildLaunchSpec(s.Name, s.LaunchCommand, s.ContextSize, s.Ttl, s.ExtraFlags),
-                s.ContextSize,
-                s.Ttl,
-                s.ExtraFlags,
-                s.Concurrent))
+        var models = backends
+            .Select(b => new DeviceModelConfigDto(
+                b.Name,
+                _catalog.BuildLaunchSpec(b.Name, b.LaunchCommand, b.ContextSize, b.Ttl, b.ExtraFlags, b.BackendType.EngineKey()),
+                b.ContextSize,
+                b.Ttl,
+                b.ExtraFlags,
+                b.Concurrent,
+                b.BackendType.EngineKey()))
             .ToList();
         return Result.Ok(new LlamaSwapConfigDto(_catalog.GenerateYaml(specs), _catalog.Port, models));
     }

@@ -17,7 +17,7 @@ public interface ISessionSpawner
     Task<SpawnedSession> SpawnAsync(IBeaconDb db, Guid projectId, PipelineRole role, Guid taskId, CancellationToken ct);
 }
 
-/// <summary>v1 selector: resolves backend identity. Only LlamaCpp gets a local process launch spec; remote providers are not process-launched by this harness.</summary>
+/// <summary>v1 selector: resolves backend identity. Local engine backends (llama.cpp, Basalt, Strata) get a local process launch spec; remote providers are not process-launched by this harness.</summary>
 public sealed class ManualSessionSpawner : ISessionSpawner
 {
     private readonly ILlamaSwapCatalog _catalog;
@@ -62,9 +62,9 @@ public sealed class ManualSessionSpawner : ISessionSpawner
     private SpawnedSession SessionFrom(LocalModelBackend backend)
     {
         // FreeToken and OpenAI-compatible models are addressed through provider/model IDs.
-        // They must never be converted into a llama-swap process command, and the daemon
-        // resolves the provider from the string, so the display name is never the model ref.
-        if (backend.BackendType != ModelBackendType.LlamaCpp)
+        // They must never be converted into a process command, and the daemon resolves the
+        // provider from the string, so the display name is never the model ref.
+        if (!backend.BackendType.IsLocalEngine())
         {
             var modelRef = string.IsNullOrWhiteSpace(backend.ProviderModelId)
                 ? backend.Name
@@ -74,9 +74,12 @@ public sealed class ManualSessionSpawner : ISessionSpawner
 
         var port = _catalog.Port.ToString(CultureInfo.InvariantCulture);
         var command = backend.LaunchCommand.Replace("${PORT}", port, StringComparison.Ordinal);
-        var spec = _catalog.BuildLaunchSpec(backend.Name, command, backend.ContextSize, backend.Ttl, backend.ExtraFlags);
+        var spec = _catalog.BuildLaunchSpec(
+            backend.Name, command, backend.ContextSize, backend.Ttl, backend.ExtraFlags,
+            backend.BackendType.EngineKey());
 
-        // The pipeline harness currently starts local llama.cpp processes only.
+        // The reasoning-preserve suffix is an llama.cpp server flag; other engines take their
+        // flags from the launch command and the extra-flag pass-through (TZ §7.4, §7.5).
         if (backend.BackendType == ModelBackendType.LlamaCpp
             && !spec.Contains("--no-reasoning-preserve", StringComparison.Ordinal))
             spec += " --no-reasoning-preserve";

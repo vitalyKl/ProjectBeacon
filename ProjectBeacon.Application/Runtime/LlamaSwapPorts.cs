@@ -84,7 +84,12 @@ public interface ILlamaSwapCatalog
 {
     int Port { get; }
 
-    string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags);
+    /// <summary>
+    /// Builds the processed launch command for one model. The llama.cpp engine gets the
+    /// legacy normalization (chat-template flags, context size); other engines pass their
+    /// command through untouched because the client-side adapter interprets it (TZ §7.4, §7.5).
+    /// </summary>
+    string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags, string engine = "llama.cpp");
 
     string GenerateYaml(IReadOnlyList<LlamaSwapModelBinding> models);
 }

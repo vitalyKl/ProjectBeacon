@@ -5,5 +5,7 @@ public enum ModelBackendType
 {
     FreeToken,
     LlamaCpp,
-    OpenAiCompatible
+    OpenAiCompatible,
+    Basalt,
+    Strata
 }
