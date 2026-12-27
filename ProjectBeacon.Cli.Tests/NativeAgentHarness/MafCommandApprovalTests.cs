@@ -304,10 +304,13 @@ public sealed class MafCommandApprovalTests
                 : JsonDocument.Parse(callsElement.GetRawText());
             var askUserCall = Assert.Single(nestedCalls.RootElement.EnumerateArray().Where(call =>
                 string.Equals(call.GetProperty("tool").GetString(), "ask_user", StringComparison.Ordinal)));
-            Assert.False(askUserCall.GetProperty("error").GetBoolean());
-            using var answer = JsonDocument.Parse(askUserCall.GetProperty("result").GetString() ?? "{}");
+            Assert.False(askUserCall.GetProperty("error").GetBoolean(),
+                "The MAF ask_user tool must complete successfully. Batch result: " + provider.LastToolResult);
+            var answerText = askUserCall.GetProperty("result").GetString() ?? "{}";
+            using var answer = JsonDocument.Parse(answerText);
             var selectedTarget = answer.RootElement.GetProperty("target").GetString();
-            Assert.Contains(selectedTarget, new[] { "api", "web" });
+            Assert.Contains(selectedTarget, new[] { "api", "web" },
+                "The tool batch must carry the form answer back to the model. Batch result: " + provider.LastToolResult);
             Assert.Empty(await runtime.ListPendingFormsAsync(session, CancellationToken.None));
         }
         finally
