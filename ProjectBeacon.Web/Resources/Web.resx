@@ -278,7 +278,7 @@
     <value>Remote endpoint</value>
   </data>
 <data name="AgentProviderLocationManagedLocal" xml:space="preserve">
-    <value>Managed local (llama-swap)</value>
+    <value>Managed local (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
     <value>Attached local (workstation)</value>
@@ -1004,7 +1004,7 @@
     <value>Load with others</value>
   </data>
 <data name="LoadWithOthersHint" xml:space="preserve">
-    <value>Keep this model loaded alongside others (llama-swap group, swap: false). Launch command must use ${PORT}.</value>
+    <value>Keep this model loaded alongside others (shared group, swap: false). Launch command must use ${PORT}.</value>
   </data>
 <data name="Cpu" xml:space="preserve">
     <value>CPU</value>
@@ -1469,9 +1469,6 @@
 <data name="Workstation" xml:space="preserve">
     <value>Workstation</value>
   </data>
-<data name="LlamaSwapBin" xml:space="preserve">
-    <value>llama-swap binary</value>
-  </data>
 <data name="LlamaCppBin" xml:space="preserve">
     <value>llama-server binary</value>
   </data>
@@ -1558,9 +1555,6 @@
   </data>
 <data name="ProbeDocker" xml:space="preserve">
     <value>docker</value>
-  </data>
-<data name="ProbeLlamaSwap" xml:space="preserve">
-    <value>llama-swap</value>
   </data>
 <data name="Register" xml:space="preserve">
     <value>Create account</value>
@@ -1825,7 +1819,7 @@ No Beacon-hosted coding agent.</value>
     <value>Llama.cpp: put GGUF files in Settings → Local models directory, then Pick GGUF. Other types need a model id under Advanced. Save registers the model; Apply on device writes the agent config.</value>
   </data>
 <data name="ModelSaveHint" xml:space="preserve">
-    <value>llama-swap picks up the registry on the next client heartbeat. Apply on device is required for the agent to see the model. Neither starts a task.</value>
+    <value>The local model runtime picks up the registry on the next client heartbeat. Apply on device is required for the agent to see the model. Neither starts a task.</value>
   </data>
 <data name="LaunchCommandRequired" xml:space="preserve">
     <value>Launch command is required for this backend type.</value>
@@ -1937,9 +1931,6 @@ No Beacon-hosted coding agent.</value>
   </data>
 <data name="AgentDataLocation" xml:space="preserve">
     <value>Agent data location</value>
-  </data>
-<data name="RuntimeExecutable" xml:space="preserve">
-    <value>Runtime executable</value>
   </data>
 <data name="AdvancedDiagnostics" xml:space="preserve">
     <value>Advanced</value>

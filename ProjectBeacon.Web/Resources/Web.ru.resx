@@ -238,7 +238,7 @@
     <value>Удалённый endpoint</value>
   </data>
 <data name="AgentProviderLocationManagedLocal" xml:space="preserve">
-    <value>Локальный управляемый (llama-swap)</value>
+    <value>Локальный управляемый (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
     <value>Локальный на workstation</value>
@@ -943,7 +943,7 @@
     <value>Держать вместе с другими</value>
   </data>
 <data name="LoadWithOthersHint" xml:space="preserve">
-    <value>Оставить модель загруженной рядом с другими (группа llama-swap, swap: false). В команде запуска должен быть ${PORT}.</value>
+    <value>Оставить модель загруженной рядом с другими (общая группа, swap: false). В команде запуска должен быть ${PORT}.</value>
   </data>
 <data name="Cpu" xml:space="preserve">
     <value>CPU</value>
@@ -1375,9 +1375,6 @@
 <data name="Workstation" xml:space="preserve">
     <value>Станция</value>
   </data>
-<data name="LlamaSwapBin" xml:space="preserve">
-    <value>Бинарник llama-swap</value>
-  </data>
 <data name="LlamaCppBin" xml:space="preserve">
     <value>Бинарник llama-server</value>
   </data>
@@ -1464,9 +1461,6 @@
   </data>
 <data name="ProbeDocker" xml:space="preserve">
     <value>docker</value>
-  </data>
-<data name="ProbeLlamaSwap" xml:space="preserve">
-    <value>llama-swap</value>
   </data>
 <data name="Register" xml:space="preserve">
     <value>Создать аккаунт</value>
@@ -1731,7 +1725,7 @@
     <value>Llama.cpp: поместите файлы GGUF в каталог локальных моделей в разделе «Настройки», затем нажмите «Выбрать GGUF». Для других типов укажите ID модели в разделе «Дополнительно». Сохранение регистрирует модель; кнопка «Применить на устройстве» записывает конфигурацию агента.</value>
   </data>
 <data name="ModelSaveHint" xml:space="preserve">
-    <value>llama-swap подхватит реестр при следующем heartbeat клиента. Чтобы агент увидел модель, её необходимо применить на устройстве. Ни одно из этих действий не запускает задачу.</value>
+    <value>Локальная модельная среда подхватит реестр при следующем heartbeat клиента. Чтобы агент увидел модель, её необходимо применить на устройстве. Ни одно из этих действий не запускает задачу.</value>
   </data>
 <data name="LaunchCommandRequired" xml:space="preserve">
     <value>Для этого типа бэкенда нужна команда запуска.</value>
@@ -1843,9 +1837,6 @@
   </data>
 <data name="AgentDataLocation" xml:space="preserve">
     <value>Данные агента</value>
-  </data>
-<data name="RuntimeExecutable" xml:space="preserve">
-    <value>Исполняемый файл runtime</value>
   </data>
 <data name="AdvancedDiagnostics" xml:space="preserve">
     <value>Дополнительно</value>

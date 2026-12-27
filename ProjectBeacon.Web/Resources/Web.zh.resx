@@ -214,7 +214,7 @@
     <value>远程端点</value>
   </data>
 <data name="AgentProviderLocationManagedLocal" xml:space="preserve">
-    <value>本地托管 (llama-swap)</value>
+    <value>本地托管 (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
     <value>Workstation 本地附加</value>
@@ -916,7 +916,7 @@
     <value>与其他模型一起加载</value>
   </data>
 <data name="LoadWithOthersHint" xml:space="preserve">
-    <value>让此模型与其他模型同时保持加载（llama-swap 组，swap: false）。启动命令必须使用 ${PORT}。</value>
+    <value>让此模型与其他模型同时保持加载（共享组，swap: false）。启动命令必须使用 ${PORT}。</value>
   </data>
 <data name="Cpu" xml:space="preserve">
     <value>CPU</value>
@@ -1371,9 +1371,6 @@
 <data name="Workstation" xml:space="preserve">
     <value>工作站</value>
   </data>
-<data name="LlamaSwapBin" xml:space="preserve">
-    <value>llama-swap 程序</value>
-  </data>
 <data name="LlamaCppBin" xml:space="preserve">
     <value>llama-server 程序</value>
   </data>
@@ -1460,9 +1457,6 @@
   </data>
 <data name="ProbeDocker" xml:space="preserve">
     <value>docker</value>
-  </data>
-<data name="ProbeLlamaSwap" xml:space="preserve">
-    <value>llama-swap</value>
   </data>
 <data name="Register" xml:space="preserve">
     <value>创建账户</value>
@@ -1727,7 +1721,7 @@
     <value>Llama.cpp：把 GGUF 文件放到设置 → 本地模型目录，然后选择 GGUF。其他类型需要在高级中填写模型 ID。保存会登记模型；应用到设备会写入代理配置。</value>
   </data>
 <data name="ModelSaveHint" xml:space="preserve">
-    <value>llama-swap 会在下一次客户端心跳时读取登记。必须应用到设备，代理才能看到模型。两者都不会启动任务。</value>
+    <value>本地模型运行时会在下一次客户端心跳时读取登记。必须应用到设备，代理才能看到模型。两者都不会启动任务。</value>
   </data>
 <data name="LaunchCommandRequired" xml:space="preserve">
     <value>此后端类型需要启动命令。</value>
@@ -1839,9 +1833,6 @@
   </data>
 <data name="AgentDataLocation" xml:space="preserve">
     <value>代理数据位置</value>
-  </data>
-<data name="RuntimeExecutable" xml:space="preserve">
-    <value>运行时程序</value>
   </data>
 <data name="AdvancedDiagnostics" xml:space="preserve">
     <value>高级</value>

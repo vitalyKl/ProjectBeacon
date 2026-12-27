@@ -214,7 +214,7 @@
     <value>リモートエンドポイント</value>
   </data>
 <data name="AgentProviderLocationManagedLocal" xml:space="preserve">
-    <value>ローカル管理 (llama-swap)</value>
+    <value>ローカル管理 (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
     <value>Workstation アタッチドローカル</value>
@@ -916,7 +916,7 @@
     <value>他と同時に読み込む</value>
   </data>
 <data name="LoadWithOthersHint" xml:space="preserve">
-    <value>このモデルを他と一緒に読み込んだままにします（llama-swap グループ、swap: false）。起動コマンドは ${PORT} を使う必要があります。</value>
+    <value>このモデルを他と一緒に読み込んだままにします（共有グループ、swap: false）。起動コマンドは ${PORT} を使う必要があります。</value>
   </data>
 <data name="Cpu" xml:space="preserve">
     <value>CPU</value>
@@ -1371,9 +1371,6 @@
 <data name="Workstation" xml:space="preserve">
     <value>ワークステーション</value>
   </data>
-<data name="LlamaSwapBin" xml:space="preserve">
-    <value>llama-swap 実行ファイル</value>
-  </data>
 <data name="LlamaCppBin" xml:space="preserve">
     <value>llama-server 実行ファイル</value>
   </data>
@@ -1460,9 +1457,6 @@
   </data>
 <data name="ProbeDocker" xml:space="preserve">
     <value>docker</value>
-  </data>
-<data name="ProbeLlamaSwap" xml:space="preserve">
-    <value>llama-swap</value>
   </data>
 <data name="Register" xml:space="preserve">
     <value>アカウント作成</value>
@@ -1727,7 +1721,7 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>Llama.cpp: GGUF ファイルを設定 → ローカルモデルのディレクトリに置き、GGUF を選択します。他の種類は詳細設定でモデル ID が必要です。保存でモデルを登録し、デバイスに適用するとエージェント設定を書き込みます。</value>
   </data>
 <data name="ModelSaveHint" xml:space="preserve">
-    <value>llama-swap は次のクライアントのハートビートで登録を取り込みます。エージェントにモデルを見せるにはデバイスへの適用が必要です。どちらもタスクは開始しません。</value>
+    <value>ローカルのモデルランタイムは次のクライアントのハートビートで登録を取り込みます。エージェントにモデルを見せるにはデバイスへの適用が必要です。どちらもタスクは開始しません。</value>
   </data>
 <data name="LaunchCommandRequired" xml:space="preserve">
     <value>このバックエンド種類には起動コマンドが必要です。</value>
@@ -1839,9 +1833,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
 <data name="AgentDataLocation" xml:space="preserve">
     <value>エージェントデータの場所</value>
-  </data>
-<data name="RuntimeExecutable" xml:space="preserve">
-    <value>実行環境の実行ファイル</value>
   </data>
 <data name="AdvancedDiagnostics" xml:space="preserve">
     <value>詳細</value>

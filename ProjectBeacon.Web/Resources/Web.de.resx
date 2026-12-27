@@ -214,7 +214,7 @@
     <value>Remote-Endpoint</value>
   </data>
 <data name="AgentProviderLocationManagedLocal" xml:space="preserve">
-    <value>Lokal verwaltet (llama-swap)</value>
+    <value>Lokal verwaltet (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
     <value>Lokal an Workstation (angehängt)</value>
@@ -916,7 +916,7 @@
     <value>Mit anderen laden</value>
   </data>
 <data name="LoadWithOthersHint" xml:space="preserve">
-    <value>Dieses Modell zusammen mit anderen geladen lassen (llama-swap-Gruppe, swap: false). Der Startbefehl muss ${PORT} verwenden.</value>
+    <value>Dieses Modell zusammen mit anderen geladen lassen (gemeinsame Gruppe, swap: false). Der Startbefehl muss ${PORT} verwenden.</value>
   </data>
 <data name="Cpu" xml:space="preserve">
     <value>CPU</value>
@@ -1371,9 +1371,6 @@
 <data name="Workstation" xml:space="preserve">
     <value>Arbeitsplatz</value>
   </data>
-<data name="LlamaSwapBin" xml:space="preserve">
-    <value>llama-swap-Programm</value>
-  </data>
 <data name="LlamaCppBin" xml:space="preserve">
     <value>llama-server-Programm</value>
   </data>
@@ -1460,9 +1457,6 @@
   </data>
 <data name="ProbeDocker" xml:space="preserve">
     <value>docker</value>
-  </data>
-<data name="ProbeLlamaSwap" xml:space="preserve">
-    <value>llama-swap</value>
   </data>
 <data name="Register" xml:space="preserve">
     <value>Konto erstellen</value>
@@ -1727,7 +1721,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Llama.cpp: Legen Sie GGUF-Dateien unter Einstellungen → Verzeichnis lokaler Modelle ab und wählen Sie dann GGUF. Andere Typen brauchen eine Modell-ID unter Erweitert. Speichern registriert das Modell; Auf dem Gerät anwenden schreibt die Agentenkonfiguration.</value>
   </data>
 <data name="ModelSaveHint" xml:space="preserve">
-    <value>llama-swap übernimmt das Register beim nächsten Client-Heartbeat. Auf dem Gerät anwenden ist nötig, damit der Agent das Modell sieht. Beides startet keine Aufgabe.</value>
+    <value>Die lokale Modell-Runtime übernimmt das Register beim nächsten Client-Heartbeat. Auf dem Gerät anwenden ist nötig, damit der Agent das Modell sieht. Beides startet keine Aufgabe.</value>
   </data>
 <data name="LaunchCommandRequired" xml:space="preserve">
     <value>Für diesen Backend-Typ ist ein Startbefehl erforderlich.</value>
@@ -1839,9 +1833,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   </data>
 <data name="AgentDataLocation" xml:space="preserve">
     <value>Speicherort der Agentendaten</value>
-  </data>
-<data name="RuntimeExecutable" xml:space="preserve">
-    <value>Laufzeitprogramm</value>
   </data>
 <data name="AdvancedDiagnostics" xml:space="preserve">
     <value>Erweitert</value>
