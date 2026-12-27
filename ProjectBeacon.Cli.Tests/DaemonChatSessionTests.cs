@@ -799,6 +799,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     private sealed class LateEndRuntime : IAgentRuntime, IAgentRuntimeCapabilities
     {
         private int _formAnswered;
+        private int _postAnswerStatusCalls;
         public int StatusCalls;
         public TaskCompletionSource<bool> EndedWhileWaiting { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -824,9 +825,18 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
                 EndedWhileWaiting.TrySetResult(true);
                 return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(true, "stop", null, "m2"));
             }
-            return Task.FromResult<AgentTurnStatus?>(Volatile.Read(ref _formAnswered) == 0
-                ? new AgentTurnStatus(false, null, null, "m1")
-                : new AgentTurnStatus(true, "stop", null, "m3"));
+            if (Volatile.Read(ref _formAnswered) == 0)
+                return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(false, null, null, "m1"));
+
+            // A stale Ended=true can be visible briefly after ReplyFormAsync completes,
+            // before the runtime resumes the tool continuation and starts the next step.
+            var afterAnswer = Interlocked.Increment(ref _postAnswerStatusCalls);
+            return Task.FromResult<AgentTurnStatus?>(afterAnswer switch
+            {
+                1 => new AgentTurnStatus(true, "stop", null, "m2"),
+                2 => new AgentTurnStatus(false, null, null, "m2"),
+                _ => new AgentTurnStatus(true, "stop", null, "m3")
+            });
         }
 
         public Task<AgentRuntimeReadiness> EnsureReadyAsync(string? workingDirectory, CancellationToken ct)
