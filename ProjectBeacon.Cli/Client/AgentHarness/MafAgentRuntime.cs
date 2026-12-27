@@ -28,6 +28,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
     private readonly ClientLlamaSwap _llama;
     private readonly IDaemonLlamaSync _llamaSync;
+    private readonly AgentTurnScheduler _turnScheduler;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly Action<string>? _log;
     private readonly NativeServiceManager _services = new();
@@ -51,6 +52,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
     {
         _llama = llama;
         _llamaSync = llamaSync;
+        _turnScheduler = new AgentTurnScheduler(llama, llamaSync);
         _loadSettings = loadSettings;
         _log = log;
 
@@ -201,32 +203,13 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         await TaskMemoryContextSync.EnsureContractAsync(
             _taskMemoryService, controls?.HarnessAuthorization, session, _log, ct);
 
-        var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
-        var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
-        // Remote models are externally managed: like Attached, they skip the local task queue.
-        var taskResidency = isLocalModel
-            ? _llama.GetModelResidency(localModelName)
-            : ModelResidencyPolicy.Attached;
-        // Work class from the daemon-derived authorization: pipeline turns yield to interactive
-        // chat and plain task turns (TZ §8.5).
-        var workPriority = controls?.HarnessAuthorization is { } harnessAuth
-            ? harnessAuth.PipelineRole is not null ? ModelWorkPriority.Pipeline : ModelWorkPriority.AgentTurn
-            : ModelWorkPriority.Interactive;
-        Task scheduledTask;
-        try
-        {
-            scheduledTask = _llamaSync.RunModelTaskAsync(
-                taskResidency,
-                workPriority,
-                taskLease => RunTurnAsync(
-                    session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
-                    interruptedToolEvidence, controls, taskLease, turnCts.Token),
-                turnCts.Token);
-        }
-        catch (Exception ex)
-        {
-            scheduledTask = Task.FromException(ex);
-        }
+        var scheduledTask = _turnScheduler.ScheduleAsync(
+            selectedModel,
+            controls,
+            taskLease => RunTurnAsync(
+                session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
+                interruptedToolEvidence, controls, taskLease, turnCts.Token),
+            turnCts.Token);
 
         _ = ObserveScheduledTurnAsync(
             session,
