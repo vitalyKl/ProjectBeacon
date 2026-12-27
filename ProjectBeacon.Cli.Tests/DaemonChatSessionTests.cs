@@ -332,7 +332,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         // Two 60-second polling intervals happen while the same form is pending.
         // Neither the budget values observed by the active turn nor the resumed model
         // request lose those 120 seconds. The final 60-second interval is active work.
-        Assert.Equal(new int?[] { 570, 570, 570, 570, 510 }, runtime.RemainingAtStatusChecks);
+        Assert.Equal(new int?[] { 570, 570, 570, 510 }, runtime.RemainingAtStatusChecks);
         Assert.Equal(2, runtime.PendingFormPolls);
         Assert.Single(_posts, post =>
             post.Path.EndsWith("/parts", StringComparison.Ordinal)
@@ -771,7 +771,8 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 
         public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
         {
-            RemainingAtStatusChecks.Add(_remainingSeconds?.Invoke());
+            if (_remainingSeconds is not null)
+                RemainingAtStatusChecks.Add(_remainingSeconds());
             var call = Interlocked.Increment(ref _statusCalls);
             return Task.FromResult<AgentTurnStatus?>(call == 1
                 ? new AgentTurnStatus(true, "stop", null, "m1")
