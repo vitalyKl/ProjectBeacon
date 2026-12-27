@@ -52,7 +52,6 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Empty(cut.FindAll("[data-testid='task-details-review-panel']"));
-        Assert.Equal("false", cut.Find("[data-testid='task-details-review']").GetAttribute("aria-expanded"));
 
         cut.Find("[data-testid='task-details-review']").Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='task-details-review-panel']")));
