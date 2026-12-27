@@ -404,8 +404,10 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         Assert.False(resultDocument.RootElement.GetProperty("interrupted").GetBoolean());
         Assert.Equal(600, runtime.RemainingAtPromptStart);
         Assert.Equal(570, runtime.RemainingAfterInitialWork);
+        Assert.Equal(570, runtime.RemainingAfterDirectUserWait);
 
-        // Two 60-second polling intervals happen while the same form is pending.
+        // Two 60-second polling intervals happen while the same form is pending, and
+        // the additional two minutes before the first poll are excluded by the direct callback.
         // Neither the budget values observed by the active turn nor the resumed model
         // request lose those 120 seconds. The final 60-second interval is active work.
         Assert.Equal(new int?[] { 570, 570, 570, 510 }, runtime.RemainingAtStatusChecks);
@@ -897,11 +899,13 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     private sealed class BudgetProbeRuntime(ManualTimeProvider clock) : IAgentRuntime, IAgentRuntimeCapabilities
     {
         private Func<int>? _remainingSeconds;
+        private Action<bool>? _userWaitStateChanged;
         private int _statusCalls;
         private int _formPolls;
 
         public int? RemainingAtPromptStart { get; private set; }
         public int? RemainingAfterInitialWork { get; private set; }
+        public int? RemainingAfterDirectUserWait { get; private set; }
         public List<int?> RemainingAtStatusChecks { get; } = [];
         public int PendingFormPolls { get; private set; }
 
@@ -921,6 +925,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             AgentPromptControls? controls = null)
         {
             _remainingSeconds = controls?.ChatTurnRemainingSecondsProvider;
+            _userWaitStateChanged = controls?.ChatTurnUserWaitStateChanged;
             RemainingAtPromptStart = _remainingSeconds?.Invoke();
             // Simulate 30 seconds of active model/tool work before the first question.
             clock.Advance(TimeSpan.FromSeconds(30));
@@ -951,6 +956,17 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public Task<IReadOnlyList<AgentRuntimeForm>> ListPendingFormsAsync(string sessionId, CancellationToken ct)
         {
             var poll = Interlocked.Increment(ref _formPolls);
+            if (poll == 1)
+            {
+                // Simulate two minutes between exact form registration and the first poll.
+                // The callback pauses immediately, so this wait is not charged to the turn.
+                _userWaitStateChanged?.Invoke(true);
+                clock.Advance(TimeSpan.FromMinutes(2));
+                RemainingAfterDirectUserWait = _remainingSeconds?.Invoke();
+            }
+            if (poll == 3)
+                _userWaitStateChanged?.Invoke(false);
+
             if (poll <= 2)
             {
                 PendingFormPolls++;
