@@ -288,14 +288,15 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var publishedSnapshots = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenForms = new HashSet<string>(StringComparer.Ordinal);
         var maxQuiet = Math.Max(1, (int)Math.Ceiling(_timing.ChatIdleTimeout / _timing.ChatPollInterval));
-        var maxIterations = Math.Max(1, (int)Math.Ceiling(_timing.ChatMaxDuration / _timing.ChatPollInterval));
         var quiet = 0;
         var assistantParts = 0;
         var idle = false;
         AgentTurnStatus? lastTurn = null;
         try
         {
-            for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
+            // The same active-time budget supplied to Native/MAF is the daemon's hard stop.
+            // Poll duration and tool/API work count as active time; pending human forms pause it.
+            while (!ct.IsCancellationRequested && turnBudget.GetRemainingSeconds() > 0)
             {
                 var parts = await CollectPartsAsync(runtime, externalId, ct);
                 var added = 0;
@@ -347,8 +348,6 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 turnBudget.SetPaused(waitingForUser);
                 if (harnessAuthorization is { } chatAuthorization)
                     await ReportPromptProgressAsync(chatAuthorization, waitingForUser, ct);
-                if (waitingForUser)
-                    i--; // Human wait is not part of the normal chat turn duration.
                 quiet = waitingForUser || added > 0 ? 0 : quiet + 1;
                 // The turn ends only when the last assistant message finishes without pending tool calls;
                 // a tool-calls finish means the agent keeps working, so quiet polls are not idle.
