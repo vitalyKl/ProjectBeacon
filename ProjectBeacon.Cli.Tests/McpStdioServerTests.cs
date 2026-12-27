@@ -307,6 +307,25 @@ public sealed class McpStdioServerTests
                     arguments = new { path = "outside.txt" }
                 }
             }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 7,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "context_compile",
+                    arguments = new
+                    {
+                        taskId = Guid.NewGuid(),
+                        repoId = projectId,
+                        path = "src/file.cs",
+                        budgetTokens = 1024,
+                        includeTreeCapsule = false,
+                        includeChangedScope = false
+                    }
+                }
+            }));
             input.Position = 0;
             using var output = new MemoryStream();
 
@@ -314,7 +333,7 @@ public sealed class McpStdioServerTests
 
             output.Position = 0;
             var frames = await ReadAllFramesAsync(output);
-            Assert.Equal(6, frames.Count);
+            Assert.Equal(7, frames.Count);
             var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
             var toolsJson = listResponse["result"]!["tools"]!.ToJsonString();
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
@@ -338,6 +357,13 @@ public sealed class McpStdioServerTests
             Assert.DoesNotContain(requestPaths, requestPath => requestPath == $"/v1/projects/{projectId:D}/context/compile");
             Assert.DoesNotContain(requestPaths, requestPath => requestPath.StartsWith("/v1/projects/", StringComparison.Ordinal)
                 && requestPath.Contains("/context/export/agents-md", StringComparison.Ordinal));
+
+            var mismatchedTask = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 7);
+            Assert.True(mismatchedTask["result"]?["isError"]?.GetValue<bool>());
+            Assert.Contains(
+                "taskId must match BEACON_TASK_ID for the current task-bound chat",
+                mismatchedTask["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
+                StringComparison.Ordinal);
         }
         finally
         {
