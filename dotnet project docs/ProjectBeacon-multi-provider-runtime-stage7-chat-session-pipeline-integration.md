@@ -1,0 +1,224 @@
+# Stage 7 — ChatSession, MAF and Pipeline integration
+
+Status: planning artifact for TZ stage 7 (§9 «Переключение моделей в Chat и Agent Runtime»,
+§10 «Pipeline и несколько ролей»). Produced by the stage-7 sub-step 7a; references the
+stage-6 design doc for the engine adapter contracts. Exit criterion (TZ §18): одна история
+диалога и единое управление всеми локальными запросами — one conversation history and unified
+management of all local requests.
+
+## 1. TZ requirements (summary)
+
+- §9.1 Inter-turn switching: Qwen/llama.cpp → Qwen/Basalt → Qwen/Strata → Muse/FreeToken →
+  GPT/OpenAI → Claude/Anthropic; the ChatSession history stays shared; each new turn gets the
+  selected model and its connection.
+- §9.2 No provider/model switch inside an already started model turn; one turn (including
+  generation continuations and tool-call round trips) is pinned to one provider execution
+  session. Future model handoff is a separate orchestration feature, never an accident of a
+  UI selection update.
+- §9.3 Persistence: `SelectedModelDefinitionId` on the ChatSession; restore the last selected
+  model when the chat opens; deleted/disabled model → explicit state requiring a new choice;
+  never silently swap the saved choice for the global default; a user setting «use the
+  default model for new chats» must exist.
+- §9.4 Normalization before sending history to a new adapter: keep system/developer/user/
+  assistant semantics and tool calls/results; handle unsupported messages/attachments without
+  silently dropping images/documents (clear message or explicitly configured safe
+  transformation); check history size against the target context window with output reserve;
+  on overflow use the existing compaction/summarization strategy with an explicit journal
+  event — never arbitrarily truncate the history start.
+- §9.5 Native and MAF share one provider resolution and one execution gateway; the same
+  Connection/Model Definition set works in both; reasoning/tool-calling parameters follow
+  model capabilities; a provider change must not reset AgentSessionStore or history;
+  provider-specific errors normalize identically.
+- §10 Pipeline: roles may use different Model Definitions/Connections; every local pipeline
+  request goes through the workstation-level scheduler; role bindings must not launch local
+  models around the shared resource admission; concurrent role starts only with confirmed
+  resources and allowed concurrency; waiting for resources shows a correct waiting status
+  (not a hang); cancellation cancels the request and releases leases; remote providers do not
+  reserve local VRAM; pipeline history records which model/connection/protocol/runtime
+  executed each stage.
+
+## 2. Current architecture (inventory, stage-6 baseline)
+
+### 2.1 Server side
+
+- `ChatSession` (`Domain/Entities/Chat/ChatSession.cs`) — **no model field**; status, usage,
+  parts, agent mode, external session id.
+- `User.ChatModelBackendId` (`Domain/Entities/Identity/User.cs:23`, `SetChatModel:154`) —
+  the user-level preferred model; `GetChatModelHandler`/`SetChatModelHandler`
+  (`Application/Agents/ChatModelHandlers.cs:10-61`).
+- `ChatModelSelection` (`ChatModelHandlers.cs:66-107`) — `ResolveAsync`: the requested model
+  string wins; otherwise the user preference resolves through `ResolveBackendModelId`
+  (`beacon-local/{name}` for local engines, `ProviderModelId` otherwise);
+  `ResolveContextLimitAsync` finds the backend `ContextSize` for the resolved model id.
+- `SendChatPromptRequest(SessionId, UserId, Text, Model, ReasoningEffort, TaskId)`
+  (`Application/Chat/ChatCommands.cs:90`); the handler resolves model + context limit
+  (`Chat/ChatHandlers.cs:324-326`) and sends the device command.
+- `ChatSessionDto` (`ChatCommands.cs:9`) — the session list payload for the UI.
+- Pipeline: `PipelineSession` (`Domain/Entities/Tasks/PipelineSession.cs`) records `Role`,
+  `ModelBackendId`, `LaunchSpec`, `AttemptNumber`/`RetryOfSessionId`, `ActivityJson`,
+  `WaitingForUser` status. `SpawnedSession(ModelBackendId, ModelName, LaunchSpec)`
+  (`Application/Tasks/ISessionSpawner.cs:11`); creation sites: `PipelineActorHandlers.cs:415`,
+  `PipelineActorQueueDispatcher.cs:487`, `PipelineReviewHandlers.cs:204`,
+  `PipelineLifecycleHandlers.cs:191,996`.
+
+### 2.2 Web UI
+
+- `Chat.razor:241-250` — loads the registry and the **user preference** (`GetChatModelCommand`)
+  into component state `_model`; the per-session selection is not restored. `ChatDock.razor`
+  mirrors it (`:179-188`). The prompt sends `_model` (`Chat.razor:411`, `ChatDock.razor:449`).
+- `ChatPane.razor` — model bar, summary, switching/ready/not-loaded status, settings dialog
+  (`ChatModelSettingsDialog.razor` over `ChatModelSelection.ResolveBackendModelId`).
+
+### 2.3 Workstation client
+
+- `DaemonChatSession.cs` — parses `model` from the command (`:78`), swap-model preparation
+  (`EnsureSwapModelAsync`, `:243-244`), `SendPromptAsync(externalId, text, model, …)` (`:286`).
+- `NativeAgentRuntime.cs:122-234` and `MafAgentRuntime.cs:108-224` — near-identical turn
+  scheduling: `selectedModel = model ?? session.LastModel`, `modelChanged` resets token
+  counters, `session.LastModel = selectedModel`, `beacon-local/` parsing, residency mapping
+  (local → `GetModelResidency`, remote → `Attached`), work priority from the harness
+  authorization, then `_llamaSync.RunModelTaskAsync(...)`.
+- Turn pinning: the provider execution session opens once per turn with the turn's model
+  (`MafAgentRuntime.cs:352 OpenSessionAsync(model)`; Native mirrors via the provider service).
+- In-turn requests: `MafChatClient.cs:207` and `NativeAgentProviderService.cs:168-176` →
+  `_llamaSync.RunModelRequestAsync` — both runtimes already share the one scheduler
+  (`ModelExecutionScheduler`), satisfying the §10 «единый scheduler» structurally.
+- §9.4 machinery exists: `HarnessContextLimits` (compaction ratios, reserve, pass bounds),
+  `HarnessContextBudget`, `HarnessRequestCompactor` (preflight/aggressive/minimal wire-level
+  compaction), `NativeAgentContextBuilder` (checkpoint compaction with
+  `session.RecordHarnessEvent("compaction" | "compaction-emergency" | "compaction-fallback" |
+  "compaction-elide", …)` at `:113,193,206,218`), `MafChatClient` overflow-retry compaction
+  with logging, `ClientLlamaSwap.ProbeContextWindowAsync` (probed n_ctx).
+
+## 3. Design
+
+### 3.1 Per-session model persistence (§9.3, sub-stage 7b)
+
+- `ChatSession` gains `SelectedModelBackendId` (`Guid?`) + `SetSelectedModelBackend(Guid?)`;
+  EF configuration + migration (nullable FK-free Guid column, additive).
+- `ChatSessionDto` carries the selection; `SendChatPrompt` resolution order becomes:
+  1. `request.Model` (explicit per-prompt choice) — and **persists it onto the session** when
+     it resolves to a registry backend;
+  2. the session's `SelectedModelBackendId` (restored choice);
+  3. `User.ChatModelBackendId` (the default for **new** chats only — the existing setting is
+     the §9.3 «use the default model for new chats» preference).
+- A saved selection whose backend row is gone is **not** silently replaced: the handler
+  returns an explicit «selected model is no longer available; choose a model» state (Result
+  error / DTO flag) and the UI requires a new choice. The dangling Guid stays on the session
+  until the user picks again (audit value).
+- UI: opening a chat restores `SelectedModelBackendId` into the picker; a dangling selection
+  renders the explicit unavailable state instead of the default.
+
+### 3.2 Shared execution gateway (§9.5, sub-stage 7c)
+
+- Extract the duplicated turn-scheduling resolution from `NativeAgentRuntime`/
+  `MafAgentRuntime` into one internal Cli component (e.g. `AgentTurnScheduler` in
+  `AgentHarness/`): model string → (`isLocal`, `localModelName`, residency, work priority)
+  → `_llamaSync.RunModelTaskAsync` invocation. Both runtimes call it; behavior is
+  byte-identical, pinned by parity tests.
+- Provider resolution (credentials, protocol adapters) stays runtime-specific by necessity
+  (MAF HarnessAgent vs the native provider service), but both consume the same registry rows
+  and connections — already true; the gateway makes the shared part explicit and greppable.
+- Provider-specific errors normalize through the existing harness error paths; 7c adds a
+  parity test asserting the same error shape from both runtimes for a stubbed provider
+  failure.
+
+### 3.3 Turn pinning and inter-turn switching (§9.1/§9.2, sub-stage 7d)
+
+- No production change expected; 7d pins the contract with tests: one turn opens exactly one
+  provider execution session (a mid-turn `model` change cannot take effect — the turn's model
+  is captured at `SendPromptAsync`); inter-turn switching across `beacon-local/llama`,
+  `beacon-local/basalt`, `beacon-local/strata` and provider model ids keeps one shared
+  message history; `modelChanged` resets the token counters but never the history.
+
+### 3.4 Normalization gaps (§9.4, sub-stage 7e)
+
+- Compaction with explicit journal events, the context budget with output reserve, and the
+  overflow-retry ladder already satisfy §9.4's size/compaction rules — 7e verifies them with
+  tests instead of rebuilding them.
+- The open gap is attachments/images: what happens to non-text `ChatPart` content when the
+  next turn targets a model without vision support. 7e inventories the part→prompt path and
+  implements the TZ rule: never drop silently — either a clear user-facing message or the
+  explicitly configured safe transformation.
+
+### 3.5 Pipeline stages (§10, sub-stage 7f)
+
+- Per-stage history: `PipelineSession` already records Role + ModelBackendId + LaunchSpec +
+  attempt lineage per stage; 7f verifies the LaunchSpec shape carries the engine/runtime
+  identity and adds connection/protocol fields **only if** the inventory shows a real gap
+  (§7 Q4).
+- Waiting status: 7f inventories how a queued local request presents today (scheduler queue
+  vs `ActivityJson`/`WaitingForUser`) and exposes a correct waiting state (§7 Q5).
+- Cancellation: verify the turn CTS cancels the provider request and the scheduler lease is
+  released (tests); remote roles reserve no local VRAM (Attached bypasses admission — tests).
+
+### 3.6 Cross-provider E2E (sub-stage 7g)
+
+- One history, several providers: stub HTTP providers (OpenAI-shape and Anthropic-shape) plus
+  stub local backends drive alternating turns through the shared gateway; assert history
+  continuity, per-turn model pinning, normalized errors, and scheduler participation for
+  local turns. Lives in Cli.Tests with the existing stub-handler patterns.
+- Docs + acceptance sweep close the stage.
+
+## 4. Sub-stage plan
+
+- **7a** Inventory + this design doc.
+- **7b** `ChatSession.SelectedModelBackendId`: entity, migration, DTO, handlers, resolution
+  order, dangling-selection state, UI restore + explicit state, resx ×5, tests.
+- **7c** Shared execution gateway: extract `AgentTurnScheduler`, Native/MAF parity tests,
+  error-normalization parity test.
+- **7d** §9.1/§9.2 contract tests: turn pinning, inter-turn switching across engines,
+  shared history.
+- **7e** §9.4: compaction/journal-event verification tests; attachment/image normalization
+  gap fix (clear message or configured safe transformation).
+- **7f** §10: LaunchSpec/runtime identity verification, waiting status, cancellation lease
+  release tests, remote-no-VRAM tests; connection/protocol fields only on a confirmed gap.
+- **7g** Cross-provider E2E, docs, acceptance checklist verification.
+
+## 5. Acceptance checklist (TZ §9/§10, §18 stage 7)
+
+- [ ] The selected model persists per ChatSession and is restored when the chat opens.
+- [ ] A deleted/disabled saved selection shows an explicit state and requires a new choice;
+      the global default is never substituted silently.
+- [ ] «Use the default model for new chats» exists as a user setting (the existing
+      `User.ChatModelBackendId` preference counts, per §7 Q2).
+- [ ] Inter-turn switching works across llama.cpp/Basalt/Strata/FreeToken/OpenAI/Anthropic
+      with one shared history.
+- [ ] A turn (including tool-call round trips) is pinned to one provider execution session.
+- [ ] Native and MAF share one execution gateway and one provider resolution; provider
+      errors normalize identically.
+- [ ] Overflow uses the existing compaction strategy with an explicit journal event; the
+      history start is never arbitrarily truncated.
+- [ ] Attachments/images are never dropped silently when the target model cannot handle them.
+- [ ] Every local pipeline request flows through the workstation scheduler; role bindings
+      cannot bypass resource admission.
+- [ ] Waiting for resources presents a waiting status, not a hang; cancellation releases
+      leases; remote roles reserve no local VRAM.
+- [ ] Pipeline history records the model (and, on a confirmed gap, connection/protocol/
+      runtime) per stage.
+- [ ] Cross-provider E2E passes.
+
+## 6. Non-goals
+
+- Mid-turn model handoff between providers (TZ §9.2: a future orchestration feature).
+- Server-side transcript rewriting; normalization lives in the workstation harness.
+- New UI kits or chrome beyond the existing chat pane/dialog patterns.
+- Hosted provider execution; the workstation client stays the only local executor.
+
+## 7. Open questions (fail-closed until confirmed)
+
+- **Q1 Persistence shape:** `SelectedModelBackendId` stores the registry Guid (TZ
+  «SelectedModelDefinitionId»). Arbitrary provider model strings that do not resolve to a
+  registry row stay transient per prompt — a Guid cannot point at nothing. Revisit only if
+  the UI needs to persist provider-side picks.
+- **Q2 «Default for new chats» setting:** the existing `User.ChatModelBackendId` preference
+  already acts as the default; 7b documents it as that setting. A separate boolean toggle is
+  deferred until a user need is confirmed.
+- **Q3 Attachment normalization depth:** which non-text part kinds exist today and what the
+  «explicitly configured safe transformation» may be is unconfirmed; 7e inventories first and
+  implements the clear-message path by default.
+- **Q4 LaunchSpec contents:** whether the stored LaunchSpec already identifies engine/runtime
+  (and protocol/connection for remote roles) is unconfirmed; 7f inspects the spawner output
+  before adding fields.
+- **Q5 Waiting-status surface:** whether queue waiting belongs in `ActivityJson`, the session
+  status, or both is unconfirmed; 7f inventories the pipeline UI first.
