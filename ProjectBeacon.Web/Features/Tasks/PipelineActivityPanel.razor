@@ -45,6 +45,29 @@
             {
                 <MudText Typo="Typo.body2" Class="beacon-pipeline-activity-current">@ActivityLabel</MudText>
             }
+            @if (Usage is { } usage)
+            {
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="beacon-pipeline-usage">
+                    @if (usage.PromptTokens > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageInputTotal"].Value, usage.PromptTokens)
+                        </MudText>
+                    }
+                    @if (usage.CompletionTokens > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageOutputTotal"].Value, usage.CompletionTokens)
+                        </MudText>
+                    }
+                    @if (usage.CompletionTokens > 0 && usage.GenerationSeconds > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageAverageSpeed"].Value, usage.CompletionTokens / usage.GenerationSeconds)
+                        </MudText>
+                    }
+                </MudStack>
+            }
             @if (Parts.Count == 0 && Session.Status != SessionStatus.WaitingForUser && string.IsNullOrWhiteSpace(_snapshotErrorMessage))
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PipelineActivityStarting"]</MudText>
@@ -84,6 +107,7 @@
     private string _activity = string.Empty;
     private List<ChatPartDto> Parts { get; set; } = [];
     private List<PipelineActivityHarnessEventV1> HarnessEvents { get; set; } = [];
+    private PipelineActivityUsageV1? Usage { get; set; }
     private string SnapshotKey { get; set; } = string.Empty;
     private string _snapshotCulture = string.Empty;
     private string? _snapshotErrorDiagnosticId;
@@ -189,6 +213,7 @@
 
         Parts = [];
         HarnessEvents = [];
+        Usage = null;
         _snapshotErrorMessage = null;
         _state = string.Empty;
         _activity = string.Empty;
@@ -197,6 +222,7 @@
             var snapshot = PipelineActivityV1.Parse(body);
             _state = snapshot.State ?? string.Empty;
             _activity = snapshot.Activity ?? string.Empty;
+            Usage = snapshot.Usage;
             HarnessEvents.AddRange(snapshot.HarnessEvents);
             var sort = 0;
             foreach (var part in snapshot.Parts)

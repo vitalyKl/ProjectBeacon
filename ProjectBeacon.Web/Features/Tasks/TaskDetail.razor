@@ -14,6 +14,7 @@
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Domain.Enums
+@using ProjectBeacon.Domain.Common
 @using ProjectBeacon.Web.Theme
 @using Microsoft.AspNetCore.Components.Authorization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
@@ -75,6 +76,33 @@ else
                         <span>@L["StageReviewing"]</span>
                     </div>
                 </div>
+            }
+
+            @{
+                var taskUsage = PipelineUsageMetrics.Aggregate(pipeline.Sessions);
+            }
+            @if (taskUsage.HasTokenUsage)
+            {
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="beacon-task-usage">
+                    @if (taskUsage.InputTokens > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageInputTotal"].Value, taskUsage.InputTokens)
+                        </MudText>
+                    }
+                    @if (taskUsage.OutputTokens > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageOutputTotal"].Value, taskUsage.OutputTokens)
+                        </MudText>
+                    }
+                    @if (taskUsage.AverageOutputTokensPerSecond is { } averageSpeed)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @string.Format(L["AgentUsageAverageSpeed"].Value, averageSpeed)
+                        </MudText>
+                    }
+                </MudStack>
             }
         </section>
     }

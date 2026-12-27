@@ -26,6 +26,9 @@ public sealed record PipelineActivityV1
     public IReadOnlyList<PipelineActivityPartV1> Parts { get; init; } = [];
     public IReadOnlyList<PipelineActivityFormV1> Forms { get; init; } = [];
 
+    /// <summary>Provider-reported cumulative token spend and generation duration for this pipeline session.</summary>
+    public PipelineActivityUsageV1? Usage { get; init; }
+
     /// <summary>Bounded runtime telemetry (context compaction, overflow recovery) from the workstation agent.</summary>
     public IReadOnlyList<PipelineActivityHarnessEventV1> HarnessEvents { get; init; } = [];
 
@@ -138,3 +141,11 @@ public sealed record PipelineActivityHarnessEventV1
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 }
+
+
+/// <summary>Provider-reported cumulative usage for one pipeline session.</summary>
+public sealed record PipelineActivityUsageV1(
+    int PromptTokens,
+    int CompletionTokens,
+    int AssistantMessages,
+    double GenerationSeconds);

@@ -632,6 +632,28 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 recordedAt = entry.RecordedAt
             }).ToArray();
 
+            ProjectBeacon.Domain.Common.PipelineActivityUsageV1? usageSnapshot = null;
+            try
+            {
+                var usage = await runtime.ReadUsageAsync(externalSessionId, tokenCt);
+                if (usage.PromptTokens > 0 || usage.CompletionTokens > 0)
+                {
+                    usageSnapshot = new ProjectBeacon.Domain.Common.PipelineActivityUsageV1(
+                        Math.Max(0, usage.PromptTokens),
+                        Math.Max(0, usage.CompletionTokens),
+                        Math.Max(0, usage.AssistantMessages),
+                        double.IsFinite(usage.GenerationSeconds) ? Math.Max(0, usage.GenerationSeconds) : 0);
+                }
+            }
+            catch (OperationCanceledException) when (tokenCt.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _state.Log($"pipeline usage sample unavailable ({exception.GetType().Name})");
+            }
+
             // A human question is a durable pause, not an idle agent. Suspend both idle and
             // absolute turn timeouts while the form remains pending; resume the cap after reply.
             if (forms.Count > 0)
@@ -704,7 +726,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 updatedAt = _timing.TimeProvider.GetUtcNow(),
                 parts,
                 forms = formItems,
-                harnessEvents = harnessEventItems
+                harnessEvents = harnessEventItems,
+                usage = usageSnapshot
             }, DaemonJson.Camel);
 
             try

@@ -12,6 +12,7 @@
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Application.Runtime
 @using ProjectBeacon.Web.Features.Chat
+@using ProjectBeacon.Web.Features.Tasks
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
 @using Microsoft.JSInterop
@@ -137,6 +138,32 @@ else
                 <ChildContent>
                     <div class="beacon-ops-pad">
                         <PbPipelineRail Labels="@LeadStageLabels" CurrentIndex="@StageIndex(leadStage)" Warning="@(leadStage == TaskPipelineStage.ReopenedForRevision)" />
+                        @{
+                            var leadUsage = PipelineUsageMetrics.Aggregate(_lead.Sessions);
+                        }
+                        @if (leadUsage.HasTokenUsage)
+                        {
+                            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
+                                @if (leadUsage.InputTokens > 0)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @string.Format(L["AgentUsageInputTotal"].Value, leadUsage.InputTokens)
+                                    </MudText>
+                                }
+                                @if (leadUsage.OutputTokens > 0)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @string.Format(L["AgentUsageOutputTotal"].Value, leadUsage.OutputTokens)
+                                    </MudText>
+                                }
+                                @if (leadUsage.AverageOutputTokensPerSecond is { } averageSpeed)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @string.Format(L["AgentUsageAverageSpeed"].Value, averageSpeed)
+                                    </MudText>
+                                }
+                            </MudStack>
+                        }
                     </div>
                 </ChildContent>
             </PbPanel>
