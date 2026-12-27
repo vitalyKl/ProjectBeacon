@@ -83,16 +83,27 @@ public sealed class ChatPaneTests : BUnitRenderBase
     }
 
     [Fact]
-    public void InputContextUsage_RendersWithoutCostMetadata()
+    public void UsageShowsCumulativeInputAndOutputSpendWithoutPretendingItIsContextOccupancy()
     {
-        var session = SessionDto("Usage") with { PromptTokens = 12_345, ContextLimit = 65_536 };
+        var session = SessionDto("Usage") with
+        {
+            PromptTokens = 12_345,
+            CompletionTokens = 600,
+            GenerationSeconds = 60,
+            ContextLimit = 65_536,
+            TotalCost = 0
+        };
         var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, session)
             .Add(p => p.SelectedContextLimit, 65_536));
 
-        Assert.Contains("Input context", cut.Find(".beacon-chat-usage").TextContent);
-        Assert.Contains("12,345 / 65,536", cut.Find(".beacon-chat-usage").TextContent);
-        Assert.Single(cut.FindAll(".beacon-chat-usage-meter"));
+        var usage = cut.Find(".beacon-chat-usage").TextContent;
+        Assert.Contains("12,345", usage);
+        Assert.Contains("600", usage);
+        Assert.Contains("10.0", usage);
+        Assert.DoesNotContain("65,536", usage);
+        Assert.DoesNotContain("$0", usage);
+        Assert.Empty(cut.FindAll(".beacon-chat-usage-meter"));
     }
 
     [Fact]
@@ -146,7 +157,8 @@ public sealed class ChatPaneTests : BUnitRenderBase
         Assert.Equal(241, preview.Length);
         Assert.EndsWith("…", preview);
         Assert.DoesNotContain(new string('x', 242), preview);
-        Assert.Contains("1,024 / 8,192", cut.Find(".beacon-chat-quick-usage").TextContent);
+        Assert.Contains("1,024", cut.Find(".beacon-chat-quick-usage").TextContent);
+        Assert.DoesNotContain("8,192", cut.Find(".beacon-chat-quick-usage").TextContent);
     }
 
     [Fact]
