@@ -17,7 +17,7 @@ public sealed class ModelExecutionSchedulerTests
         var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var run = scheduler.RunModelTaskAsync(
-            concurrent: false,
+            residency: ModelResidencyPolicy.Exclusive,
             action: lease => lease.WaitForUserAsync(
                 pending.Task,
                 CancellationToken.None,
@@ -41,7 +41,7 @@ public sealed class ModelExecutionSchedulerTests
         var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var run = scheduler.RunModelTaskAsync(
-            concurrent: false,
+            residency: ModelResidencyPolicy.Exclusive,
             action: async lease =>
             {
                 var result = await lease.WaitForUserAsync(

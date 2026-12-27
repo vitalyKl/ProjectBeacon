@@ -1,12 +1,11 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
-using ProjectBeacon.Infrastructure.LlamaSwap;
 /// <summary>
 /// Estimates model memory in MiB from the gguf file size, or from context size divided by 1024 when the file is missing.
 /// </summary>
 public static class VramEstimate
 {
-    public static long FromSpec(LlamaSwapModelSpec spec)
+    public static long FromSpec(RuntimeModelSpec spec)
     {
         var file = ModelFile(spec.LaunchCommand);
         if (file is not null && File.Exists(file))

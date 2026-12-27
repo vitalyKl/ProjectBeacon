@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class VramEstimateTests
 {
@@ -12,7 +11,7 @@ public sealed class VramEstimateTests
         try
         {
             File.WriteAllBytes(path, new byte[3 * 1024 * 1024]);
-            var spec = new LlamaSwapModelSpec("qwen", $"llama-server -m \"{path}\"", 4096, 300, []);
+            var spec = new RuntimeModelSpec("qwen", $"llama-server -m \"{path}\"", 4096, 300, []);
             Assert.Equal(3, VramEstimate.FromSpec(spec));
         }
         finally
@@ -24,7 +23,7 @@ public sealed class VramEstimateTests
     [Fact]
     public void FromSpec_ContextStandInWhenFileMissing()
     {
-        var spec = new LlamaSwapModelSpec("qwen", "llama-server -m missing.gguf", 4096, 300, []);
+        var spec = new RuntimeModelSpec("qwen", "llama-server -m missing.gguf", 4096, 300, []);
         Assert.Equal(4, VramEstimate.FromSpec(spec));
     }
 

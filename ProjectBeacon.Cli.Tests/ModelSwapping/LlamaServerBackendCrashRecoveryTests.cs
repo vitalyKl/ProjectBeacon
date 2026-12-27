@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
 {
@@ -19,7 +18,7 @@ public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
         return b;
     }
 
-    private static LlamaSwapModelSpec Spec(string name = "test") =>
+    private static RuntimeModelSpec Spec(string name = "test") =>
         new(name, "llama-server -m test.gguf", 4096, 300, []);
 
     [Fact]
@@ -52,7 +51,7 @@ public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
         };
         _backends.Add(b);
 
-        await b.StartAsync(new LlamaSwapModelSpec("retry-test", "", 0, 0, []), CancellationToken.None);
+        await b.StartAsync(new RuntimeModelSpec("retry-test", "", 0, 0, []), CancellationToken.None);
         Assert.Equal(BackendState.Faulted, b.State);
         Assert.Contains("empty launch command", b.Error);
 
@@ -71,7 +70,7 @@ public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
         };
         _backends.Add(b);
 
-        var spec = new LlamaSwapModelSpec("always-fails", "", 0, 0, []);
+        var spec = new RuntimeModelSpec("always-fails", "", 0, 0, []);
         for (var i = 0; i < 3; i++)
         {
             await b.StartAsync(spec, CancellationToken.None);
@@ -108,7 +107,7 @@ public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
             SupervisePollDelay = TimeSpan.FromSeconds(30)
         };
         _backends.Add(b);
-        b.ArmSupervision(new LlamaSwapModelSpec("sup", "llama-server -m t.gguf", 0, 0, []));
+        b.ArmSupervision(new RuntimeModelSpec("sup", "llama-server -m t.gguf", 0, 0, []));
         var task = b.Supervision;
         Assert.NotNull(task);
 
@@ -128,7 +127,7 @@ public sealed class LlamaServerBackendCrashRecoveryTests : IDisposable
             SkipRealProcess = false
         };
         _backends.Add(b);
-        await b.StartAsync(new LlamaSwapModelSpec("stop-faulted", "", 0, 0, []), CancellationToken.None);
+        await b.StartAsync(new RuntimeModelSpec("stop-faulted", "", 0, 0, []), CancellationToken.None);
         Assert.Equal(BackendState.Faulted, b.State);
 
         await b.StopAsync(CancellationToken.None);

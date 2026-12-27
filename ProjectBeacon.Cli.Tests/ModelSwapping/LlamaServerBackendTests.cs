@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class LlamaServerBackendTests : IDisposable
 {
@@ -19,7 +18,7 @@ public sealed class LlamaServerBackendTests : IDisposable
         return b;
     }
 
-    private static LlamaSwapModelSpec Spec(string name = "test") =>
+    private static RuntimeModelSpec Spec(string name = "test") =>
         new(name, "llama-server -m test.gguf", 4096, 300, []);
 
     [Fact]
@@ -68,7 +67,7 @@ public sealed class LlamaServerBackendTests : IDisposable
     {
         var b = new LlamaServerBackend { Name = "bad", Port = 8080, SkipRealProcess = false };
         _backends.Add(b);
-        await b.StartAsync(new LlamaSwapModelSpec("bad", "", 0, 0, []), CancellationToken.None);
+        await b.StartAsync(new RuntimeModelSpec("bad", "", 0, 0, []), CancellationToken.None);
         Assert.Equal(BackendState.Faulted, b.State);
         Assert.Contains("empty launch command", b.Error);
     }

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using ProjectBeacon.Cli.Client;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
@@ -64,9 +63,9 @@ public sealed class LlamaServerBackend : IModelBackend
         VramFootprintMb = ActualVramMb > 0 ? ActualVramMb : EstimatedVramMb;
     }
 
-    internal void ArmSupervision(LlamaSwapModelSpec spec) => StartSupervision(spec);
+    internal void ArmSupervision(RuntimeModelSpec spec) => StartSupervision(spec);
 
-    public async Task StartAsync(LlamaSwapModelSpec spec, CancellationToken ct)
+    public async Task StartAsync(RuntimeModelSpec spec, CancellationToken ct)
     {
         await _startGate.WaitAsync(ct);
         try
@@ -81,7 +80,7 @@ public sealed class LlamaServerBackend : IModelBackend
         }
     }
 
-    private async Task StartCoreAsync(LlamaSwapModelSpec spec, CancellationToken ct)
+    private async Task StartCoreAsync(RuntimeModelSpec spec, CancellationToken ct)
     {
         if (Volatile.Read(ref _stopRequested) == 1)
             return;
@@ -284,7 +283,7 @@ public sealed class LlamaServerBackend : IModelBackend
         _startGate.Dispose();
     }
 
-    private void StartSupervision(LlamaSwapModelSpec spec)
+    private void StartSupervision(RuntimeModelSpec spec)
     {
         if (Volatile.Read(ref _stopRequested) == 1)
             return;
@@ -310,7 +309,7 @@ public sealed class LlamaServerBackend : IModelBackend
         return task;
     }
 
-    private async Task SuperviseLoopAsync(LlamaSwapModelSpec spec, CancellationToken ct)
+    private async Task SuperviseLoopAsync(RuntimeModelSpec spec, CancellationToken ct)
     {
         try
         {
@@ -420,7 +419,7 @@ public sealed class LlamaServerBackend : IModelBackend
         try { return p.WorkingSet64 / (1024 * 1024); } catch { return 0; }
     }
 
-    private void ApplyEstimate(LlamaSwapModelSpec spec)
+    private void ApplyEstimate(RuntimeModelSpec spec)
     {
         WorkingSetMb = 0;
         ActualVramMb = 0;
@@ -428,7 +427,7 @@ public sealed class LlamaServerBackend : IModelBackend
         VramFootprintMb = EstimatedVramMb;
     }
 
-    private async Task ApplyMeasuredAsync(Process process, LlamaSwapModelSpec spec, CancellationToken ct)
+    private async Task ApplyMeasuredAsync(Process process, RuntimeModelSpec spec, CancellationToken ct)
     {
         WorkingSetMb = ReadWorkingSetMb(process);
         EstimatedVramMb = VramEstimate.FromSpec(spec);

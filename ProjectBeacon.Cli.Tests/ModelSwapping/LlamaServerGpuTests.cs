@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 [Trait("Lane", "Gpu")]
 public sealed class LlamaServerGpuTests : IDisposable
@@ -62,7 +61,7 @@ public sealed class LlamaServerGpuTests : IDisposable
         };
         _backends.Add(backend);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await backend.StartAsync(new LlamaSwapModelSpec("gpu-lane", $"llama-server -m \"{model}\"", 512, 0, []), cts.Token);
+        await backend.StartAsync(new RuntimeModelSpec("gpu-lane", $"llama-server -m \"{model}\"", 512, 0, []), cts.Token);
         Assert.Equal(BackendState.Ready, backend.State);
     }
 

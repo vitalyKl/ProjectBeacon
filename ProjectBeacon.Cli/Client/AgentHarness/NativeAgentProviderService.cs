@@ -174,12 +174,14 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
         }
 
         await _llamaSync.RunModelRequestAsync(
-            () => _llama.IsModelConcurrent(_resolved.Model),
+            () => _llama.GetModelResidency(_resolved.Model),
             async () =>
             {
-                // Read residency after acquiring the lifecycle lease. Exclusive swap-group
-                // models may only be selected once they own the shared model slot.
-                if (_llama.UseOwnSwapper && !_llama.IsModelConcurrent(_resolved.Model))
+                // Read residency after acquiring the lifecycle lease. Models that need the shared
+                // slot may only be selected once they own it.
+                if (_llama.UseOwnSwapper
+                    && _llama.GetModelResidency(_resolved.Model)
+                        is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
                     await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
                 await _metrics.RunRequestAsync(request);
             },

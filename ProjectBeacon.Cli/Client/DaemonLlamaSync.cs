@@ -13,14 +13,16 @@ internal interface IDaemonLlamaSync
     }
     Task RunLockedAsync(Func<Task> action, CancellationToken ct);
     Task RunModelTaskAsync(
-        bool concurrent,
+        ModelResidencyPolicy residency,
         Func<IModelTaskLease, Task> action,
         CancellationToken ct)
         => action(NoopModelTaskLease.Instance);
-    Task RunModelRequestAsync(bool concurrent, Func<Task> action, CancellationToken ct)
-        => concurrent ? action() : RunLockedAsync(action, ct);
-    Task RunModelRequestAsync(Func<bool> isConcurrent, Func<Task> action, CancellationToken ct)
-        => RunModelRequestAsync(isConcurrent(), action, ct);
+    Task RunModelRequestAsync(ModelResidencyPolicy residency, Func<Task> action, CancellationToken ct)
+        => residency is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached
+            ? action()
+            : RunLockedAsync(action, ct);
+    Task RunModelRequestAsync(Func<ModelResidencyPolicy> getResidency, Func<Task> action, CancellationToken ct)
+        => RunModelRequestAsync(getResidency(), action, ct);
     Task ReloadAsync(CancellationToken ct);
     Task UnloadAsync(CancellationToken ct);
     Task SyncNowAsync(CancellationToken ct);
@@ -74,13 +76,13 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
     public Task RunLockedAsync(Func<Task> action, CancellationToken ct)
         => _scheduler.RunMaintenanceAsync(action, ct);
 
-    public Task RunModelTaskAsync(bool concurrent, Func<IModelTaskLease, Task> action, CancellationToken ct)
-        => _scheduler.RunModelTaskAsync(concurrent, action, ct);
+    public Task RunModelTaskAsync(ModelResidencyPolicy residency, Func<IModelTaskLease, Task> action, CancellationToken ct)
+        => _scheduler.RunModelTaskAsync(residency, action, ct);
 
-    public Task RunModelRequestAsync(bool concurrent, Func<Task> action, CancellationToken ct)
-        => _scheduler.RunModelRequestAsync(concurrent, action, ct);
-    public Task RunModelRequestAsync(Func<bool> isConcurrent, Func<Task> action, CancellationToken ct)
-        => _scheduler.RunModelRequestAsync(isConcurrent, action, ct);
+    public Task RunModelRequestAsync(ModelResidencyPolicy residency, Func<Task> action, CancellationToken ct)
+        => _scheduler.RunModelRequestAsync(residency, action, ct);
+    public Task RunModelRequestAsync(Func<ModelResidencyPolicy> getResidency, Func<Task> action, CancellationToken ct)
+        => _scheduler.RunModelRequestAsync(getResidency, action, ct);
 
     public Task ReloadAsync(CancellationToken ct) =>
         RunLockedAsync(() => _llama.ReloadAsync(ct), ct);

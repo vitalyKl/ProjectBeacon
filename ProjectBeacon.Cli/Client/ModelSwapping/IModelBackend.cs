@@ -1,11 +1,9 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
-using ProjectBeacon.Infrastructure.LlamaSwap;
-
 /// <summary>
 /// One locally-running inference model. The client-side swapper owns these directly instead of
-/// delegating to the external <c>llama-swap</c> binary. Implementations read a pre-parsed
-/// <see cref="LlamaSwapModelSpec"/>, never the raw YAML.
+/// delegating to the external <c>llama-swap</c> binary. Implementations read the unified
+/// <see cref="RuntimeModelSpec"/>, never the raw YAML.
 /// </summary>
 public interface IModelBackend : IDisposable
 {
@@ -22,7 +20,7 @@ public interface IModelBackend : IDisposable
 
     long VramFootprintMb { get; }
 
-    Task StartAsync(LlamaSwapModelSpec spec, CancellationToken ct);
+    Task StartAsync(RuntimeModelSpec spec, CancellationToken ct);
     Task StopAsync(CancellationToken ct);
     Task<bool> HealthCheckAsync(CancellationToken ct);
 }

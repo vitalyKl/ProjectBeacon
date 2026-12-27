@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class LlamaServerBackendLogTests : IDisposable
 {
@@ -22,7 +21,7 @@ public sealed class LlamaServerBackendLogTests : IDisposable
     [Fact]
     public async Task StartSkip_LogsSuccess()
     {
-        var spec = new LlamaSwapModelSpec("log-test", "llama-server -m x.gguf", 4096, 300, []);
+        var spec = new RuntimeModelSpec("log-test", "llama-server -m x.gguf", 4096, 300, []);
         await _backend.StartAsync(spec, CancellationToken.None);
         Assert.Contains(_lines, l => l.Contains("start (skip)"));
     }
@@ -30,7 +29,7 @@ public sealed class LlamaServerBackendLogTests : IDisposable
     [Fact]
     public async Task StopSkip_LogsStop()
     {
-        var spec = new LlamaSwapModelSpec("log-test", "llama-server -m x.gguf", 4096, 300, []);
+        var spec = new RuntimeModelSpec("log-test", "llama-server -m x.gguf", 4096, 300, []);
         await _backend.StartAsync(spec, CancellationToken.None);
         _lines.Clear();
         await _backend.StopAsync(CancellationToken.None);
@@ -47,7 +46,7 @@ public sealed class LlamaServerBackendLogTests : IDisposable
             SkipRealProcess = false,
             Log = msg => _lines.Add(msg)
         };
-        var spec = new LlamaSwapModelSpec("empty-cmd", "", 0, 0, []);
+        var spec = new RuntimeModelSpec("empty-cmd", "", 0, 0, []);
         await b.StartAsync(spec, CancellationToken.None);
         Assert.Contains(_lines, l => l.Contains("start FAILED") && l.Contains("empty launch command"));
         b.Dispose();

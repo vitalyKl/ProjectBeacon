@@ -14,9 +14,16 @@ public sealed partial class ClientLlamaSwap
 {
     /// <summary>Whether a local model belongs to the resident group and may run alongside other models.</summary>
     internal bool IsModelConcurrent(string name)
+        => GetModelResidency(name) == ModelResidencyPolicy.Resident;
+
+    /// <summary>
+    /// Residency policy of a configured local model. Unknown names and unparseable configuration
+    /// resolve to exclusive, the safe default for the scheduler.
+    /// </summary>
+    internal ModelResidencyPolicy GetModelResidency(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
-            return false;
+            return ModelResidencyPolicy.Exclusive;
 
         var yaml = UseOwnSwapper ? _ownLastYaml : null;
         if (string.IsNullOrWhiteSpace(yaml))
@@ -29,22 +36,25 @@ public sealed partial class ClientLlamaSwap
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log?.Invoke($"could not read model residency config: {ex.Message}");
-                return false;
+                return ModelResidencyPolicy.Exclusive;
             }
         }
 
         if (string.IsNullOrWhiteSpace(yaml))
-            return false;
+            return ModelResidencyPolicy.Exclusive;
 
         try
         {
-            return LlamaSwapConfigParser.Parse(yaml)
-                .Any(model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase) && model.Concurrent);
+            var spec = LlamaSwapConfigParser.Parse(yaml)
+                .FirstOrDefault(model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
+            return spec is null
+                ? ModelResidencyPolicy.Exclusive
+                : RuntimeModelSpec.FromLegacy(spec).Residency;
         }
         catch (Exception ex) when (ex is FormatException or InvalidDataException)
         {
             Log?.Invoke($"could not read model residency config: {ex.Message}");
-            return false;
+            return ModelResidencyPolicy.Exclusive;
         }
     }
 
@@ -113,7 +123,7 @@ public sealed partial class ClientLlamaSwap
         return reading.FreeMb >= need;
     }
 
-    private static long Footprint(IModelBackend backend, LlamaSwapModelSpec spec)
+    private static long Footprint(IModelBackend backend, RuntimeModelSpec spec)
     {
         if (backend.ActualVramMb > 0)
             return backend.ActualVramMb;
@@ -178,14 +188,15 @@ public sealed partial class ClientLlamaSwap
         var swapSpec = specs.FirstOrDefault(s => !s.Concurrent && string.Equals(s.Name, _desiredSwapModel, StringComparison.OrdinalIgnoreCase))
             ?? specs.FirstOrDefault(s => !s.Concurrent);
 
-        var desired = new Dictionary<string, (LlamaSwapModelSpec Spec, int Port)>(StringComparer.Ordinal);
+        // The YAML shape stops here: everything downstream consumes the unified runtime spec.
+        var desired = new Dictionary<string, (RuntimeModelSpec Spec, int Port)>(StringComparer.Ordinal);
         var residentIndex = 0;
         foreach (var spec in specs)
         {
             if (spec.Concurrent)
-                desired[spec.Name] = (spec, ConcurrentPortBase + residentIndex++);
+                desired[spec.Name] = (RuntimeModelSpec.FromLegacy(spec), ConcurrentPortBase + residentIndex++);
             else if (spec.Name == swapSpec?.Name)
-                desired[spec.Name] = (spec, _port);
+                desired[spec.Name] = (RuntimeModelSpec.FromLegacy(spec), _port);
         }
 
         foreach (var name in _own.Keys.Where(k => !desired.ContainsKey(k)).ToList())
@@ -198,9 +209,9 @@ public sealed partial class ClientLlamaSwap
 
         foreach (var (name, (spec, p)) in desired)
         {
-            _coordinator.Register(name, spec.Concurrent);
+            _coordinator.Register(name, spec.Residency != ModelResidencyPolicy.Exclusive);
 
-            if (!spec.Concurrent && _coordinator.IsGroupBusy("swap"))
+            if (spec.Residency == ModelResidencyPolicy.Exclusive && _coordinator.IsGroupBusy("swap"))
                 continue;
 
             if (_own.TryGetValue(name, out var backend) && backend.Endpoint != p)

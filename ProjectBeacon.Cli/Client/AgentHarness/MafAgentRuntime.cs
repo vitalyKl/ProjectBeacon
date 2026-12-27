@@ -203,12 +203,15 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
         var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
         var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
-        var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
+        // Remote models are externally managed: like Attached, they skip the local task queue.
+        var taskResidency = isLocalModel
+            ? _llama.GetModelResidency(localModelName)
+            : ModelResidencyPolicy.Attached;
         Task scheduledTask;
         try
         {
             scheduledTask = _llamaSync.RunModelTaskAsync(
-                concurrentTask,
+                taskResidency,
                 taskLease => RunTurnAsync(
                     session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
                     interruptedToolEvidence, controls, taskLease, turnCts.Token),

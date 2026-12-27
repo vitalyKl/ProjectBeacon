@@ -1,11 +1,11 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
-/// Schedules complete Native agent tasks according to the LlamaSwap residency flag.
-/// Exclusive local models share a daemon-wide FIFO task queue. A task yields its ticket
-/// while waiting for user input and resumes at its original sequence. Individual model
-/// generations also use the lifecycle and swap-group gates below; maintenance cannot restart
-/// a server during generation.
+/// Schedules complete Native agent tasks according to the model residency policy (TZ §8.2).
+/// Exclusive and on-demand local models share a daemon-wide FIFO task queue; resident and
+/// attached models run directly. A task yields its ticket while waiting for user input and
+/// resumes at its original sequence. Individual model generations also use the lifecycle and
+/// swap-group gates below; maintenance cannot restart a server during generation.
 /// </summary>
 internal interface IModelTaskLease : IDisposable
 {
@@ -27,14 +27,14 @@ internal sealed class ModelExecutionScheduler
     private readonly AsyncReaderWriterGate _swapGroup = new();
 
     /// <summary>
-    /// Runs a complete agent task under one queue ticket. Exclusive models share a daemon-wide
-    /// FIFO task queue; resident models may run independently. A task waiting for user input is
-    /// skipped by dispatch without losing its original sequence.
+    /// Runs a complete agent task under one queue ticket. Exclusive and on-demand models share a
+    /// daemon-wide FIFO task queue; resident and attached models may run independently. A task
+    /// waiting for user input is skipped by dispatch without losing its original sequence.
     /// </summary>
-    public async Task RunModelTaskAsync(bool concurrent, Func<IModelTaskLease, Task> action, CancellationToken ct)
+    public async Task RunModelTaskAsync(ModelResidencyPolicy residency, Func<IModelTaskLease, Task> action, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (concurrent)
+        if (residency is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
         {
             await Task.Yield();
             await action(NoopModelTaskLease.Instance);
@@ -49,25 +49,25 @@ internal sealed class ModelExecutionScheduler
     }
 
     public Task RunModelRequestAsync(
-        bool concurrent,
+        ModelResidencyPolicy residency,
         Func<Task> action,
         CancellationToken ct)
-        => RunModelRequestAsync(() => concurrent, action, ct);
+        => RunModelRequestAsync(() => residency, action, ct);
 
     public async Task RunModelRequestAsync(
-        Func<bool> isConcurrent,
+        Func<ModelResidencyPolicy> getResidency,
         Func<Task> action,
         CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(isConcurrent);
+        ArgumentNullException.ThrowIfNull(getResidency);
         ArgumentNullException.ThrowIfNull(action);
 
-        // Read residency only while maintenance is excluded. If the model is exclusive,
-        // release the lifecycle read lease before waiting for the FIFO swap slot, then
-        // reacquire it and re-check: a config update may have changed the residency flag
-        // while this request was queued.
+        // Read residency only while maintenance is excluded. If the model needs the shared slot,
+        // release the lifecycle read lease before waiting for the FIFO swap slot, then reacquire
+        // it and re-check: a config update may have changed the residency policy while this
+        // request was queued.
         using var initialLifecycleLease = await _lifecycle.AcquireReadAsync(ct);
-        if (isConcurrent())
+        if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
         {
             await action();
             return;
@@ -76,7 +76,7 @@ internal sealed class ModelExecutionScheduler
         initialLifecycleLease.Dispose();
         using var swapLease = await _swapGroup.AcquireWriteAsync(ct);
         using var lifecycleLease = await _lifecycle.AcquireReadAsync(ct);
-        if (isConcurrent())
+        if (getResidency() is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
             swapLease.Dispose();
 
         await action();

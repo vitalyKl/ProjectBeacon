@@ -1,0 +1,59 @@
+namespace ProjectBeacon.Cli.Client.ModelSwapping;
+
+using ProjectBeacon.Infrastructure.LlamaSwap;
+
+/// <summary>
+/// Residency semantics of a managed local model (TZ §8.2). Residency and the concurrency
+/// count are separate settings; the legacy single boolean is split by
+/// <see cref="RuntimeModelSpec.FromLegacy"/>.
+/// </summary>
+public enum ModelResidencyPolicy
+{
+    /// <summary>Owns its resource group exclusively; competing residents must free the group first.</summary>
+    Exclusive,
+
+    /// <summary>Stays loaded while resources allow and the operator does not unload it explicitly.</summary>
+    Resident,
+
+    /// <summary>Loads on demand and may unload after an idle TTL.</summary>
+    OnDemand,
+
+    /// <summary>Externally managed process: Beacon routes requests within allowed limits and never stops it.</summary>
+    Attached
+}
+
+/// <summary>
+/// The internal unified model specification for the local runtime lifecycle (TZ §7.3). The
+/// llama-swap YAML shape stops at the parser boundary; backends and the scheduler consume
+/// this contract only.
+/// </summary>
+/// <param name="Name">Model identity used by the swapper and status surfaces.</param>
+/// <param name="LaunchCommand">Prebuilt server command line for this model.</param>
+/// <param name="ContextSize">Context window configured for the model.</param>
+/// <param name="TtlSeconds">Idle TTL carried from the catalog row; 0 keeps it unset.</param>
+/// <param name="ExtraFlags">Additional server flags carried by the catalog row.</param>
+/// <param name="Residency">Residency policy of the model.</param>
+/// <param name="MaxConcurrentRequests">Explicit simultaneous-request limit; null means no explicit limit.</param>
+public sealed record RuntimeModelSpec(
+    string Name,
+    string LaunchCommand,
+    int ContextSize,
+    int TtlSeconds,
+    IReadOnlyList<string> ExtraFlags,
+    ModelResidencyPolicy Residency = ModelResidencyPolicy.Exclusive,
+    int? MaxConcurrentRequests = null)
+{
+    /// <summary>
+    /// Maps a legacy catalog row: the concurrent flag meant the resident group and every other
+    /// row was swap-exclusive. TTL rows keep exclusive behavior until on-demand eviction is
+    /// wired; the ambiguity of the boolean is split into an explicit policy and count.
+    /// </summary>
+    public static RuntimeModelSpec FromLegacy(LlamaSwapModelSpec spec) => new(
+        spec.Name,
+        spec.LaunchCommand,
+        spec.ContextSize,
+        spec.Ttl,
+        spec.ExtraFlags,
+        spec.Concurrent ? ModelResidencyPolicy.Resident : ModelResidencyPolicy.Exclusive,
+        spec.Concurrent ? null : 1);
+}
