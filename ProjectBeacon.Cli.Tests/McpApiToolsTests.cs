@@ -444,7 +444,9 @@ public sealed class McpApiToolsTests
     {
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         var taskId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
-        var env = McpEnvironment.Of(("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
         var handler = new RecordingHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
         var api = new BeaconApiClient(http, env);
@@ -462,8 +464,10 @@ public sealed class McpApiToolsTests
             var frames = await ReadAllFramesAsync(output);
 
             Assert.Equal(3, frames.Count);
-            Assert.All(frames, frame => Assert.DoesNotContain(
-                "\"isError\":true", frame.ToJsonString(), StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain("\"isError\":true", frames[0].ToJsonString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\"isError\":true", frames[1].ToJsonString(), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("\"isError\":true", frames[2].ToJsonString(), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("not available in a task-bound interactive chat", frames[2].ToJsonString(), StringComparison.Ordinal);
             Assert.Equal(taskId.ToString("D"), env.Get("BEACON_TASK_ID"));
             Assert.Contains(handler.Calls, call =>
                 call.Method == "POST" && call.Path == $"/v1/projects/{projectId:D}/tasks");
