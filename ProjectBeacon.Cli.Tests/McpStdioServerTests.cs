@@ -142,6 +142,54 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public async Task TaskBoundInteractiveChatCannotCallLocalToolsWhenTaskScopeCannotBeVerified()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-fail-closed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var secretPath = Path.Combine(root, "scope.txt");
+        await File.WriteAllTextAsync(secretPath, "must not be read without verified task scope");
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new { path = "scope.txt" }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            // No API client means the local file tool must be denied too: an empty tools/list
+            // response is not enough because clients can invoke hidden tool names directly.
+            await McpStdioServer.RunAsync(root, input, output, api: null, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            var response = Assert.Single(frames);
+            Assert.True(response["result"]?["isError"]?.GetValue<bool>());
+            var message = response["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+            Assert.Contains("task-bound chat subtask scope could not be loaded", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("must not be read", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task ActorCanCallAlwaysAvailableTaskPipelineStatusWithoutExplicitGrant()
     {
         var projectId = Guid.NewGuid();
