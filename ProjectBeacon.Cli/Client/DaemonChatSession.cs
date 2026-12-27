@@ -296,7 +296,7 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         {
             // The same active-time budget supplied to Native/MAF is the daemon's hard stop.
             // Poll duration and tool/API work count as active time; pending human forms pause it.
-            while (!ct.IsCancellationRequested && turnBudget.GetRemainingSeconds() > 0)
+            while (!ct.IsCancellationRequested && turnBudget.HasRemaining)
             {
                 var parts = await CollectPartsAsync(runtime, externalId, ct);
                 var added = 0;
