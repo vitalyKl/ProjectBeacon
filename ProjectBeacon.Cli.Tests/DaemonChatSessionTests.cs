@@ -324,7 +324,8 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         }), CancellationToken.None);
 
         Assert.True(ok, error);
-        Assert.DoesNotContain("interrupted", result!, StringComparison.Ordinal);
+        using var resultDocument = JsonDocument.Parse(result!);
+        Assert.False(resultDocument.RootElement.GetProperty("interrupted").GetBoolean());
         Assert.Equal(600, runtime.RemainingAtPromptStart);
         Assert.Equal(570, runtime.RemainingAfterInitialWork);
 
