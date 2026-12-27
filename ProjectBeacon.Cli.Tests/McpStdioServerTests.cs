@@ -207,7 +207,7 @@ public sealed class McpStdioServerTests
                 {
                     id = subtaskId.ToString("D"),
                     status = "InProgress",
-                    allowedMcpTools = new[] { "read_file", "hash_file", "task_attach_file", "context_compile", "export_agents_md" },
+                    allowedMcpTools = new[] { "read_file", "hash_file", "task_attach_file", "context_compile", "export_agents_md", "version_check" },
                     allowedPaths = new[] { "src" }
                 }
             }
@@ -326,6 +326,17 @@ public sealed class McpStdioServerTests
                     }
                 }
             }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 8,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "version_check",
+                    arguments = new { }
+                }
+            }));
             input.Position = 0;
             using var output = new MemoryStream();
 
@@ -333,7 +344,7 @@ public sealed class McpStdioServerTests
 
             output.Position = 0;
             var frames = await ReadAllFramesAsync(output);
-            Assert.Equal(7, frames.Count);
+            Assert.Equal(8, frames.Count);
             var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
             var toolsJson = listResponse["result"]!["tools"]!.ToJsonString();
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
@@ -341,6 +352,7 @@ public sealed class McpStdioServerTests
             Assert.Contains("task_attach_file", toolsJson, StringComparison.Ordinal);
             Assert.Contains("context_compile", toolsJson, StringComparison.Ordinal);
             Assert.Contains("export_agents_md", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("version_check", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("get_task", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("write_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("task_pipeline_status", toolsJson, StringComparison.Ordinal);
@@ -364,6 +376,15 @@ public sealed class McpStdioServerTests
                 "taskId must match BEACON_TASK_ID for the current task-bound chat",
                 mismatchedTask["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
                 StringComparison.Ordinal);
+
+            var versionCheck = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 8);
+            Assert.True(versionCheck["result"]?["isError"]?.GetValue<bool>());
+            Assert.Contains(
+                "outside the subtask allowlist",
+                versionCheck["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain(requestPaths, requestPath =>
+                requestPath == $"/v1/projects/{projectId:D}/version-policy");
         }
         finally
         {
