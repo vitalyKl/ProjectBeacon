@@ -290,6 +290,9 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var maxQuiet = Math.Max(1, (int)Math.Ceiling(_timing.ChatIdleTimeout / _timing.ChatPollInterval));
         var quiet = 0;
         var assistantParts = 0;
+        var pendingUserInput = false;
+        var awaitingFormContinuation = false;
+        var assistantPartsAtFormResolution = 0;
         var idle = false;
         AgentTurnStatus? lastTurn = null;
         try
@@ -346,6 +349,21 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 // while the turn runs instead of waiting for the durable parts.
                 var waitingForUser = await SurfacePendingFormsAsync(capabilities, externalId, chatId, projectId, seenForms, ct);
                 turnBudget.SetPaused(waitingForUser);
+                if (waitingForUser)
+                {
+                    pendingUserInput = true;
+                    awaitingFormContinuation = false;
+                }
+                else if (pendingUserInput)
+                {
+                    // The form was answered or cancelled. A previously observed Ended=true
+                    // may still describe the provider's pre-answer tool-call response; wait
+                    // until the runtime resumes or emits a new assistant part before accepting
+                    // another terminal status.
+                    pendingUserInput = false;
+                    awaitingFormContinuation = true;
+                    assistantPartsAtFormResolution = assistantParts;
+                }
                 if (harnessAuthorization is { } chatAuthorization)
                     await ReportPromptProgressAsync(chatAuthorization, waitingForUser, ct);
                 quiet = waitingForUser || added > 0 ? 0 : quiet + 1;
@@ -355,13 +373,18 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 lastTurn = turn;
                 // Fresh means a new assistant message appeared after the baseline.
                 var fresh = turn is not null && turn.MessageId is not null && turn.MessageId != baselineMessageId;
+                if (awaitingFormContinuation
+                    && (turn is { Ended: false } || assistantParts > assistantPartsAtFormResolution))
+                    awaitingFormContinuation = false;
+
                 // A pending form is still an active tool continuation. Some runtimes report
-                // the provider's tool-call response as ended while the human answer is pending;
-                // keep the chat Streaming and keep collecting parts until that form is settled.
-                // Only a terminal status with no pending human input completes this chat turn.
-                if (turn is { Ended: true } && fresh && !waitingForUser)
+                // the provider's tool-call response as ended while the human answer is pending.
+                // After a reply, wait for evidence that the tool continuation resumed before
+                // accepting a possibly stale Ended=true from the pre-answer provider response.
+                if (turn is { Ended: true } && fresh && !waitingForUser && !awaitingFormContinuation)
                     idle = true;
-                else if (!waitingForUser && turn is null && quiet >= maxQuiet && assistantParts > 0)
+                else if (!waitingForUser && !awaitingFormContinuation
+                    && turn is null && quiet >= maxQuiet && assistantParts > 0)
                     // The quiet path must not end a turn before the first assistant part: a slow
                     // first token (model swap, context compaction) can outlast ChatIdleTimeout.
                     idle = true;
