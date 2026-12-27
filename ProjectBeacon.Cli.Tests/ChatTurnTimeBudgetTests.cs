@@ -29,7 +29,7 @@ public sealed class ChatTurnTimeBudgetTests
         Assert.Equal(7, budget.GetRemainingSeconds());
 
         budget.SetPaused(false);
-        clock.Advance(TimeSpan.FromSeconds(6));
+        clock.Advance(TimeSpan.FromSeconds(6.9));
         Assert.Equal(0, budget.GetRemainingSeconds());
     }
 
