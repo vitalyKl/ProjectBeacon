@@ -564,7 +564,7 @@ public sealed class ChatHandlerTests : IDisposable
         {
             var task = TaskItem.Create("Bound task", projectId);
             _db.Tasks.Add(task);
-            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\\work", task.Id);
+            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\work", task.Id);
             session.SetExternalSessionId("oc_task_bound");
             _db.ChatSessions.Add(session);
             await _db.SaveChangesAsync(ct);
