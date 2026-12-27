@@ -2123,6 +2123,9 @@
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Отвечено</value>
   </data>
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Введите ответ перед отправкой.</value>
+  </data>
 <data name="ChatAnswer" xml:space="preserve">
     <value>Ответить</value>
   </data>
