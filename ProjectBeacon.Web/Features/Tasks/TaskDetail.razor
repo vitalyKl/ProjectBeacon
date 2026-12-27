@@ -89,6 +89,32 @@ else
                         <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
                     }
                 </header>
+                @if (State.Pipeline is { } workPipeline)
+                {
+                    <PipelinePendingFormsPanel TaskId="TaskId" Sessions="workPipeline.Sessions" />
+                    @if (workPipeline.Sessions.Any(session =>
+                        (session.Role is PipelineRole.Planner or PipelineRole.Review)
+                        && (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed)))
+                    {
+                        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-task-live-activity">
+                            <MudText Typo="Typo.subtitle1">@L["TaskCurrentActivity"]</MudText>
+                            @foreach (var session in workPipeline.Sessions.Where(session =>
+                                (session.Role is PipelineRole.Planner or PipelineRole.Review)
+                                && (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed))
+                                .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
+                            {
+                                <PipelineActivityPanel TaskId="TaskId" Session="session" />
+                                @if (session.Status == SessionStatus.Failed)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                               OnClick="@(() => State.OnRetrySession(session))" Disabled="State.Busy">
+                                        @L["RetrySession"]
+                                    </MudButton>
+                                }
+                            }
+                        </MudPaper>
+                    }
+                }
                 <TaskWorkPanel Phases="State.Phases" OpenPhaseId="State.OpenPhaseId" Pipeline="State.Pipeline" OnToggle="State.TogglePhase"
                                Busy="State.Busy" Preflight="State.Pipeline?.Preflight" OnStartActorSession="State.OnStartActorSession"
                                OnReportResult="@(subtask => State.OpenPipelineDialog(PipelineDialogMode.ReportResult, subtask))"
@@ -220,7 +246,6 @@ else
                 <div class="beacon-task-details-stack">
                     @if (State.Pipeline is { } detailsPipeline)
                     {
-                        <PipelinePendingFormsPanel TaskId="TaskId" Sessions="detailsPipeline.Sessions" />
                         @if (detailsPipeline.Stage is not null && detailsPipeline.Stage != TaskPipelineStage.None)
                         {
                             <TaskPipelinePanel Pipeline="detailsPipeline" Busy="State.Busy"
@@ -229,13 +254,6 @@ else
                                                OnExecuteLanding="State.OnExecuteLanding"
                                                OnRevertLanding="State.OnRevertLanding"
                                                OnLaunch="State.OnLaunchSession" OnRetry="State.OnRetrySession" OnCancel="State.OnCancelPipelineSession" />
-                        }
-                        @foreach (var session in detailsPipeline.Sessions.Where(session =>
-                            (session.Role is PipelineRole.Planner or PipelineRole.Review)
-                            && (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed))
-                            .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
-                        {
-                            <PipelineActivityPanel TaskId="TaskId" Session="session" />
                         }
                     }
                 </div>
