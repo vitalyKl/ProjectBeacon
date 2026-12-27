@@ -163,19 +163,23 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 ### 3.4 AttachedLocal (TZ §7.7)
 
 - An Attached spec is never started, stopped, or restarted by Beacon (already true: TickCore
-  ignores Attached for process management).
+  ignores Attached for process management). **6d:** regression test
+  `TickAsync_AttachedSpec_IsRoutedButNeverProcessManaged` pins it.
 - Endpoint check: Beacon probes the model endpoint and records capabilities (health state in
-  the status wire) without owning the process.
-- Concurrency: `MaxConcurrentRequests` limits requests through the Beacon local queue; the
-  scheduler already lets Attached/Resident through without the exclusive lock.
+  the status wire) without owning the process. Deferred with §7 Q4: attached endpoints travel
+  as provider connections, and the connection routing path already exercises the endpoint on
+  every request; an engine-flavored probe needs a wire field 6d must not add.
+- Concurrency: local models already enforce the spec's explicit counts through the scheduler —
+  an Exclusive row maps to one in-flight request (the swap write lock is held across the
+  request), Resident maps to no explicit limit. Attached/remote rows have no limit source
+  today (connections carry no concurrency field); TZ §7.7 marks the limit as permitted
+  ("можно"), so 6d adds no new mechanism and no invented field.
 - Resources: consumption is observable, never promised free (`VramFootprintMb` stays 0 for
   Attached; status reports "attached" state).
-- UI: the workstation model list shows `Attached / unmanaged` for Attached rows (explicit
-  TZ requirement).
+- UI: **6d** — the connection list and the edit dialog label the `AttachedLocal` location
+  `Attached / unmanaged (workstation)` in all five locales (explicit TZ requirement).
 - Wiring an attached endpoint today goes through an `AgentProviderConnection` with
-  `ExecutionLocation.AttachedLocal` (OpenAI-compatible routing already works); stage 6 adds
-  the engine-flavored probe (Basalt `/health` `loaded`, Strata `--status`) when the wire
-  carries an endpoint for attached models — §7 Q4.
+  `ExecutionLocation.AttachedLocal` (OpenAI-compatible routing already works).
 
 ### 3.5 Resource estimates (TZ §8.3)
 
@@ -192,7 +196,8 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 - **6c** Client adapters: `RuntimeEngine`, spec field, factory dispatch, `BasaltBackend`,
   `StrataBackend`, port/`${PORT}` handling, supervision seams, adapter tests (fake HTTP +
   CLI stub seams mirroring `SkipRealProcess`).
-- **6d** AttachedLocal: probe, concurrency limit verification, status/UI labeling, tests.
+- **6d** AttachedLocal: never-process-managed regression test, concurrency verification
+  (existing scheduler behavior, no new mechanism — §3.4), status/UI labeling, tests.
 - **6e** Metrics + estimates: Basalt `/metrics` parsing, Strata status parsing, engine-aware
   `VramEstimate`, admission tests.
 - **6f** Docs + acceptance: AGENTS.md pitfalls/commands, living docs where they describe the
@@ -200,16 +205,22 @@ that the docs do not confirm stays fail-closed and is listed in §7.
 
 ## 5. Acceptance checklist (TZ §17/§18 stage 6)
 
-- [ ] Basalt adapter starts/stops/health-checks through the confirmed contract (§1.1).
-- [ ] Strata adapter starts/stops/health-checks through the confirmed CLI contract (§1.2).
-- [ ] ManagedLocal and AttachedLocal both supported; Attached never process-managed (§7.7).
-- [ ] Engine-specific configuration parameters applied (Basalt config file; Strata launch
-      flags; ExtraFlags pass-through for the rest).
-- [ ] Metrics and resource estimates reported; actual-vs-estimate labeling preserved.
-- [ ] Both engines participate in the shared queue and VRAM admission (TZ §18 exit).
-- [ ] Additive wire: pre-stage-6 clients unaffected (`Engine` defaults, legacy YAML unchanged).
-- [ ] No user-machine paths hardcoded (TZ §7.5); no invented lifecycle commands (§7 Q-list).
-- [ ] UI shows `Attached / unmanaged` for attached models.
+- [x] Basalt adapter starts/stops/health-checks through the confirmed contract (§1.1) —
+      code + unit tests (6c); on-engine verification stays pending until an installed version
+      exists (TZ §7.5).
+- [x] Strata adapter starts/stops/health-checks through the confirmed CLI contract (§1.2) —
+      code + unit tests (6c); on-engine verification stays pending until an installed version
+      exists (TZ §7.5).
+- [x] ManagedLocal and AttachedLocal both supported; Attached never process-managed (§7.7).
+- [x] Engine-specific configuration parameters applied (Basalt config file; Strata launch
+      flags; ExtraFlags pass-through for the rest — PLE/expert flags ride the pass-through
+      until verified, §7 Q6).
+- [ ] Metrics and resource estimates reported; actual-vs-estimate labeling preserved. (6e)
+- [ ] Both engines participate in the shared queue and VRAM admission (TZ §18 exit). (6e)
+- [x] Additive wire: pre-stage-6 clients unaffected (`Engine` defaults, legacy YAML unchanged).
+- [x] No user-machine paths hardcoded (TZ §7.5; config root comes from workstation settings);
+      no invented lifecycle commands (§7 Q-list; Strata stop uses the engine's own contract).
+- [x] UI shows `Attached / unmanaged` for attached models.
 
 ## 6. Non-goals
 

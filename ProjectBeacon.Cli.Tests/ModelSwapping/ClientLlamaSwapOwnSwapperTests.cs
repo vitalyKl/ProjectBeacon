@@ -60,6 +60,26 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     }
 
     [Fact]
+    public async Task TickAsync_AttachedSpec_IsRoutedButNeverProcessManaged()
+    {
+        // TZ §7.7: Beacon never owns an attached endpoint's process. The runtime only
+        // process-manages resident models and the single exclusive swap model.
+        var ll = new ClientLlamaSwap
+        {
+            SkipRealProcess = true
+        };
+        await ll.TickAsync([
+            new RuntimeModelSpec("attached-model", "llama-server -m a.gguf", 4096, 0, [], ModelResidencyPolicy.Attached),
+            new RuntimeModelSpec("resident-model", "llama-server -m r.gguf", 4096, 0, [], ModelResidencyPolicy.Resident)
+        ], 8080, CancellationToken.None);
+
+        Assert.True(ll.Status.Available);
+        Assert.NotNull(ll.Status.LoadedModels);
+        var model = Assert.Single(ll.Status.LoadedModels!);
+        Assert.Equal("resident-model", model.Name);
+    }
+
+    [Fact]
     public async Task TickOwn_ModelRemoved_StopsAndRemoves()
     {
         var yamlWith = LlamaSwapConfigGenerator.Generate([

@@ -281,7 +281,7 @@
     <value>Managed local (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
-    <value>Attached local (workstation)</value>
+    <value>Attached / unmanaged (workstation)</value>
   </data>
 <data name="AgentProviderWorkstation" xml:space="preserve">
     <value>Workstation</value>

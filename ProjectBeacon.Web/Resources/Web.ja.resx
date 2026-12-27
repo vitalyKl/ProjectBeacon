@@ -217,7 +217,7 @@
     <value>ローカル管理 (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
-    <value>Workstation アタッチドローカル</value>
+    <value>アタッチ済み／未管理（Workstation）</value>
   </data>
 <data name="AgentProviderWorkstation" xml:space="preserve">
     <value>Workstation</value>

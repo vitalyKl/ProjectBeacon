@@ -241,7 +241,7 @@
     <value>Локальный управляемый (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
-    <value>Локальный на workstation</value>
+    <value>Прикреплён / не управляется (workstation)</value>
   </data>
 <data name="AgentProviderWorkstation" xml:space="preserve">
     <value>Workstation</value>

@@ -217,7 +217,7 @@
     <value>本地托管 (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
-    <value>Workstation 本地附加</value>
+    <value>已附加／未管理（Workstation）</value>
   </data>
 <data name="AgentProviderWorkstation" xml:space="preserve">
     <value>Workstation</value>

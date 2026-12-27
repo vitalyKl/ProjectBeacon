@@ -217,7 +217,7 @@
     <value>Lokal verwaltet (llama.cpp)</value>
   </data>
 <data name="AgentProviderLocationAttachedLocal" xml:space="preserve">
-    <value>Lokal an Workstation (angehängt)</value>
+    <value>Angengebunden / nicht verwaltet (Workstation)</value>
   </data>
 <data name="AgentProviderWorkstation" xml:space="preserve">
     <value>Workstation</value>
