@@ -729,7 +729,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 
     private sealed class BudgetProbeRuntime(ManualTimeProvider clock) : IAgentRuntime, IAgentRuntimeCapabilities
     {
-        private Func<int?>? _remainingSeconds;
+        private Func<int>? _remainingSeconds;
         private int _statusCalls;
         private int _formPolls;
 
