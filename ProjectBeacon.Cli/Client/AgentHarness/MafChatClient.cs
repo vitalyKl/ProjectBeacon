@@ -262,7 +262,7 @@ internal sealed class MafChatClient : IChatClient
                                 break;
 
                             case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(
@@ -273,7 +273,7 @@ internal sealed class MafChatClient : IChatClient
 
                             case ChatProviderEventKind.ToolCallDelta:
                                 {
-                                    MarkFirstOutput();
+                                    MarkRequestFirstOutput();
                                     emittedContent = true;
                                     var index = item.ToolIndex ?? 0;
                                     if (!toolCalls.TryGetValue(index, out var accumulator))
