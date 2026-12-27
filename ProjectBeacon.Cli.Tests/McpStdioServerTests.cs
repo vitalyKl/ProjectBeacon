@@ -153,7 +153,10 @@ public sealed class McpStdioServerTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-fail-closed-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var secretPath = Path.Combine(root, "scope.txt");
-        await File.WriteAllTextAsync(secretPath, "must not be read without verified task scope");
+        await File.WriteAllTextAsync(
+            secretPath,
+            "must not be read without verified task scope",
+            TestContext.Current.CancellationToken);
         try
         {
             using var input = new MemoryStream();
