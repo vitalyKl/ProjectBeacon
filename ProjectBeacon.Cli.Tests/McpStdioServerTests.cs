@@ -104,6 +104,7 @@ public sealed class McpStdioServerTests
         var taskId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         var subtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
             ("BEACON_TASK_ID", taskId.ToString("D")),
             ("BEACON_SUBTASK_ID", subtaskId.ToString("D")),
             ("BEACON_PROJECT_ID", Guid.NewGuid().ToString("D")));
