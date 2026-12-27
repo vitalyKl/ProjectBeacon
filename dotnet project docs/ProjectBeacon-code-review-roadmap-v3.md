@@ -803,7 +803,7 @@ Roadmap должен зафиксировать:
 
 **Статус:** ✅ сокращено до индекса (2026-10-01).
 
-Процесс модели описан как клиентский (`UseOwnSwapper` или внешний llama-swap). Типы бэкендов: `FreeToken`, `LlamaCpp`, `OpenAiCompatible`. Детали — в `ProjectBeacon-design-doc-v3.md`.
+Процесс модели описан как клиентский (внутренний runtime manager `beacon client`). Типы бэкендов: `FreeToken`, `LlamaCpp`, `OpenAiCompatible`. Детали — в `ProjectBeacon-design-doc-v3.md`.
 
 ---
 

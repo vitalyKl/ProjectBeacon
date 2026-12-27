@@ -31,7 +31,7 @@ Progress snapshots are posted by the daemon while an agent turn runs. They updat
 
 The Planner creates subtasks only; it does not launch Actors. When the Planner command completes (including a failure after partial planning), the server starts the oldest Pending subtask. After each Actor command completes, the server starts the next Pending subtask. Only one Actor session per task may be queued or running at a time. Queue advancement is guarded by a task-row update and the Pending-to-InProgress subtask transition, so duplicate completion callbacks or concurrent dispatchers converge on the same open session. Review remains manual after all subtasks are Done or Failed.
 
-The workstation daemon processes one command at a time. The model `Concurrent` setting controls llama-swap residency groups; it does not opt a task pipeline into parallel Actor execution. Actor sessions for a task are serialized independently of that setting.
+The workstation daemon processes one command at a time. The model `Concurrent` setting controls local runtime residency; it does not opt a task pipeline into parallel Actor execution. Actor sessions for a task are serialized independently of that setting.
 
 Pipeline turns use a 75-minute server lease. Workstation settings expose a 15–60 minute absolute limit (default 60) and a no-progress timeout (default 15 minutes). Transcript, tool-call, and form changes reset the no-progress timer; periodic polling and elapsed-duration counters do not. The absolute limit remains the final safety cap.
 

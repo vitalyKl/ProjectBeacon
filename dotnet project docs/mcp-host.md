@@ -8,7 +8,7 @@ dotnet run --project ProjectBeacon.Cli -- mcp --root <project-root>
 
 Or after publish, `beacon mcp --root <project-root>`.
 
-llama-swap is started by `beacon client` on the device, not by the Web host. The client pulls `GET /v1/devices/me/llamaswap-config` and reports proxy status in heartbeat `probeJson.llamaSwapStatus` plus `probeJson.hostLoad` (CPU/RAM/GPU). Backends with `Concurrent` emit a llama-swap `groups.resident` block (`swap: false`, `persistent: true`) so they can stay loaded together; unmarked backends stay in the default swap group. Launch commands for concurrent models must use `${PORT}`.
+Local model processes are started by `beacon client` on the device, not by the Web host. The client pulls `GET /v1/devices/me/llamaswap-config` and reports runtime status in heartbeat `probeJson.llamaSwapStatus` plus `probeJson.hostLoad` (CPU/RAM/GPU). Backends marked `Concurrent` stay loaded alongside other models in the internal runtime; unmarked backends stay in the exclusive swap queue. Launch commands for concurrent models must use `${PORT}`.
 
 Local workstation client (outbound HTTPS to the control plane; no inbound port, no WSS file tunnel). In a terminal, `beacon client` with no token opens a Spectre.Console first-run walkthrough and a live dashboard. `--headless` keeps the old stderr loop.
 
@@ -37,7 +37,7 @@ dotnet run --project ProjectBeacon.Cli -- client enroll --url <api> --login <use
 These tools talk to the database and require Beacon environment:
 
 - `model_bind` `{ role, modelBackendId }` — bind a pipeline role (`planner`, `actor`, `review`) to a model backend
-- `model_status` `{}` — list model backends, role bindings and the llama-swap proxy status
+- `model_status` `{}` — list model backends, role bindings and the local model runtime status
 - `task_create_subtask` `{ instructions, allowedMcpTools?, allowedPaths? }` — create a subtask on the session task
 - `subtask_report_result` `{ subtaskId?, diffRef, summary }` — report the result of an in-progress subtask; Actor sessions default to their assigned subtask ID
 - `task_review_verdict` `{ verdict, note, subtaskId? }` — record a review verdict (`approve`, `reopen_subtask`)
@@ -74,7 +74,7 @@ Subtask ID, `AllowedMcpTools` and `AllowedPaths` are stored on the subtask and c
 
 Device commands run only inside `beacon client` (section below). The Web host does not read the user tree and does not start the model process. Chat prompts execute on the enrolled device. File tools never leave `--root`. The ProjectBeacon MCP server exposes no shell tool, and no HTTP MCP server is included. The native workstation harness has a separate client-side `run_command` tool; it is omitted unless the local `AllowedCommandPrefixes` setting is non-empty. It launches an allowlisted executable directly with argv (never through a shell), uses the selected project directory as its working directory, rejects absolute and parent-traversal path arguments, enforces a timeout and output cap, and starts with a reduced environment.
 
-`beacon client` owns the agent loop on the enrolled workstation. `NativeAgentRuntime` is the default implementation; it composes Beacon's persistent session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor. The opt-in experimental `MafAgentRuntime` runs Microsoft Agent Framework Harness over Beacon's existing provider and tool-execution boundary; it delegates nested tool calls through the same Beacon coordinator and executor rather than granting MAF direct filesystem, shell, Git or MCP-executor access. Both runtime paths use the configured Anthropic and OpenAI-compatible provider adapters, plus local models served through the workstation's llama-swap implementation. MAF context compaction remains experimental and separate from the Native retry path. The harness executes locally: the Web/API/Worker processes do not host the agent loop or run project code. There is no `opencode serve` dependency or OpenCode 1.x/2.x compatibility runtime.
+`beacon client` owns the agent loop on the enrolled workstation. `NativeAgentRuntime` is the default implementation; it composes Beacon's persistent session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor. The opt-in experimental `MafAgentRuntime` runs Microsoft Agent Framework Harness over Beacon's existing provider and tool-execution boundary; it delegates nested tool calls through the same Beacon coordinator and executor rather than granting MAF direct filesystem, shell, Git or MCP-executor access. Both runtime paths use the configured Anthropic and OpenAI-compatible provider adapters, plus local models served through the workstation's internal model runtime. MAF context compaction remains experimental and separate from the Native retry path. The harness executes locally: the Web/API/Worker processes do not host the agent loop or run project code. There is no `opencode serve` dependency or OpenCode 1.x/2.x compatibility runtime.
 
 ## Control-plane tools
 
@@ -138,7 +138,7 @@ Enum values on the wire match the API (`Todo`, `Planner`, `Must`, `Native`). Do 
 | `BEACON_TASK_ID` | the four `task_*` / `subtask_*` tools, and the default task for `claim_task`, `context_compile`, `finish_work`, `pipeline_*` | GUID of the session task |
 | `BEACON_ACTOR_ID` | none | not enforced; do not use it as actor identity |
 
-Without `BEACON_PROJECT_ID` (or without the connection configuration) the tools return an MCP `isError` result; the server keeps running, and the file tools stay available. The database provider is created lazily on the first database tool call. The llama-swap proxy is only available while a workstation client reports it in heartbeat (`probeJson.llamaSwapStatus`); otherwise `model_status` reports the proxy as unavailable.
+Without `BEACON_PROJECT_ID` (or without the connection configuration) the tools return an MCP `isError` result; the server keeps running, and the file tools stay available. The database provider is created lazily on the first database tool call. The local model runtime proxy is only available while a workstation client reports it in heartbeat (`probeJson.llamaSwapStatus`); otherwise `model_status` reports the proxy as unavailable.
 
 For `search_code`, `get_changed_scope`, and `get_signatures`, `path` is a comma-separated list of path prefixes; an empty or omitted value means the whole tree.
 

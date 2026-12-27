@@ -70,13 +70,13 @@ Workstation boundary: device commands (`ListDir`, `InitProject`, `SaveWorkstatio
 
 ## 6. Model runtime
 
-The control plane owns the user-level model registry and generates llama-swap `config.yaml`. It does not start the process.
+The control plane owns the user-level model registry and generates the device model configuration (structured `models[]`; the legacy YAML wire field remains only for pre-structured clients). It does not start the process.
 
-`beacon client` (`ClientLlamaSwap`) starts it. `UseOwnSwapper` selects the in-client backend (`IModelBackend` / `LlamaServerBackend`, direct `llama-server`). Otherwise the client launches external `llama-swap`. Status is reported in heartbeat `probeJson.llamaSwapStatus` and read by `DeviceLlamaSwapProxy`. `LlamaSwapSupervisor` is for unit tests only.
+`beacon client` (`ClientLlamaSwap`) starts and supervises it in-process: the internal runtime manager (`IModelBackend` / `LlamaServerBackend`, direct `llama-server`) is the only runtime; there is no external swapper binary. Status is reported in heartbeat `probeJson.llamaSwapStatus` and read by `DeviceLlamaSwapProxy`.
 
 Backend types: `FreeToken`, `LlamaCpp`, `OpenAiCompatible`.
 
-`Concurrent` backends are emitted in `groups.resident` (`swap: false`, `persistent: true`). Other backends stay in the swap group. Concurrent launch commands must contain `${PORT}`.
+`Concurrent` backends are resident in the internal runtime (kept loaded alongside other models); exclusive backends share one swap queue. Concurrent launch commands must contain `${PORT}`.
 
 Desired and applied revisions exist so the client can reconcile configuration. Connectivity alone is not a healthy model runtime.
 

@@ -95,7 +95,7 @@ Customer routes: /settings/agents, /settings/workstations, /settings/connections
 - Model runtime actions include proxy status, reload/unload, model swap/residency and host load visibility.
 - Workstation client updates are checked and installed through the signed-off update flow.
 - Workstation command history is available for operational diagnosis.
-- The model registry and desired llama-swap configuration are controlled by ProjectBeacon; manually authored llama-swap YAML is not the source of truth.
+- The model registry and desired device model configuration are controlled by ProjectBeacon; manually authored YAML configuration is not the source of truth.
 
 The Agent UI still combines several distinct scopes (user configuration, project MCP configuration, runtime application and workstation diagnostics). Consolidating the presentation must preserve these boundaries.
 
@@ -200,7 +200,7 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Attachment antivirus, expiry and deduplication.
 - Kubernetes-native pod-log access and full live production smoke-test evidence.
 - Standalone Learn and Files screens. Task attachments and task workspace artifacts are available inside task workflows.
-- Hand-authored llama-swap YAML as the product configuration source of truth.
+- Hand-authored YAML configuration as the product configuration source of truth.
 - HTTP MCP, hosted agent clone, outbound WSS tunnel and write_handoff.
 
 Do not infer that a capability is shipped merely because a DTO, interface, enum or future contract exists. Check its executable handler, route/tool registration, authorization, persistence, tests and user entry point.
