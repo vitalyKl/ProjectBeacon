@@ -360,7 +360,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 contextBudget,
                 diagnosticLog: _log,
                 turnCancellationToken: ct,
-                chatTurnRemainingSecondsProvider: controls?.ChatTurnRemainingSecondsProvider);
+                chatTurnRemainingSecondsProvider: controls?.ChatTurnRemainingSecondsProvider is { } remainingProvider
+                    ? () => remainingProvider()
+                    : null);
             // Capture the definitely-assigned client: nullable flow analysis treats
             // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
             var turnChatClient = chatClient;
