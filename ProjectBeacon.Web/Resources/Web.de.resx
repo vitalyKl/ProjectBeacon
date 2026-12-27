@@ -948,6 +948,60 @@
 <data name="Memory" xml:space="preserve">
     <value>Speicher</value>
   </data>
+<data name="RuntimeMetrics" xml:space="preserve">
+    <value>Laufzeitmetriken</value>
+  </data>
+<data name="RuntimeMetricsUnavailable" xml:space="preserve">
+    <value>Quelle nicht verfügbar</value>
+  </data>
+<data name="ResidentModels" xml:space="preserve">
+    <value>Residente Modelle</value>
+  </data>
+<data name="ActiveRequests" xml:space="preserve">
+    <value>Aktive Anfragen</value>
+  </data>
+<data name="ModelSwitchDuration" xml:space="preserve">
+    <value>Modellwechsel</value>
+  </data>
+<data name="SchedulerQueueWait" xml:space="preserve">
+    <value>Wartezeit in der Warteschlange</value>
+  </data>
+<data name="FirstTokenLatency" xml:space="preserve">
+    <value>Erstes Token</value>
+  </data>
+<data name="RuntimeStartDuration" xml:space="preserve">
+    <value>Laufzeitstart</value>
+  </data>
+<data name="RuntimeStopDuration" xml:space="preserve">
+    <value>Laufzeitstopp</value>
+  </data>
+<data name="RuntimeReadyDuration" xml:space="preserve">
+    <value>Laufzeit bereit</value>
+  </data>
+<data name="AdmissionRejected" xml:space="preserve">
+    <value>Zulassung abgelehnt</value>
+  </data>
+<data name="StartFailures" xml:space="preserve">
+    <value>Startfehler</value>
+  </data>
+<data name="Recoveries" xml:space="preserve">
+    <value>Wiederherstellungen</value>
+  </data>
+<data name="ProviderFailures" xml:space="preserve">
+    <value>Anbieterfehler</value>
+  </data>
+<data name="RecentSwitches" xml:space="preserve">
+    <value>Letzte Wechsel</value>
+  </data>
+<data name="SwitchFrom" xml:space="preserve">
+    <value>Von</value>
+  </data>
+<data name="Duration" xml:space="preserve">
+    <value>Dauer</value>
+  </data>
+<data name="SwitchedAt" xml:space="preserve">
+    <value>Gewechselt am</value>
+  </data>
 <data name="LastSwap" xml:space="preserve">
     <value>Letzter Wechsel</value>
   </data>

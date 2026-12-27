@@ -193,7 +193,11 @@ Checklist audit with file:line evidence; every finding is fixed or recorded as r
   device like host samples), `ListRuntimeMetricSamples` query handler parses the failure
   categories and switch ring, DI registration, RLS allowlist entry, and Sqlite handler tests
   (`DeviceRuntimeMetricSampleTests`, 6).
-- **8d** Web runtime dashboard card + switch/queue diagnostics + resx ×5 + BUnit tests.
+- **8d** — done. `RuntimeMetricsView` component (gauges, durations, counters, provider
+  failure categories, recent-switch table, "source unavailable" marker) rendered in the
+  Dashboard SystemLoad panel; `ListRuntimeMetricSamplesHandler` wired into `RefreshHost`
+  (best-effort, latest sample wins); 18 resx keys × 5 locales; BUnit tests (3) incl. the
+  dashboard integration.
 - **8e** Security review (SSRF, secrets, process execution, tenant isolation) + fixes/tests.
 - **8f** Load + fault-injection tests, docs sweep, acceptance checklist verification.
 

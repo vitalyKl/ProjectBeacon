@@ -948,6 +948,60 @@
 <data name="Memory" xml:space="preserve">
     <value>メモリ</value>
   </data>
+<data name="RuntimeMetrics" xml:space="preserve">
+    <value>ランタイムメトリクス</value>
+  </data>
+<data name="RuntimeMetricsUnavailable" xml:space="preserve">
+    <value>ソース利用不可</value>
+  </data>
+<data name="ResidentModels" xml:space="preserve">
+    <value>レジデントモデル</value>
+  </data>
+<data name="ActiveRequests" xml:space="preserve">
+    <value>アクティブリクエスト</value>
+  </data>
+<data name="ModelSwitchDuration" xml:space="preserve">
+    <value>モデル切り替え</value>
+  </data>
+<data name="SchedulerQueueWait" xml:space="preserve">
+    <value>キュー待ち</value>
+  </data>
+<data name="FirstTokenLatency" xml:space="preserve">
+    <value>最初のトークン</value>
+  </data>
+<data name="RuntimeStartDuration" xml:space="preserve">
+    <value>ランタイム開始</value>
+  </data>
+<data name="RuntimeStopDuration" xml:space="preserve">
+    <value>ランタイム停止</value>
+  </data>
+<data name="RuntimeReadyDuration" xml:space="preserve">
+    <value>ランタイム準備完了</value>
+  </data>
+<data name="AdmissionRejected" xml:space="preserve">
+    <value>受け入れ拒否</value>
+  </data>
+<data name="StartFailures" xml:space="preserve">
+    <value>開始失敗</value>
+  </data>
+<data name="Recoveries" xml:space="preserve">
+    <value>復旧</value>
+  </data>
+<data name="ProviderFailures" xml:space="preserve">
+    <value>プロバイダー失敗</value>
+  </data>
+<data name="RecentSwitches" xml:space="preserve">
+    <value>最近の切り替え</value>
+  </data>
+<data name="SwitchFrom" xml:space="preserve">
+    <value>元モデル</value>
+  </data>
+<data name="Duration" xml:space="preserve">
+    <value>時間</value>
+  </data>
+<data name="SwitchedAt" xml:space="preserve">
+    <value>切り替え時刻</value>
+  </data>
 <data name="LastSwap" xml:space="preserve">
     <value>最後の切り替え</value>
   </data>

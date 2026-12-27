@@ -975,6 +975,60 @@
 <data name="Memory" xml:space="preserve">
     <value>Память</value>
   </data>
+<data name="RuntimeMetrics" xml:space="preserve">
+    <value>Метрики рантайма</value>
+  </data>
+<data name="RuntimeMetricsUnavailable" xml:space="preserve">
+    <value>Источник недоступен</value>
+  </data>
+<data name="ResidentModels" xml:space="preserve">
+    <value>Резидентные модели</value>
+  </data>
+<data name="ActiveRequests" xml:space="preserve">
+    <value>Активные запросы</value>
+  </data>
+<data name="ModelSwitchDuration" xml:space="preserve">
+    <value>Переключение модели</value>
+  </data>
+<data name="SchedulerQueueWait" xml:space="preserve">
+    <value>Ожидание в очереди</value>
+  </data>
+<data name="FirstTokenLatency" xml:space="preserve">
+    <value>Первый токен</value>
+  </data>
+<data name="RuntimeStartDuration" xml:space="preserve">
+    <value>Запуск рантайма</value>
+  </data>
+<data name="RuntimeStopDuration" xml:space="preserve">
+    <value>Остановка рантайма</value>
+  </data>
+<data name="RuntimeReadyDuration" xml:space="preserve">
+    <value>Готовность рантайма</value>
+  </data>
+<data name="AdmissionRejected" xml:space="preserve">
+    <value>Отклонено приёмом</value>
+  </data>
+<data name="StartFailures" xml:space="preserve">
+    <value>Сбои запуска</value>
+  </data>
+<data name="Recoveries" xml:space="preserve">
+    <value>Восстановления</value>
+  </data>
+<data name="ProviderFailures" xml:space="preserve">
+    <value>Ошибки провайдеров</value>
+  </data>
+<data name="RecentSwitches" xml:space="preserve">
+    <value>Последние переключения</value>
+  </data>
+<data name="SwitchFrom" xml:space="preserve">
+    <value>Из</value>
+  </data>
+<data name="Duration" xml:space="preserve">
+    <value>Длительность</value>
+  </data>
+<data name="SwitchedAt" xml:space="preserve">
+    <value>Переключено</value>
+  </data>
 <data name="LastSwap" xml:space="preserve">
     <value>Последняя смена</value>
   </data>

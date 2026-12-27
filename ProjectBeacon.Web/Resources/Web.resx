@@ -1036,6 +1036,60 @@
 <data name="Memory" xml:space="preserve">
     <value>Memory</value>
   </data>
+<data name="RuntimeMetrics" xml:space="preserve">
+    <value>Runtime metrics</value>
+  </data>
+<data name="RuntimeMetricsUnavailable" xml:space="preserve">
+    <value>Source unavailable</value>
+  </data>
+<data name="ResidentModels" xml:space="preserve">
+    <value>Resident models</value>
+  </data>
+<data name="ActiveRequests" xml:space="preserve">
+    <value>Active requests</value>
+  </data>
+<data name="ModelSwitchDuration" xml:space="preserve">
+    <value>Model switch</value>
+  </data>
+<data name="SchedulerQueueWait" xml:space="preserve">
+    <value>Queue wait</value>
+  </data>
+<data name="FirstTokenLatency" xml:space="preserve">
+    <value>First token</value>
+  </data>
+<data name="RuntimeStartDuration" xml:space="preserve">
+    <value>Runtime start</value>
+  </data>
+<data name="RuntimeStopDuration" xml:space="preserve">
+    <value>Runtime stop</value>
+  </data>
+<data name="RuntimeReadyDuration" xml:space="preserve">
+    <value>Runtime ready</value>
+  </data>
+<data name="AdmissionRejected" xml:space="preserve">
+    <value>Admission rejected</value>
+  </data>
+<data name="StartFailures" xml:space="preserve">
+    <value>Start failures</value>
+  </data>
+<data name="Recoveries" xml:space="preserve">
+    <value>Recoveries</value>
+  </data>
+<data name="ProviderFailures" xml:space="preserve">
+    <value>Provider failures</value>
+  </data>
+<data name="RecentSwitches" xml:space="preserve">
+    <value>Recent switches</value>
+  </data>
+<data name="SwitchFrom" xml:space="preserve">
+    <value>From</value>
+  </data>
+<data name="Duration" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+<data name="SwitchedAt" xml:space="preserve">
+    <value>Switched at</value>
+  </data>
 <data name="LastSwap" xml:space="preserve">
     <value>Last swap</value>
   </data>

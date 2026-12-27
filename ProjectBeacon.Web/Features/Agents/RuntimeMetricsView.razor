@@ -1,0 +1,77 @@
+@using ProjectBeacon.Application.Devices
+@using ProjectBeacon.Web.Theme
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+@if (Sample is { } sample)
+{
+    <div class="beacon-ops-pad">
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["RuntimeMetrics"]</MudText>
+        <div class="mt-1">
+            <MudText Typo="Typo.caption">@L["ResidentModels"]: @(sample.ResidentModels?.ToString() ?? "-")</MudText>
+            <MudText Typo="Typo.caption">@L["ActiveRequests"]: @(sample.ActiveRequests?.ToString() ?? "-")</MudText>
+            <MudText Typo="Typo.caption">@L["Vram"]: @Bytes(sample.VramUsedBytes)</MudText>
+        </div>
+        <div class="mt-1">
+            <MudText Typo="Typo.caption">@L["ModelSwitchDuration"]: @Ms(sample.ModelSwitchDurationMs)</MudText>
+            <MudText Typo="Typo.caption">@L["SchedulerQueueWait"]: @Ms(sample.SchedulerQueueWaitMs)</MudText>
+            <MudText Typo="Typo.caption">@L["FirstTokenLatency"]: @Ms(sample.ProviderFirstTokenLatencyMs)</MudText>
+            <MudText Typo="Typo.caption">@L["RuntimeStartDuration"]: @Ms(sample.RuntimeStartDurationMs)</MudText>
+            <MudText Typo="Typo.caption">@L["RuntimeStopDuration"]: @Ms(sample.RuntimeStopDurationMs)</MudText>
+            <MudText Typo="Typo.caption">@L["RuntimeReadyDuration"]: @Ms(sample.RuntimeModelReadyDurationMs)</MudText>
+        </div>
+        <div class="mt-1">
+            <MudText Typo="Typo.caption">@L["AdmissionRejected"]: @(sample.AdmissionRejectedTotal?.ToString() ?? "-")</MudText>
+            <MudText Typo="Typo.caption">@L["StartFailures"]: @(sample.StartFailuresTotal?.ToString() ?? "-")</MudText>
+            <MudText Typo="Typo.caption">@L["Recoveries"]: @(sample.RecoveryTotal?.ToString() ?? "-")</MudText>
+            @if (sample.ProviderFailures.Count > 0)
+            {
+                <MudText Typo="Typo.caption">@L["ProviderFailures"]: @string.Join(", ", sample.ProviderFailures.Select(pair => pair.Key + " " + pair.Value))</MudText>
+            }
+        </div>
+        @if (sample.RecentSwitches.Count > 0)
+        {
+            <MudText Typo="Typo.caption" Class="mt-2">@L["RecentSwitches"]</MudText>
+            <MudTable Items="@sample.RecentSwitches" Dense="true" Hover="false" Elevation="0" Class="mt-1">
+                <HeaderContent>
+                    <MudTh>@L["ModelName"]</MudTh>
+                    <MudTh>@L["SwitchFrom"]</MudTh>
+                    <MudTh>@L["Duration"]</MudTh>
+                    <MudTh>@L["Status"]</MudTh>
+                    <MudTh>@L["SwitchedAt"]</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["ModelName"]">@context.Model</MudTd>
+                    <MudTd DataLabel="@L["SwitchFrom"]">@(context.From ?? "-")</MudTd>
+                    <MudTd DataLabel="@L["Duration"]">@Ms(context.DurationMs)</MudTd>
+                    <MudTd DataLabel="@L["Status"]">@ChromeLabels.HostState(L, context.Outcome)</MudTd>
+                    <MudTd DataLabel="@L["SwitchedAt"]"><LocalTime Value="context.AtUtc" /></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </div>
+}
+else
+{
+    <p class="beacon-ops-empty">@L["RuntimeMetricsUnavailable"]</p>
+}
+
+@code {
+    [Parameter] public DeviceRuntimeMetricSampleDto? Sample { get; set; }
+
+    private static string Ms(double? value)
+        => value is { } milliseconds ? milliseconds.ToString("0.#") + " ms" : "-";
+
+    private static string Bytes(long? value)
+    {
+        if (value is null)
+            return "-";
+        var n = (double)value.Value;
+        const double mb = 1024d * 1024d;
+        const double gb = mb * 1024d;
+        if (n >= gb)
+            return (n / gb).ToString("0.00") + " GB";
+        if (n >= mb)
+            return (n / mb).ToString("0.00") + " MB";
+        return n.ToString("0") + " B";
+    }
+}

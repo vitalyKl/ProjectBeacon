@@ -22,6 +22,7 @@
 @inject GetProjectPulseHandler Pulse
 @inject GetProxyStatusHandler Proxy
 @inject ListHostSamplesHandler HostSamples
+@inject ListRuntimeMetricSamplesHandler RuntimeMetrics
 @inject ListDevicesHandler Devices
 @inject ListTasksByStatusHandler TasksByStatus
 @inject ListMyProjectsHandler MyProjects
@@ -199,6 +200,7 @@ else
                         }
                     </div>
                 }
+                <RuntimeMetricsView Sample="_runtimeSample" />
             </ChildContent>
         </PbPanel>
         <PbPanel Surface="section" Title="@L["RecentTasks"]">
@@ -273,6 +275,7 @@ else
     private ActorContext _actorContext = ActorContext.Anonymous;
     private CancellationTokenSource? _poll;
     private List<DeviceHostSampleDto> _samples = [];
+    private DeviceRuntimeMetricSampleDto? _runtimeSample;
     private string? _proxyStatusErrorMessage;
     private string? _hostSamplesErrorMessage;
     private readonly UiBackgroundFailureTracker _proxyStatusFailures = new();
@@ -558,6 +561,8 @@ else
         if (_userId == Guid.Empty)
             return;
 
+        await RefreshRuntimeMetricsAsync();
+
         try
         {
             var samples = await HostSamples.HandleAsync(new ListHostSamplesCommand(new ListHostSamplesRequest(_userId)));
@@ -630,6 +635,24 @@ else
             }
             else
                 Logger.LogWarning(exception, "Transient dashboard host sample read exception; retrying. UserId={UserId}", _userId);
+        }
+    }
+
+    private async Task RefreshRuntimeMetricsAsync()
+    {
+        try
+        {
+            var metrics = await RuntimeMetrics.HandleAsync(
+                new ListRuntimeMetricSamplesCommand(new ListRuntimeMetricSamplesRequest(_userId)));
+            _runtimeSample = metrics.Success
+                ? metrics.Value?.OrderByDescending(s => s.SampledAt).FirstOrDefault()
+                : null;
+        }
+        catch (Exception exception)
+        {
+            // Runtime metrics are best-effort diagnostics; a failed read only hides the card.
+            Logger.LogWarning(exception, "Dashboard runtime metrics read failed. UserId={UserId}", _userId);
+            _runtimeSample = null;
         }
     }
 

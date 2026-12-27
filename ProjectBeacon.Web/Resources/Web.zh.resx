@@ -948,6 +948,60 @@
 <data name="Memory" xml:space="preserve">
     <value>内存</value>
   </data>
+<data name="RuntimeMetrics" xml:space="preserve">
+    <value>运行时指标</value>
+  </data>
+<data name="RuntimeMetricsUnavailable" xml:space="preserve">
+    <value>来源不可用</value>
+  </data>
+<data name="ResidentModels" xml:space="preserve">
+    <value>常驻模型</value>
+  </data>
+<data name="ActiveRequests" xml:space="preserve">
+    <value>活动请求</value>
+  </data>
+<data name="ModelSwitchDuration" xml:space="preserve">
+    <value>模型切换</value>
+  </data>
+<data name="SchedulerQueueWait" xml:space="preserve">
+    <value>队列等待</value>
+  </data>
+<data name="FirstTokenLatency" xml:space="preserve">
+    <value>首个令牌</value>
+  </data>
+<data name="RuntimeStartDuration" xml:space="preserve">
+    <value>运行时启动</value>
+  </data>
+<data name="RuntimeStopDuration" xml:space="preserve">
+    <value>运行时停止</value>
+  </data>
+<data name="RuntimeReadyDuration" xml:space="preserve">
+    <value>运行时就绪</value>
+  </data>
+<data name="AdmissionRejected" xml:space="preserve">
+    <value>准入拒绝</value>
+  </data>
+<data name="StartFailures" xml:space="preserve">
+    <value>启动失败</value>
+  </data>
+<data name="Recoveries" xml:space="preserve">
+    <value>恢复</value>
+  </data>
+<data name="ProviderFailures" xml:space="preserve">
+    <value>提供商失败</value>
+  </data>
+<data name="RecentSwitches" xml:space="preserve">
+    <value>最近切换</value>
+  </data>
+<data name="SwitchFrom" xml:space="preserve">
+    <value>源模型</value>
+  </data>
+<data name="Duration" xml:space="preserve">
+    <value>时长</value>
+  </data>
+<data name="SwitchedAt" xml:space="preserve">
+    <value>切换时间</value>
+  </data>
 <data name="LastSwap" xml:space="preserve">
     <value>上次切换</value>
   </data>
