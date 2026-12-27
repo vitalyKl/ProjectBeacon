@@ -87,73 +87,73 @@ internal sealed class NativeAgentModelStepRunner(
                 {
                     await foreach (var item in provider.StreamAsync(request, ct))
                     {
-                    ct.ThrowIfCancellationRequested();
-                    switch (item.Kind)
-                    {
-                        case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
-                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
-                            markFirstOutput();
-                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
-                            stepEmittedContent = true;
-                            emittedContent = true;
-                            stepText.Append(item.Text);
-                            await _appendDelta(
-                                session, turnNumber, stepMessageId, "text",
-                                GetPartOrdinal("text"), item.Text, ct);
-                            break;
+                        ct.ThrowIfCancellationRequested();
+                        switch (item.Kind)
+                        {
+                            case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
+                                attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
+                                markFirstOutput();
+                                firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
+                                stepEmittedContent = true;
+                                emittedContent = true;
+                                stepText.Append(item.Text);
+                                await _appendDelta(
+                                    session, turnNumber, stepMessageId, "text",
+                                    GetPartOrdinal("text"), item.Text, ct);
+                                break;
 
-                        case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
-                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
-                            markFirstOutput();
-                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
-                            stepEmittedContent = true;
-                            emittedContent = true;
-                            await _appendDelta(
-                                session, turnNumber, stepMessageId, "reasoning",
-                                GetPartOrdinal("reasoning"), item.Text, ct);
-                            break;
+                            case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                                attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
+                                markFirstOutput();
+                                firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
+                                stepEmittedContent = true;
+                                emittedContent = true;
+                                await _appendDelta(
+                                    session, turnNumber, stepMessageId, "reasoning",
+                                    GetPartOrdinal("reasoning"), item.Text, ct);
+                                break;
 
-                        case ChatProviderEventKind.Usage:
-                            var promptUsage = Math.Max(0, item.PromptTokens ?? 0);
-                            var completionUsage = Math.Max(0, item.CompletionTokens ?? 0);
-                            requestPromptTokens = Math.Max(requestPromptTokens, promptUsage);
-                            requestCompletionTokens = Math.Max(requestCompletionTokens, completionUsage);
-                            lock (session.Sync)
-                            {
-                                session.Usage = session.Usage with
+                            case ChatProviderEventKind.Usage:
+                                var promptUsage = Math.Max(0, item.PromptTokens ?? 0);
+                                var completionUsage = Math.Max(0, item.CompletionTokens ?? 0);
+                                requestPromptTokens = Math.Max(requestPromptTokens, promptUsage);
+                                requestCompletionTokens = Math.Max(requestCompletionTokens, completionUsage);
+                                lock (session.Sync)
                                 {
-                                    PromptTokens = session.Usage.PromptTokens + promptUsage,
-                                    CompletionTokens = session.Usage.CompletionTokens + completionUsage,
-                                    PeakPromptTokens = Math.Max(session.Usage.PeakPromptTokens, promptUsage),
-                                    MaxCompletionTokens = Math.Max(session.Usage.MaxCompletionTokens, completionUsage)
-                                };
-                                if (item.PromptTokens is > 0)
-                                {
-                                    session.LastPromptTokens = item.PromptTokens.Value;
-                                    session.LastPromptMessageCount = requestMessageCount;
+                                    session.Usage = session.Usage with
+                                    {
+                                        PromptTokens = session.Usage.PromptTokens + promptUsage,
+                                        CompletionTokens = session.Usage.CompletionTokens + completionUsage,
+                                        PeakPromptTokens = Math.Max(session.Usage.PeakPromptTokens, promptUsage),
+                                        MaxCompletionTokens = Math.Max(session.Usage.MaxCompletionTokens, completionUsage)
+                                    };
+                                    if (item.PromptTokens is > 0)
+                                    {
+                                        session.LastPromptTokens = item.PromptTokens.Value;
+                                        session.LastPromptMessageCount = requestMessageCount;
+                                    }
                                 }
-                            }
-                            break;
+                                break;
 
-                        case ChatProviderEventKind.Finished when item.FinishReason is not null and not "done":
-                            finishReason = item.FinishReason;
-                            break;
+                            case ChatProviderEventKind.Finished when item.FinishReason is not null and not "done":
+                                finishReason = item.FinishReason;
+                                break;
 
-                        case ChatProviderEventKind.ToolCallDelta:
-                            attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
-                            markFirstOutput();
-                            firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
-                            stepEmittedContent = true;
-                            emittedContent = true;
-                            var index = item.ToolIndex ?? 0;
-                            if (!toolCalls.TryGetValue(index, out var accumulator))
-                            {
-                                accumulator = new NativeToolCallAccumulator(index);
-                                toolCalls.Add(index, accumulator);
-                            }
-                            accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
-                            break;
-                    }
+                            case ChatProviderEventKind.ToolCallDelta:
+                                attemptFirstOutputAt = attemptFirstOutputAt == 0 ? Stopwatch.GetTimestamp() : attemptFirstOutputAt;
+                                markFirstOutput();
+                                firstTokenAt = firstTokenAt == 0 ? attemptFirstOutputAt : firstTokenAt;
+                                stepEmittedContent = true;
+                                emittedContent = true;
+                                var index = item.ToolIndex ?? 0;
+                                if (!toolCalls.TryGetValue(index, out var accumulator))
+                                {
+                                    accumulator = new NativeToolCallAccumulator(index);
+                                    toolCalls.Add(index, accumulator);
+                                }
+                                accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
+                                break;
+                        }
                     }
                 }
                 finally
