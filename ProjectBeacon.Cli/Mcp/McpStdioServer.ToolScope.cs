@@ -18,8 +18,14 @@ public static partial class McpStdioServer
             env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(role) && hasBoundTask && !isInteractiveChat)
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
-        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat && hasBoundTask && api is null)
-            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat && hasBoundTask)
+        {
+            if (api is null)
+                return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+            // Task binding has already been verified from the persisted ChatSession when
+            // the harness token was issued. Do not query or depend on pipeline state here.
+            return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, TaskBoundChatTools) });
+        }
         if (api is null || !hasBoundTask)
         {
             if (IsPipelineRole(role))
@@ -38,27 +44,8 @@ public static partial class McpStdioServer
         if (string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, PipelineToolPolicy.ToolsForRole("Review")) });
 
-        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat)
-        {
-            // This is a human-directed chat bound to a task, not a pipeline Actor turn.
-            // Its explicit task allowlist is narrower than the project catalog, while
-            // server-side API authorization pins every task operation to BEACON_TASK_ID.
-            // Pipeline SubtaskScopeGuard remains exclusive to actual pipeline roles.
-            var taskTools = FilterToolsByName(tools, TaskBoundChatTools);
-            return Result(id, new JsonObject { ["tools"] = taskTools });
-        }
-
         if (allowlists.Count == 0)
         {
-            // A task-bound interactive chat is human-directed, not a pipeline Actor.
-            // It receives a deliberately bounded task toolbox; every task API call is
-            // still pinned to the server-issued BEACON_TASK_ID by McpApiWire and the API.
-            if (string.IsNullOrWhiteSpace(role)
-                && string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase)
-                && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundTaskId)
-                && boundTaskId != Guid.Empty)
-                return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, TaskBoundChatTools) });
-
             // Pipeline roles must have a readable server-authorized task/subtask scope.
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
         }
