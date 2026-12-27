@@ -173,7 +173,7 @@ public sealed class McpStdioServerTests
 
             // No API client means the local file tool must be denied too: an empty tools/list
             // response is not enough because clients can invoke hidden tool names directly.
-            await McpStdioServer.RunAsync(root, input, output, api: null, env);
+            await McpStdioServer.RunAsync(root, input, output, api: null, env: env);
 
             output.Position = 0;
             var frames = await ReadAllFramesAsync(output);
