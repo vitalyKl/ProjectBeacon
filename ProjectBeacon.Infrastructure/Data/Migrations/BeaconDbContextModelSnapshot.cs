@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227193917_AddChatSessionSelectedModelBackendId";
+    public override string LastMigrationId => "20261227233122_AddDeviceRuntimeMetricSamples";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1193,6 +1193,67 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("DeviceId", "SampledAt");
 
                 b.ToTable("DeviceHostSamples");
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceRuntimeMetricSample", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<long?>("ActiveRequests")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("AdmissionRejectedTotal")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<double?>("ModelSwitchDurationMs")
+                    .HasColumnType("double precision");
+
+                b.Property<string>("ProviderFailuresJson")
+                    .HasColumnType("text");
+
+                b.Property<double?>("ProviderFirstTokenLatencyMs")
+                    .HasColumnType("double precision");
+
+                b.Property<string>("RecentSwitchesJson")
+                    .HasColumnType("text");
+
+                b.Property<long?>("RecoveryTotal")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("ResidentModels")
+                    .HasColumnType("bigint");
+
+                b.Property<double?>("RuntimeModelReadyDurationMs")
+                    .HasColumnType("double precision");
+
+                b.Property<double?>("RuntimeStartDurationMs")
+                    .HasColumnType("double precision");
+
+                b.Property<double?>("RuntimeStopDurationMs")
+                    .HasColumnType("double precision");
+
+                b.Property<DateTime>("SampledAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<double?>("SchedulerQueueWaitMs")
+                    .HasColumnType("double precision");
+
+                b.Property<long?>("StartFailuresTotal")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("VramUsedBytes")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId", "SampledAt");
+
+                b.ToTable("DeviceRuntimeMetricSamples");
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.ProjectRuntime", b =>
@@ -3572,6 +3633,15 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceHostSample", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceRuntimeMetricSample", b =>
             {
                 b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
                     .WithMany()

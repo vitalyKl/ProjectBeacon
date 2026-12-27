@@ -72,6 +72,7 @@ public interface IBeaconDb : IAsyncDisposable
     DbSet<WorkstationCommand> WorkstationCommands { get; }
     DbSet<ProjectRuntime> ProjectRuntimes { get; }
     DbSet<DeviceHostSample> DeviceHostSamples { get; }
+    DbSet<DeviceRuntimeMetricSample> DeviceRuntimeMetricSamples { get; }
     DbSet<TaskStep> TaskSteps { get; }
     DbSet<ChatSession> ChatSessions { get; }
     DbSet<ChatPart> ChatParts { get; }

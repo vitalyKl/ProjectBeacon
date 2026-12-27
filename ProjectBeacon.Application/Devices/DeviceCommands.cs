@@ -245,6 +245,44 @@ public record ListHostSamplesRequest(Guid UserId, Guid? DeviceId = null);
 /// </summary>
 public record ListHostSamplesCommand(ListHostSamplesRequest Request) : ICommand<Result<IList<DeviceHostSampleDto>>>;
 
+/// <summary>
+/// One runtime-metric sample reported by a device heartbeat (TZ §19), with the parsed
+/// provider-failure categories and the bounded switch ring.
+/// </summary>
+public record DeviceRuntimeMetricSampleDto(
+    Guid Id,
+    Guid DeviceId,
+    DateTime SampledAt,
+    double? ModelSwitchDurationMs,
+    double? RuntimeStartDurationMs,
+    double? RuntimeStopDurationMs,
+    double? RuntimeModelReadyDurationMs,
+    double? SchedulerQueueWaitMs,
+    long? ActiveRequests,
+    long? ResidentModels,
+    long? VramUsedBytes,
+    long? AdmissionRejectedTotal,
+    long? StartFailuresTotal,
+    long? RecoveryTotal,
+    double? ProviderFirstTokenLatencyMs,
+    IReadOnlyDictionary<string, long> ProviderFailures,
+    IReadOnlyList<DeviceRuntimeSwitchEventDto> RecentSwitches);
+
+/// <summary>One recorded model switch event from a device runtime.</summary>
+public record DeviceRuntimeSwitchEventDto(
+    string Model,
+    string? From,
+    double DurationMs,
+    string Outcome,
+    DateTime AtUtc);
+
+/// <summary>
+/// User whose runtime metric samples to list. DeviceId limits the list to one device.
+/// </summary>
+public record ListRuntimeMetricSamplesRequest(Guid UserId, Guid? DeviceId = null);
+/// <summary>Command for list runtime metric samples.</summary>
+public record ListRuntimeMetricSamplesCommand(ListRuntimeMetricSamplesRequest Request) : ICommand<Result<IList<DeviceRuntimeMetricSampleDto>>>;
+
 
 /// <summary>Supported repository synchronization operation.</summary>
 public enum GitSyncMode

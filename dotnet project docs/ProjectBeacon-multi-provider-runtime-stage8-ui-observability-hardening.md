@@ -187,8 +187,12 @@ Checklist audit with file:line evidence; every finding is fixed or recorded as r
   admission rejections, recovery/start-failure counters, resident-model and VRAM gauges,
   provider-boundary failure categories and first-token latency, `runtimeMetrics` heartbeat
   probe section. Client tests: `RuntimeMetricsCollectorTests` (12).
-- **8c** Server ingestion: probe parsing, `DeviceRuntimeMetricSample` entity/EF/migration,
-  pruning, query handlers + tests.
+- **8c** — done. Server ingestion: the heartbeat handler parses the `runtimeMetrics` probe
+  section into a new `DeviceRuntimeMetricSample` time series (entity + EF configuration +
+  migration `20261227233122_AddDeviceRuntimeMetricSamples`, pruning keeps the latest 60 per
+  device like host samples), `ListRuntimeMetricSamples` query handler parses the failure
+  categories and switch ring, DI registration, RLS allowlist entry, and Sqlite handler tests
+  (`DeviceRuntimeMetricSampleTests`, 6).
 - **8d** Web runtime dashboard card + switch/queue diagnostics + resx ×5 + BUnit tests.
 - **8e** Security review (SSRF, secrets, process execution, tenant isolation) + fixes/tests.
 - **8f** Load + fault-injection tests, docs sweep, acceptance checklist verification.

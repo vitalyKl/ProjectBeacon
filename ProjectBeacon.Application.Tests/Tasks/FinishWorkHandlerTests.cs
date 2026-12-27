@@ -591,6 +591,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<WorkstationCommand> WorkstationCommands => _inner.WorkstationCommands;
         public DbSet<ProjectRuntime> ProjectRuntimes => _inner.ProjectRuntimes;
         public DbSet<DeviceHostSample> DeviceHostSamples => _inner.DeviceHostSamples;
+        public DbSet<DeviceRuntimeMetricSample> DeviceRuntimeMetricSamples => _inner.DeviceRuntimeMetricSamples;
         public DbSet<TaskStep> TaskSteps => _inner.TaskSteps;
         public DbSet<ChatSession> ChatSessions => _inner.ChatSessions;
         public DbSet<ChatPart> ChatParts => _inner.ChatParts;
@@ -682,6 +683,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<WorkstationCommand> WorkstationCommands => _inner.WorkstationCommands;
         public DbSet<ProjectRuntime> ProjectRuntimes => _inner.ProjectRuntimes;
         public DbSet<DeviceHostSample> DeviceHostSamples => _inner.DeviceHostSamples;
+        public DbSet<DeviceRuntimeMetricSample> DeviceRuntimeMetricSamples => _inner.DeviceRuntimeMetricSamples;
         public DbSet<TaskStep> TaskSteps => _inner.TaskSteps;
         public DbSet<ChatSession> ChatSessions => _inner.ChatSessions;
         public DbSet<ChatPart> ChatParts => _inner.ChatParts;

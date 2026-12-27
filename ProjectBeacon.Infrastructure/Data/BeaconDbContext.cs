@@ -70,6 +70,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
     public DbSet<WorkstationCommand> WorkstationCommands => Set<WorkstationCommand>();
     public DbSet<ProjectRuntime> ProjectRuntimes => Set<ProjectRuntime>();
     public DbSet<DeviceHostSample> DeviceHostSamples => Set<DeviceHostSample>();
+    public DbSet<DeviceRuntimeMetricSample> DeviceRuntimeMetricSamples => Set<DeviceRuntimeMetricSample>();
     public DbSet<TaskStep> TaskSteps => Set<TaskStep>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     public DbSet<ChatPart> ChatParts => Set<ChatPart>();

@@ -166,6 +166,7 @@ public class HeartbeatDeviceHandler : ICommandHandler<HeartbeatDeviceCommand, Re
             return Result.Failure<DaemonDeviceDto>(ex.Message);
         }
         RecordHostSample(db, device.Id, command.Request.ProbeJson);
+        RecordRuntimeMetrics(db, device.Id, command.Request.ProbeJson);
         await QueueReconcileAsync(db, device, ct);
         await db.SaveChangesAsync(ct);
         var stale = await db.DeviceHostSamples
@@ -176,6 +177,16 @@ public class HeartbeatDeviceHandler : ICommandHandler<HeartbeatDeviceCommand, Re
         if (stale.Count > 0)
         {
             db.DeviceHostSamples.RemoveRange(stale);
+            await db.SaveChangesAsync(ct);
+        }
+        var staleMetrics = await db.DeviceRuntimeMetricSamples
+            .Where(s => s.DeviceId == device.Id)
+            .OrderByDescending(s => s.SampledAt)
+            .Skip(60)
+            .ToListAsync(ct);
+        if (staleMetrics.Count > 0)
+        {
+            db.DeviceRuntimeMetricSamples.RemoveRange(staleMetrics);
             await db.SaveChangesAsync(ct);
         }
         return Result.Ok(CreateDeviceHandler.MapDevice(device, null, DateTime.UtcNow));
@@ -214,4 +225,66 @@ public class HeartbeatDeviceHandler : ICommandHandler<HeartbeatDeviceCommand, Re
             host.Gpu?.MemoryUsedBytes,
             host.Gpu?.MemoryTotalBytes));
     }
+
+    private static void RecordRuntimeMetrics(IBeaconDb db, Guid deviceId, string? probeJson)
+    {
+        if (string.IsNullOrWhiteSpace(probeJson))
+            return;
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(probeJson);
+        }
+        catch (JsonException)
+        {
+            // A malformed probe must not fail the heartbeat; the next tick re-reports.
+            return;
+        }
+
+        using (document)
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("runtimeMetrics", out var metrics)
+                || metrics.ValueKind != JsonValueKind.Object)
+                return;
+
+            db.DeviceRuntimeMetricSamples.Add(DeviceRuntimeMetricSample.Create(
+                deviceId,
+                DateTime.UtcNow,
+                ReadMetricDouble(metrics, "model_switch_duration_ms"),
+                ReadMetricDouble(metrics, "runtime_start_duration_ms"),
+                ReadMetricDouble(metrics, "runtime_stop_duration_ms"),
+                ReadMetricDouble(metrics, "runtime_model_ready_duration_ms"),
+                ReadMetricDouble(metrics, "scheduler_queue_wait_ms"),
+                ReadMetricLong(metrics, "runtime_active_requests"),
+                ReadMetricLong(metrics, "runtime_resident_models"),
+                ReadMetricLong(metrics, "runtime_vram_used_bytes"),
+                ReadMetricLong(metrics, "runtime_resource_admission_rejected_total"),
+                ReadMetricLong(metrics, "runtime_start_failures_total"),
+                ReadMetricLong(metrics, "runtime_recovery_total"),
+                ReadMetricDouble(metrics, "provider_first_token_latency_ms"),
+                metrics.TryGetProperty("provider_request_failures_total", out var failures)
+                    && failures.ValueKind == JsonValueKind.Object
+                    ? failures.GetRawText()
+                    : null,
+                metrics.TryGetProperty("recent_switches", out var switches)
+                    && switches.ValueKind == JsonValueKind.Array
+                    ? switches.GetRawText()
+                    : null));
+        }
+    }
+
+    private static double? ReadMetricDouble(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetDouble(out var number)
+                ? number
+                : null;
+
+    private static long? ReadMetricLong(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt64(out var number)
+                ? number
+                : null;
 }

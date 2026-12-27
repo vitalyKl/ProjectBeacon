@@ -441,6 +441,111 @@ public class ListHostSamplesHandler : ICommandHandler<ListHostSamplesCommand, Re
     }
 }
 
+/// <summary>
+/// Returns recent runtime-metric samples reported by the user's devices, with the parsed
+/// provider-failure categories and switch events.
+/// </summary>
+public class ListRuntimeMetricSamplesHandler : ICommandHandler<ListRuntimeMetricSamplesCommand, Result<IList<DeviceRuntimeMetricSampleDto>>>
+{
+    private readonly IBeaconDbFactory _dbFactory;
+
+    public ListRuntimeMetricSamplesHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+
+    public async Task<Result<IList<DeviceRuntimeMetricSampleDto>>> HandleAsync(ListRuntimeMetricSamplesCommand command, CancellationToken ct = default)
+    {
+        await using var db = _dbFactory.CreateDbContext();
+        var devices = db.DaemonDevices.Where(d => d.UserId == command.Request.UserId && d.RevokedAt == null);
+        if (command.Request.DeviceId is { } deviceId)
+            devices = devices.Where(d => d.Id == deviceId);
+        var deviceIds = await devices.Select(d => d.Id).ToListAsync(ct);
+        if (deviceIds.Count == 0)
+            return Result.Ok((IList<DeviceRuntimeMetricSampleDto>)[]);
+
+        var samples = await db.DeviceRuntimeMetricSamples
+            .Where(s => deviceIds.Contains(s.DeviceId))
+            .OrderBy(s => s.SampledAt)
+            .ToListAsync(ct);
+        return Result.Ok((IList<DeviceRuntimeMetricSampleDto>)samples.Select(s => new DeviceRuntimeMetricSampleDto(
+            s.Id, s.DeviceId, s.SampledAt,
+            s.ModelSwitchDurationMs, s.RuntimeStartDurationMs, s.RuntimeStopDurationMs,
+            s.RuntimeModelReadyDurationMs, s.SchedulerQueueWaitMs,
+            s.ActiveRequests, s.ResidentModels, s.VramUsedBytes,
+            s.AdmissionRejectedTotal, s.StartFailuresTotal, s.RecoveryTotal,
+            s.ProviderFirstTokenLatencyMs,
+            ParseProviderFailures(s.ProviderFailuresJson),
+            ParseSwitchEvents(s.RecentSwitchesJson))).ToList());
+    }
+
+    private static IReadOnlyDictionary<string, long> ParseProviderFailures(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new Dictionary<string, long>(StringComparer.Ordinal);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return new Dictionary<string, long>(StringComparer.Ordinal);
+            var result = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt64(out var value))
+                    result[property.Name] = value;
+            }
+            return result;
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, long>(StringComparer.Ordinal);
+        }
+    }
+
+    private static IReadOnlyList<DeviceRuntimeSwitchEventDto> ParseSwitchEvents(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return [];
+            var result = new List<DeviceRuntimeSwitchEventDto>();
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+                var model = item.TryGetProperty("model", out var modelValue) && modelValue.ValueKind == JsonValueKind.String
+                    ? modelValue.GetString()
+                    : null;
+                if (string.IsNullOrEmpty(model))
+                    continue;
+                var from = item.TryGetProperty("from", out var fromValue) && fromValue.ValueKind == JsonValueKind.String
+                    ? fromValue.GetString()
+                    : null;
+                var durationMs = item.TryGetProperty("duration_ms", out var durationValue) && durationValue.ValueKind == JsonValueKind.Number
+                    ? durationValue.GetDouble()
+                    : 0;
+                var outcome = item.TryGetProperty("outcome", out var outcomeValue) && outcomeValue.ValueKind == JsonValueKind.String
+                    ? outcomeValue.GetString() ?? "ready"
+                    : "ready";
+                var atUtc = item.TryGetProperty("at", out var atValue) && atValue.ValueKind == JsonValueKind.String
+                    && DateTime.TryParse(
+                        atValue.GetString(),
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind,
+                        out var parsed)
+                        ? parsed.ToUniversalTime()
+                        : default;
+                result.Add(new DeviceRuntimeSwitchEventDto(model, from, durationMs, outcome, atUtc));
+            }
+            return result;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}
+
 
 internal static class ProjectRuntimeMutationGate
 {
