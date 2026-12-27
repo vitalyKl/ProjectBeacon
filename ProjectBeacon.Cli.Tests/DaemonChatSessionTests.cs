@@ -301,7 +301,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         {
             ChatPollInterval = TimeSpan.FromSeconds(60),
             ChatIdleTimeout = TimeSpan.FromMinutes(5),
-            ChatMaxDuration = TimeSpan.FromMinutes(3),
+            ChatMaxDuration = TimeSpan.FromMinutes(10),
             DelayAsync = (delay, ct) =>
             {
                 ct.ThrowIfCancellationRequested();
