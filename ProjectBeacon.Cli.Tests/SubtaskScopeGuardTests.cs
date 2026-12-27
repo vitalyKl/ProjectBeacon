@@ -44,6 +44,33 @@ public sealed class SubtaskScopeGuardTests
     }
 
     [Fact]
+    public void FilterTools_PathRestrictedSubtaskHidesPathlessVersionInspection()
+    {
+        var tools = new System.Text.Json.Nodes.JsonArray
+        {
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "read_file" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "context_compile" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "version_check" }
+        };
+        var allowlists = new[]
+        {
+            new SubtaskScopeGuard.Allowlist(
+                SubtaskId,
+                "InProgress",
+                ["read_file", "context_compile", "version_check"],
+                ["src"])
+        };
+
+        var filtered = SubtaskScopeGuard.FilterTools(tools, allowlists, SubtaskId);
+        Assert.Contains(filtered, tool => tool?["name"]?.GetValue<string>() == "read_file");
+        Assert.Contains(filtered, tool => tool?["name"]?.GetValue<string>() == "context_compile");
+        Assert.DoesNotContain(filtered, tool => tool?["name"]?.GetValue<string>() == "version_check");
+        Assert.Contains(
+            "outside",
+            SubtaskScopeGuard.Reject("version_check", null, allowlists, SubtaskId));
+    }
+
+    [Fact]
     public void FilterTools_UnrestrictedSubtask_PreservesAllTools()
     {
         var tools = new System.Text.Json.Nodes.JsonArray
