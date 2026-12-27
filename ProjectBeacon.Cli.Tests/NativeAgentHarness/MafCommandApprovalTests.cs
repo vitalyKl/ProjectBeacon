@@ -214,6 +214,151 @@ public sealed class MafCommandApprovalTests
         }
     }
 
+    [Fact]
+    public async Task MafRuntimeAsksUserMidTurnAndResumesTheSameTurnAfterReply()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-ask-user-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(temp, "project");
+        Directory.CreateDirectory(project);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+            UseOwnSwapper = false,
+            ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+        };
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+            WorkspaceModeConfigured = true
+        };
+        var provider = new MafAskUserProvider();
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new InlineLlamaSync(),
+            () => settings,
+            providerFactory: (_, _, _) => provider,
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new EmptyMcpToolClient()));
+
+        try
+        {
+            var session = await runtime.CreateSessionAsync("MAF ask user", CancellationToken.None);
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test",
+                "ephemeral-token",
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                1,
+                project,
+                DateTime.UtcNow.AddMinutes(2),
+                ProjectRoot: project,
+                IsolatedWorkspace: true,
+                IsInteractiveChat: true);
+
+            await runtime.SendPromptAsync(
+                session,
+                "Ask me which target to implement, then continue.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+
+            IReadOnlyList<AgentRuntimeForm> forms = [];
+            for (var attempt = 0; attempt < 250 && forms.Count == 0; attempt++)
+            {
+                forms = await runtime.ListPendingFormsAsync(session, CancellationToken.None);
+                if (forms.Count == 0)
+                    await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            var question = Assert.Single(forms);
+            Assert.Equal("The agent needs your input", question.Title);
+            Assert.Equal("Which target should I implement first?", question.Metadata);
+            Assert.Equal(0, provider.FinalRequests);
+            Assert.Contains("ask_user", provider.FirstSystemInstructions, StringComparison.Ordinal);
+
+            // Two browser submissions racing the same form are accepted exactly once.
+            var replies = await Task.WhenAll(
+                runtime.ReplyFormAsync(session, question.Id, """{"target":"api"}""", CancellationToken.None),
+                runtime.ReplyFormAsync(session, question.Id, """{"target":"web"}""", CancellationToken.None));
+            Assert.Single(replies.Where(value => value));
+
+            AgentTurnStatus? status = null;
+            for (var attempt = 0; attempt < 1000; attempt++)
+            {
+                status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+                if (status?.Ended == true)
+                    break;
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(status?.Ended, status?.Error ?? "The MAF chat turn did not resume after ask_user.");
+            Assert.Equal("stop", status!.Finish);
+            Assert.Equal(1, provider.FinalRequests);
+            Assert.Contains("\"target\":", provider.LastToolResult, StringComparison.Ordinal);
+            Assert.True(
+                provider.LastToolResult.Contains("\"api\"", StringComparison.Ordinal)
+                || provider.LastToolResult.Contains("\"web\"", StringComparison.Ordinal));
+            Assert.Empty(await runtime.ListPendingFormsAsync(session, CancellationToken.None));
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    private sealed class MafAskUserProvider : IChatProvider
+    {
+        private int _requests;
+        public int FinalRequests { get; private set; }
+        public string FirstSystemInstructions { get; private set; } = string.Empty;
+        public string LastToolResult { get; private set; } = string.Empty;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Interlocked.Increment(ref _requests) == 1)
+            {
+                FirstSystemInstructions = request.Messages
+                    .FirstOrDefault(message => message?["role"]?.GetValue<string>() == "system")?["content"]?
+                    .GetValue<string>() ?? string.Empty;
+                Assert.Contains("beacon_execute_tool_batch", request.Tools.ToJsonString(), StringComparison.Ordinal);
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "maf-ask-user-1",
+                    ToolName: "beacon_execute_tool_batch",
+                    ToolArguments: """
+                    {"calls":[{"name":"ask_user","arguments":{
+                      "question":"Which target should I implement first?",
+                      "fields":[{"key":"target","title":"Target","type":"string","options":[
+                        {"value":"api","label":"API"},
+                        {"value":"web","label":"Web"}
+                      ]}]
+                    }}]}
+                    """);
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            FinalRequests++;
+            var toolMessages = request.Messages
+                .Where(message => message?["role"]?.GetValue<string>() == "tool")
+                .ToArray();
+            LastToolResult = Assert.Single(toolMessages)!["content"]!.GetValue<string>();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "I will implement the selected target.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
     private sealed class CommandApprovalProvider : IChatProvider
     {
         private int _requests;
