@@ -192,11 +192,20 @@ missing cancellation tests and resolves Q4/Q5:
 
 ### 3.6 Cross-provider E2E (sub-stage 7g)
 
-- One history, several providers: stub HTTP providers (OpenAI-shape and Anthropic-shape) plus
-  stub local backends drive alternating turns through the shared gateway; assert history
-  continuity, per-turn model pinning, normalized errors, and scheduler participation for
-  local turns. Lives in Cli.Tests with the existing stub-handler patterns.
-- Docs + acceptance sweep close the stage.
+- Delivered as `CrossProviderE2ETests` (Cli.Tests): a loopback TCP wire server serves the real
+  OpenAI-compatible SSE and Anthropic Messages SSE shapes, the control plane is stubbed with one
+  OpenAI-compatible and one Anthropic connection, and a local `beacon-local/model-a` slot is
+  ticked onto the same port. Both runtimes drive alternating turns local → openai → anthropic →
+  (null model) through the production provider dispatch and assert: the connection row selects
+  the wire adapter and its credentials (no auth locally, Bearer for OpenAI, x-api-key plus
+  `anthropic-version` for Anthropic); every turn's model pins to the wire; one shared history
+  survives the protocol switch (both wire shapes' assistant replies appear in later requests);
+  the gateway admits the local turn as `(Exclusive, Interactive)` and the remote turns as
+  `Attached` — remote never reserves local VRAM (TZ §10).
+- Error normalization: HTTP 400 from either provider on either runtime ends the turn with the
+  normalized `HTTP 400` provider error and no admission.
+- Docs sweep closes the stage: `features.md` and `AGENTS.md` record the per-session model
+  selection, the shared execution gateway, and the E2E surface.
 
 ## 4. Sub-stage plan
 
@@ -213,7 +222,8 @@ missing cancellation tests and resolves Q4/Q5:
 - **7f** §10: inventory confirmed the structural implementation (single scheduler, engine-aware
   LaunchSpec, `WaitingForUser` status, abort→CTS); added the two cancellation/lease-release
   tests; Q4/Q5 resolved — no schema or field changes (§3.5).
-- **7g** Cross-provider E2E, docs, acceptance checklist verification.
+- **7g** Cross-provider wire E2E (`CrossProviderE2ETests`, both runtimes), docs sweep,
+      acceptance checklist closed.
 
 ## 5. Acceptance checklist (TZ §9/§10, §18 stage 7)
 
@@ -239,7 +249,8 @@ missing cancellation tests and resolves Q4/Q5:
 - [x] Pipeline history records the model (and, on a confirmed gap, connection/protocol/
       runtime) per stage. (Q4 resolved: registry row carries connection/protocol; runtime is
       in the command payload — §3.5)
-- [ ] Cross-provider E2E passes.
+- [x] Cross-provider E2E passes. (7g `CrossProviderE2ETests`: real OpenAI/Anthropic wire
+      shapes, both runtimes, one shared history, normalized errors, admission semantics)
 
 ## 6. Non-goals
 
