@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using Application.Common;
 using Application.Chat;
 using Application.Devices;
 using Application.Persistence;
@@ -299,8 +300,9 @@ public sealed class ChatErrorPathTests : IDisposable
         Assert.False(created.Success);
         Assert.Equal(ErrorKind.NotFound, created.Kind);
         Assert.Contains("Task not found in the current project", created.Error, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(await factory.CreateDbContext().WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
-        Assert.Empty(await factory.CreateDbContext().ChatSessions.ToListAsync(TestContext.Current.CancellationToken));
+        await using var verify = factory.CreateDbContext();
+        Assert.Empty(await verify.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await verify.ChatSessions.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
