@@ -304,30 +304,6 @@
         white-space: normal;
     }
 
-    .beacon-task-tabs .mud-tabs-scroll-button {
-        display: none;
-    }
-
-    .beacon-task-tabs .mud-tabs-tabbar-content {
-        overflow-x: auto;
-        overflow-y: hidden;
-        scrollbar-width: thin;
-    }
-
-    .beacon-task-tabs .mud-tabs-tabbar-wrapper {
-        transform: none !important;
-        transition: none;
-    }
-
-    .beacon-task-tabs .mud-tab {
-        width: auto;
-        flex: 0 0 auto;
-        white-space: nowrap;
-    }
-
-    .beacon-task-tabs .mud-tab.mud-tab-active {
-        background-color: var(--color-bg-accent);
-    }
 }
 
 @media (min-width: 960px) {

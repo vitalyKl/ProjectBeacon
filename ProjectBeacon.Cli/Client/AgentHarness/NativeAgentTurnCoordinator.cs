@@ -50,6 +50,7 @@ internal sealed class NativeAgentTurnCoordinator(
             agentMode = session.AgentMode;
         var turnStartedAt = Stopwatch.GetTimestamp();
         var firstTokenAt = 0L;
+        var generationSeconds = 0d;
         AgentSessionUsage usageBefore;
         lock (session.Sync)
             usageBefore = session.Usage;
@@ -91,6 +92,7 @@ internal sealed class NativeAgentTurnCoordinator(
                     emittedContent,
                     ct);
                 firstTokenAt = step.FirstTokenAt;
+                generationSeconds += step.GenerationSeconds;
                 emittedContent = step.EmittedContent;
 
                 var toolBatch = await _toolCoordinator.ExecuteBatchAsync(
@@ -217,7 +219,8 @@ internal sealed class NativeAgentTurnCoordinator(
         finally
         {
             await _turnFinalizer.FinalizeTurnAsync(
-                session, turnNumber, messageId, finish, error, firstTokenAt, ct);
+                session, turnNumber, messageId, finish, error, firstTokenAt, ct,
+                generationSeconds);
 
             var metrics = providerMetrics.Read();
             if (metrics.ProviderRequestCount > 0)

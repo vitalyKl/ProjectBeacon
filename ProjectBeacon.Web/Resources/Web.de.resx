@@ -2056,6 +2056,15 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="ChatModelSwitching" xml:space="preserve">
     <value>Modellwechsel: {0}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>Eingabe verbraucht: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>Ausgabe verbraucht: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>Durchschnittliche Generierung: {0:N1} tok/s</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} tok/s</value>
   </data>

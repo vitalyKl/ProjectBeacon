@@ -18,7 +18,8 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 internal sealed record MafChatClientMetrics(
     int ProviderRequestCount,
     double? FirstOutputLatencyMilliseconds,
-    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds,
+    IReadOnlyList<double> ProviderGenerationDurationsMilliseconds);
 
 internal sealed class MafChatClient : IChatClient
 {
@@ -31,10 +32,12 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
+    private readonly CancellationToken _turnCancellationToken;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
     private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private readonly List<double> _providerGenerationDurationsMilliseconds = [];
     private readonly object _diagnosticsLock = new();
     private readonly List<string> _contextGuardDiagnostics = [];
     private int _providerRequestCount;
@@ -52,12 +55,14 @@ internal sealed class MafChatClient : IChatClient
         NativeAgentProviderSession providerSession,
         HarnessContextBudget? contextBudget,
         HarnessTokenEstimator? tokenEstimator = null,
-        Action<string>? diagnosticLog = null)
+        Action<string>? diagnosticLog = null,
+        CancellationToken turnCancellationToken = default)
     {
         _providerSession = providerSession;
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
+        _turnCancellationToken = turnCancellationToken;
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
@@ -105,12 +110,13 @@ internal sealed class MafChatClient : IChatClient
             return new MafChatClientMetrics(
                 _providerRequestCount,
                 firstOutputLatency,
-                _providerRequestDurationsMilliseconds.ToArray());
+                _providerRequestDurationsMilliseconds.ToArray(),
+                _providerGenerationDurationsMilliseconds.ToArray());
         }
     }
 
-    private void MarkFirstOutput()
-        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
+    private void MarkFirstOutput(long timestamp)
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, timestamp, 0);
 
     public UsageDetails ReadUsage()
     {
@@ -201,7 +207,12 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Link the runtime-owned turn token as well as the framework enumeration token.
+        // Some agent-framework paths dispose the response iterator without forwarding the
+        // original turn token to IChatClient; provider I/O must still stop immediately on abort.
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _turnCancellationToken);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
@@ -212,6 +223,18 @@ internal sealed class MafChatClient : IChatClient
             while (true)
             {
                 var requestStartedAt = Stopwatch.GetTimestamp();
+                var requestFirstOutputAt = 0L;
+                long requestOutputTokens = 0;
+
+                void MarkRequestFirstOutput()
+                {
+                    if (requestFirstOutputAt != 0)
+                        return;
+
+                    requestFirstOutputAt = Stopwatch.GetTimestamp();
+                    MarkFirstOutput(requestFirstOutputAt);
+                }
+
                 lock (_metricsLock)
                 {
                     _providerRequestCount++;
@@ -240,7 +263,7 @@ internal sealed class MafChatClient : IChatClient
                         switch (item.Kind)
                         {
                             case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(ChatRole.Assistant, item.Text),
@@ -248,7 +271,7 @@ internal sealed class MafChatClient : IChatClient
                                 break;
 
                             case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(
@@ -259,7 +282,7 @@ internal sealed class MafChatClient : IChatClient
 
                             case ChatProviderEventKind.ToolCallDelta:
                                 {
-                                    MarkFirstOutput();
+                                    MarkRequestFirstOutput();
                                     emittedContent = true;
                                     var index = item.ToolIndex ?? 0;
                                     if (!toolCalls.TryGetValue(index, out var accumulator))
@@ -285,6 +308,7 @@ internal sealed class MafChatClient : IChatClient
                                     };
                                     lock (_usageLock)
                                         _usage.Add(details);
+                                    requestOutputTokens = Math.Max(requestOutputTokens, details.OutputTokenCount ?? 0);
 
                                     if (item.PromptTokens is > 0)
                                         _tokenEstimator.Calibrate(currentRawEstimate, item.PromptTokens.Value);
@@ -420,8 +444,19 @@ internal sealed class MafChatClient : IChatClient
                 finally
                 {
                     var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                    var generationDuration = requestFirstOutputAt > 0
+                        ? Stopwatch.GetElapsedTime(requestFirstOutputAt).TotalMilliseconds
+                        : 0;
                     lock (_metricsLock)
+                    {
                         _providerRequestDurationsMilliseconds.Add(duration);
+                        if (requestOutputTokens > 0
+                            && generationDuration > 0
+                            && double.IsFinite(generationDuration))
+                        {
+                            _providerGenerationDurationsMilliseconds.Add(generationDuration);
+                        }
+                    }
                 }
 
                 if (!overflowCompacted)

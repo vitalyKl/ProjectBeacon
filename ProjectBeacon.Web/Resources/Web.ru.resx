@@ -2084,6 +2084,15 @@
 <data name="ChatModelSwitching" xml:space="preserve">
     <value>Переключение модели: {0}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>Затрачено входных: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>Затрачено выходных: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>Средняя скорость генерации: {0:N1} ток./с</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} ток./с</value>
   </data>

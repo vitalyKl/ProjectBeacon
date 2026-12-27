@@ -355,7 +355,11 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             var maxOutputTokens = ResolveMaxOutputTokens(effectiveContextLimit, controls);
             var contextBudget = HarnessContextBudget.Create(effectiveContextLimit, maxOutputTokens);
             var toolCatalog = _toolCatalog.Build(session.AgentMode, controls, mcpClient);
-            chatClient = new MafChatClient(providerSession, contextBudget, diagnosticLog: _log);
+            chatClient = new MafChatClient(
+                providerSession,
+                contextBudget,
+                diagnosticLog: _log,
+                turnCancellationToken: ct);
             // Capture the definitely-assigned client: nullable flow analysis treats
             // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
             var turnChatClient = chatClient;
@@ -594,8 +598,12 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 catch (Exception ex) { _log?.Invoke($"MAF provider session disposal failed: {ex.Message}"); }
             }
 
+            var providerGenerationSeconds = metrics is null
+                ? (double?)null
+                : metrics.ProviderGenerationDurationsMilliseconds.Sum() / 1000d;
             await _turnFinalizer.FinalizeTurnAsync(
-                session, turnNumber, messageId, finish, error, firstTokenAt, ct);
+                session, turnNumber, messageId, finish, error, firstTokenAt, ct,
+                providerGenerationSeconds);
 
             if (metrics is not null && usage is not null)
             {

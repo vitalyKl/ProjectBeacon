@@ -144,6 +144,21 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ActivityPanel_ShowsProviderReportedTokenTotalsAndAverageSpeed()
+    {
+        var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,
+            """{"state":"running","activity":"Working","usage":{"promptTokens":1200,"completionTokens":350,"assistantMessages":4,"generationSeconds":12.5}}""");
+
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+            .Add(component => component.TaskId, session.TaskId)
+            .Add(component => component.Session, session));
+
+        Assert.Contains("Input spent: 1,200", cut.Markup);
+        Assert.Contains("Output spent: 350", cut.Markup);
+        Assert.Contains("Average generation speed: 28.0 tok/s", cut.Markup);
+    }
+
+    [Fact]
     public void ActivityPanel_WithoutHarnessEvents_RendersNoTelemetrySection()
     {
         var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,

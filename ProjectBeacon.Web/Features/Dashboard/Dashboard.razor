@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @implements IDisposable
 @using System.Security.Claims
+@using System.Diagnostics
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Agents
@@ -12,6 +13,7 @@
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Application.Runtime
 @using ProjectBeacon.Web.Features.Chat
+@using ProjectBeacon.Web.Features.Tasks
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
 @using Microsoft.JSInterop
@@ -137,6 +139,42 @@ else
                 <ChildContent>
                     <div class="beacon-ops-pad">
                         <PbPipelineRail Labels="@LeadStageLabels" CurrentIndex="@StageIndex(leadStage)" Warning="@(leadStage == TaskPipelineStage.ReopenedForRevision)" />
+                        @{
+                            var leadUsage = PipelineUsageMetrics.Aggregate(_lead.Sessions);
+                        }
+                        @if (leadUsage.HasTokenUsage)
+                        {
+                            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
+                                @if (leadUsage.InputTokens > 0)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @string.Format(L["AgentUsageInputTotal"].Value, leadUsage.InputTokens)
+                                    </MudText>
+                                }
+                                @if (leadUsage.OutputTokens > 0)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @string.Format(L["AgentUsageOutputTotal"].Value, leadUsage.OutputTokens)
+                                    </MudText>
+                                }
+                            </MudStack>
+                        }
+
+                        @foreach (var activePipeline in _runningPipelines)
+                        {
+                            @foreach (var activeSession in activePipeline.Sessions
+                                .Where(session => session.Status == SessionStatus.Active)
+                                .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
+                            {
+                                var sessionUsage = PipelineUsageMetrics.ForSession(activeSession);
+                                if (sessionUsage?.AverageOutputTokensPerSecond is { } modelSpeed)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @activePipeline.Title · @PipelineSessionLabel(activeSession) · @string.Format(L["AgentUsageAverageSpeed"].Value, modelSpeed)
+                                    </MudText>
+                                }
+                            }
+                        }
                     </div>
                 </ChildContent>
             </PbPanel>
@@ -263,6 +301,8 @@ else
     private List<RecentTaskDto> _recent = [];
     private List<AttentionItem> _attention = [];
     private PipelineStateDto? _lead;
+    private List<PipelineStateDto> _runningPipelines = [];
+    private long _lastPipelineMetricsRefreshAt;
     private static readonly string[] StageKeys = ["StagePlanning", "StageExecuting", "StageReviewing", "StageApproved", "Closed"];
     private const int DevicePreviewLimit = 6;
     private bool _loading = true;
@@ -291,6 +331,21 @@ else
         _lead?.Stage == TaskPipelineStage.ReopenedForRevision && i == 1
             ? L["StageReopenedForRevision"].Value
             : L[key].Value).ToArray();
+
+    private string PipelineSessionLabel(PipelineSessionDto session)
+    {
+        var role = session.Role switch
+        {
+            PipelineRole.Planner => L["RoleBindingPlanner"].Value,
+            PipelineRole.Actor => L["RoleBindingActor"].Value,
+            PipelineRole.Review => L["Review"].Value,
+            _ => session.Role.ToString()
+        };
+
+        return string.IsNullOrWhiteSpace(session.ModelName)
+            ? role
+            : $"{role} · {session.ModelName}";
+    }
 
     private LlamaSwapStatusDto? ShownLoad
     {
@@ -394,6 +449,12 @@ else
             while (await timer.WaitForNextTickAsync(_poll.Token))
             {
                 await RefreshHost(isBackground: true);
+                if (_pulse is not null
+                    && (_lastPipelineMetricsRefreshAt == 0
+                        || Stopwatch.GetElapsedTime(_lastPipelineMetricsRefreshAt) >= TimeSpan.FromSeconds(15)))
+                {
+                    await RefreshRunningPipelinesAsync(reportErrors: false);
+                }
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -407,29 +468,7 @@ else
         if (_pulse is null)
             return;
 
-        var running = await TasksByStatus.HandleAsync(
-            new ListTasksByStatusCommand(
-                new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress"),
-                _actorContext));
-        if (running.Success)
-            _running = running.Value?.Take(6).ToList() ?? [];
-        else
-        {
-            _running = [];
-            Notifications.Warning(Notifications.FormatFailure(
-                running, L["Dashboard"].Value, L["Load"].Value, new { Resource = "running tasks", ProjectId = _pulse.ProjectId }));
-        }
-
-        _lead = null;
-        if (_running.Count > 0)
-        {
-            var lead = await Pipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(_running[0].Id), _actorContext));
-            if (lead.Success && lead.Value?.Stage is not null && lead.Value.Stage != TaskPipelineStage.None)
-                _lead = lead.Value;
-            else if (!lead.Success)
-                Notifications.Warning(Notifications.FormatFailure(
-                    lead, L["Dashboard"].Value, L["Load"].Value, new { Resource = "task pipeline", TaskId = _running[0].Id }));
-        }
+        await RefreshRunningPipelinesAsync(reportErrors: true);
 
         var devices = await Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (devices.Success)
@@ -510,6 +549,54 @@ else
         TaskSubStage.Complete => 100,
         _ => 0
     };
+
+    private async Task RefreshRunningPipelinesAsync(bool reportErrors)
+    {
+        if (_pulse is null)
+            return;
+
+        var running = await TasksByStatus.HandleAsync(
+            new ListTasksByStatusCommand(
+                new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress"),
+                _actorContext));
+        if (!running.Success)
+        {
+            if (reportErrors)
+            {
+                _running = [];
+                _lead = null;
+                _runningPipelines = [];
+                Notifications.Warning(Notifications.FormatFailure(
+                    running, L["Dashboard"].Value, L["Load"].Value,
+                    new { Resource = "running tasks", ProjectId = _pulse.ProjectId }));
+            }
+
+            _lastPipelineMetricsRefreshAt = Stopwatch.GetTimestamp();
+            return;
+        }
+
+        _running = running.Value?.Take(6).ToList() ?? [];
+        _lead = null;
+        _runningPipelines = [];
+        foreach (var runningTask in _running)
+        {
+            var pipeline = await Pipeline.HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(runningTask.Id), _actorContext));
+            if (pipeline.Success && pipeline.Value?.Stage is not null && pipeline.Value.Stage != TaskPipelineStage.None)
+            {
+                _runningPipelines.Add(pipeline.Value);
+                _lead ??= pipeline.Value;
+            }
+            else if (!pipeline.Success && reportErrors)
+            {
+                Notifications.Warning(Notifications.FormatFailure(
+                    pipeline, L["Dashboard"].Value, L["Load"].Value,
+                    new { Resource = "task pipeline", TaskId = runningTask.Id }));
+            }
+        }
+
+        _lastPipelineMetricsRefreshAt = Stopwatch.GetTimestamp();
+    }
 
     private async Task RefreshHost(bool isBackground = false)
     {

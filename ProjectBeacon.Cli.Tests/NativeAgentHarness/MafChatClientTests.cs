@@ -84,8 +84,48 @@ public sealed class MafChatClientTests
         Assert.Equal(2, metrics.ProviderRequestCount);
         Assert.Equal(2, metrics.ProviderRequestDurationsMilliseconds.Count);
         Assert.All(metrics.ProviderRequestDurationsMilliseconds, duration => Assert.True(duration >= 0));
+        Assert.Equal(2, metrics.ProviderGenerationDurationsMilliseconds.Count);
+        Assert.All(metrics.ProviderGenerationDurationsMilliseconds, duration => Assert.True(duration >= 0));
         Assert.NotNull(metrics.FirstOutputLatencyMilliseconds);
         Assert.True(metrics.FirstOutputLatencyMilliseconds.Value >= 0);
+    }
+
+    [Fact]
+    public async Task RuntimeTurnCancellationStopsProviderEvenWhenResponseEnumerationTokenIsNotCancelled()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new CancellationBlockingProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var turnCancellation = new CancellationTokenSource();
+        using var client = new MafChatClient(
+            providerSession,
+            contextBudget: null,
+            turnCancellationToken: turnCancellation.Token);
+
+        var updates = client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "Start a cancellable request.")],
+            cancellationToken: CancellationToken.None)
+            .GetAsyncEnumerator(CancellationToken.None);
+
+        try
+        {
+            Assert.True(await updates.MoveNextAsync());
+            await provider.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            turnCancellation.Cancel();
+
+            await provider.CancellationObserved.WaitAsync(
+                TimeSpan.FromSeconds(5),
+                TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            await updates.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -111,6 +151,27 @@ public sealed class MafChatClientTests
         });
 
         Assert.Contains("ended before its completion marker", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class CancellationBlockingProvider : IChatProvider
+    {
+        private readonly TaskCompletionSource _started =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _cancellationObserved =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Started => _started.Task;
+        public Task CancellationObserved => _cancellationObserved.Task;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            using var registration = ct.Register(() => _cancellationObserved.TrySetResult());
+            _started.TrySetResult();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "started");
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
     }
 
     private sealed class IncompleteToolCallProvider : IChatProvider
@@ -193,6 +254,7 @@ public sealed class MafChatClientTests
         Assert.Equal(1, metrics.ProviderRequestCount);
         Assert.Single(metrics.ProviderRequestDurationsMilliseconds);
         Assert.True(metrics.ProviderRequestDurationsMilliseconds[0] >= 0);
+        Assert.Empty(metrics.ProviderGenerationDurationsMilliseconds);
         Assert.Null(metrics.FirstOutputLatencyMilliseconds);
     }
 
@@ -236,12 +298,20 @@ public sealed class MafChatClientTests
                     ToolName: "beacon_execute_tool_batch",
                     ToolArguments: """{"calls":[{"name":"read_file","arguments":{"path":"README.md"}}]}""");
                 yield return new ChatProviderEvent(
+                    ChatProviderEventKind.Usage,
+                    PromptTokens: 120,
+                    CompletionTokens: 8);
+                yield return new ChatProviderEvent(
                     ChatProviderEventKind.Finished,
                     FinishReason: "tool_calls");
             }
             else
             {
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Done.");
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.Usage,
+                    PromptTokens: 240,
+                    CompletionTokens: 2);
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
 

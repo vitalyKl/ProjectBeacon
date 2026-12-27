@@ -124,9 +124,12 @@ internal sealed class NativeAgentTurnFinalizer(NativeAgentSessionStore sessionSt
         string finish,
         string? error,
         long firstTokenAt,
-        CancellationToken turnToken)
+        CancellationToken turnToken,
+        double? measuredGenerationSeconds = null)
     {
-        var elapsed = firstTokenAt == 0 ? 0 : Stopwatch.GetElapsedTime(firstTokenAt).TotalSeconds;
+        var elapsed = measuredGenerationSeconds is { } measured
+            ? double.IsFinite(measured) ? Math.Max(0, measured) : 0
+            : firstTokenAt == 0 ? 0 : Stopwatch.GetElapsedTime(firstTokenAt).TotalSeconds;
         lock (session.Sync)
         {
             session.Usage = session.Usage with

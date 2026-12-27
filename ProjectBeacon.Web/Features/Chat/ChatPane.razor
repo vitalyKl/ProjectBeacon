@@ -138,10 +138,6 @@ else
             {
                 <div class="beacon-chat-usage" title="@usage">
                     <MudText Typo="Typo.caption" Class="beacon-chat-usage-label">@usage</MudText>
-                    @if (UsagePercent is { } percent)
-                    {
-                        <MudProgressLinear Value="@percent" Color="@(percent >= 90 ? Color.Warning : Color.Primary)" Class="beacon-chat-usage-meter" aria-label="@L["ChatUsage"]" />
-                    }
                 </div>
             }
         </div>
@@ -208,40 +204,32 @@ else
     [Parameter] public string? ModelName { get; set; }
     [Parameter] public int? SelectedContextLimit { get; set; }
 
-    // PromptTokens is the input context consumed by the model. Cost and output
-    // throughput are supplementary and must not hide the primary context metric.
-    private int? EffectiveContextLimit =>
-        Model is null ? Session?.ContextLimit : SelectedContextLimit;
-
-    private int? UsagePercent
-    {
-        get
-        {
-            if (Session?.PromptTokens is not int prompt
-                || EffectiveContextLimit is not int limit
-                || limit <= 0)
-                return null;
-            return Math.Clamp((int)Math.Round(prompt * 100.0 / limit), 0, 100);
-        }
-    }
-
+    // PromptTokens and CompletionTokens are cumulative provider-reported spend across
+    // the session. They are not the current prompt size or context-window occupancy.
     private string? UsageLabel
     {
         get
         {
-            if (Session is null || Session.PromptTokens is not int prompt)
+            if (Session is null)
                 return null;
 
-            var limit = EffectiveContextLimit;
-            var tokens = limit is > 0 ? $"{prompt:N0} / {limit:N0}" : $"{prompt:N0}";
-            var label = $"{L["ChatInputTokens"].Value}: {tokens}";
-            if (Session.TotalCost is { } cost)
-                label += " · $" + cost.ToString("0.####");
-            if (Session.CompletionTokens is { } completion && Session.GenerationSeconds is { } seconds && seconds > 0)
-                label += " · " + string.Format(L["ChatUsageSpeed"].Value, Math.Round(completion / seconds, 1));
-            return label;
+            var labels = new List<string>();
+            if (Session.PromptTokens is int inputTokens && inputTokens > 0)
+                labels.Add(string.Format(L["AgentUsageInputTotal"].Value, inputTokens));
+            if (Session.CompletionTokens is int outputTokens && outputTokens > 0)
+                labels.Add(string.Format(L["AgentUsageOutputTotal"].Value, outputTokens));
+            if (Session.TotalCost is double cost && cost > 0)
+                labels.Add("$" + cost.ToString("0.####"));
+            if (Session.CompletionTokens is int completion && completion > 0
+                && Session.GenerationSeconds is double seconds && seconds > 0)
+            {
+                labels.Add(string.Format(L["AgentUsageAverageSpeed"].Value, completion / seconds));
+            }
+
+            return labels.Count == 0 ? null : string.Join(" · ", labels);
         }
     }
+
     [Parameter] public EventCallback<MouseEventArgs> Send { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> Abort { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> Retry { get; set; }

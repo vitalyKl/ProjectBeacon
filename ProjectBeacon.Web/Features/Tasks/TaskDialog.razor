@@ -28,8 +28,7 @@
         </MudSelect>
         <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskKindHint"]</MudText>
     }
-    @if (Task is not null)
-    {
+
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="4" Class="mt-2" />
     <MudSelect T="TaskPriority" @bind-Value="_priority" Label="@L["Priority"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
         <MudSelectItem Value="TaskPriority.Low">@ChromeLabels.Priority(L, TaskPriority.Low)</MudSelectItem>
@@ -37,6 +36,8 @@
         <MudSelectItem Value="TaskPriority.High">@ChromeLabels.Priority(L, TaskPriority.High)</MudSelectItem>
         <MudSelectItem Value="TaskPriority.Critical">@ChromeLabels.Priority(L, TaskPriority.Critical)</MudSelectItem>
     </MudSelect>
+    @if (Task is not null)
+    {
     <MudSelect T="TaskType" @bind-Value="_type" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
         <MudSelectItem Value="TaskType.Task">@ChromeLabels.Type(L, TaskType.Task)</MudSelectItem>
         <MudSelectItem Value="TaskType.Bug">@ChromeLabels.Type(L, TaskType.Bug)</MudSelectItem>
@@ -58,6 +59,7 @@
         }
     </MudSelect>
     }
+
 </MudForm>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
     <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
