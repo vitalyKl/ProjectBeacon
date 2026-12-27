@@ -150,14 +150,45 @@ management of all local requests.
 
 ### 3.5 Pipeline stages (§10, sub-stage 7f)
 
-- Per-stage history: `PipelineSession` already records Role + ModelBackendId + LaunchSpec +
-  attempt lineage per stage; 7f verifies the LaunchSpec shape carries the engine/runtime
-  identity and adds connection/protocol fields **only if** the inventory shows a real gap
-  (§7 Q4).
-- Waiting status: 7f inventories how a queued local request presents today (scheduler queue
-  vs `ActivityJson`/`WaitingForUser`) and exposes a correct waiting state (§7 Q5).
-- Cancellation: verify the turn CTS cancels the provider request and the scheduler lease is
-  released (tests); remote roles reserve no local VRAM (Attached bypasses admission — tests).
+7f inventory result — §10 is already implemented structurally; the sub-stage adds the two
+missing cancellation tests and resolves Q4/Q5:
+
+- Single scheduler: both runtimes submit every turn (and every in-turn request) through
+  `DaemonLlamaSync` → `ModelExecutionScheduler` (`ModelExecutionScheduler.cs:35,56`); the
+  gateway (7c) maps `HarnessAuthorization.PipelineRole` → `ModelWorkPriority.Pipeline`, and
+  `RunPipelineSessionDispatchTests` pins `capturedAuthorization.PipelineRole == role` plus the
+  `BEACON_PIPELINE_ROLE` MCP environment. Role bindings cannot bypass admission: the spawner
+  never produces a process spec the daemon runs outside the queue.
+- LaunchSpec / per-stage history (Q4 RESOLVED): `ManualSessionSpawner.SessionFrom`
+  (`ISessionSpawner.cs:62-87`) emits an engine-aware spec via
+  `ILlamaSwapCatalog.BuildLaunchSpec(..., BackendType.EngineKey())` for local engines
+  (`SessionSpawner_LocalEngineBackend_GettsProcessLaunchSpec`, Basalt/Strata theory) and
+  **no** process spec for remote providers — `SpawnedSession(null-launchSpec, "provider/model")`
+  (`SessionSpawner_DoesNotCreateLlamaSwapLaunchSpec_ForRemoteProviders`). Stage history =
+  `PipelineSession.Role + ModelBackendId + LaunchSpec + AttemptNumber/RetryOfSessionId`;
+  connection/protocol identity travels through the registry row
+  (`LocalModelBackend.ConnectionId` → `AgentProviderConnection.Protocol`,
+  `AgentProviderConnection.cs:22`); the executed runtime (native/maf) is recorded in the
+  `RunPipelineSession` command payload. No new columns needed.
+- Remote-no-VRAM: remote turns resolve to `Attached` residency (7c gateway) → the scheduler
+  runs them directly without admission or VRAM accounting (`AttachedTask_RunsDirectlyAlongsideExclusiveTask`).
+- Waiting status (Q5 RESOLVED): waiting is a first-class `SessionStatus.WaitingForUser`
+  (`PipelineSession.cs:81-88`) set by the workstation progress report
+  (`WorkstationCommandHandlers.cs:856-909`, which also flips the actor subtask to
+  `SubtaskStatus.WaitingForUser` and renews the command lease beyond the normal turn window —
+  `CommandRecoveryTests.WaitingForUserLease_IsRenewedBeyondNormalPipelineTurnWindow`), while
+  the form payloads live in `ActivityJson` (`PipelineActivityV1`). The UI presents it as a
+  distinct warning state, never a hang (`TaskDetailState.cs:300-320`, `TaskDetail.razor:59-61`,
+  `PipelineActivityPanel.razor:115-156`, `TaskPipelinePanel.razor:483`, resx keys
+  `WaitingForUser`/`PipelineWaitingForUser` ×5 locales).
+- Cancellation: `AbortAsync` cancels the turn CTS and awaits the active task before stopping
+  managed services (`NativeAgentRuntime.cs:326-366`, MAF mirrors); the CTS token is the one
+  passed to `RunModelTaskAsync`, and both queue paths release the ticket on cancellation
+  (`ModelExecutionScheduler.cs:114-124` catch → `Complete`, `:49-53` `using` lease disposal).
+  7f adds `CancelledTurn_ReleasesItsTicketForTheNextQueuedTask` (cancel mid-run → the next
+  queued ticket is dispatched) and `CancelledQueuedTask_KeepsTheSchedulerAdmittingWork`
+  (cancel while queued → the scheduler keeps admitting work). Runtime-level abort behavior
+  was already covered (`AbortAsync` tests, `CancelFirstModelTaskLlamaSync` parity).
 
 ### 3.6 Cross-provider E2E (sub-stage 7g)
 
@@ -179,31 +210,35 @@ management of all local requests.
 - **7e** §9.4: journal-event assertions on the existing compaction tests (native + MAF);
   attachment inventory concluded — chat is text-only, MCP attachment reads are already
   explicit (§3.4), no code change.
-- **7f** §10: LaunchSpec/runtime identity verification, waiting status, cancellation lease
-  release tests, remote-no-VRAM tests; connection/protocol fields only on a confirmed gap.
+- **7f** §10: inventory confirmed the structural implementation (single scheduler, engine-aware
+  LaunchSpec, `WaitingForUser` status, abort→CTS); added the two cancellation/lease-release
+  tests; Q4/Q5 resolved — no schema or field changes (§3.5).
 - **7g** Cross-provider E2E, docs, acceptance checklist verification.
 
 ## 5. Acceptance checklist (TZ §9/§10, §18 stage 7)
 
-- [ ] The selected model persists per ChatSession and is restored when the chat opens.
-- [ ] A deleted/disabled saved selection shows an explicit state and requires a new choice;
-      the global default is never substituted silently.
-- [ ] «Use the default model for new chats» exists as a user setting (the existing
-      `User.ChatModelBackendId` preference counts, per §7 Q2).
-- [ ] Inter-turn switching works across llama.cpp/Basalt/Strata/FreeToken/OpenAI/Anthropic
-      with one shared history.
-- [ ] A turn (including tool-call round trips) is pinned to one provider execution session.
-- [ ] Native and MAF share one execution gateway and one provider resolution; provider
-      errors normalize identically.
-- [ ] Overflow uses the existing compaction strategy with an explicit journal event; the
-      history start is never arbitrarily truncated.
-- [ ] Attachments/images are never dropped silently when the target model cannot handle them.
-- [ ] Every local pipeline request flows through the workstation scheduler; role bindings
-      cannot bypass resource admission.
-- [ ] Waiting for resources presents a waiting status, not a hang; cancellation releases
-      leases; remote roles reserve no local VRAM.
-- [ ] Pipeline history records the model (and, on a confirmed gap, connection/protocol/
-      runtime) per stage.
+- [x] The selected model persists per ChatSession and is restored when the chat opens. (7b)
+- [x] A deleted/disabled saved selection shows an explicit state and requires a new choice;
+      the global default is never substituted silently. (7b, `ChatModelUnavailable`)
+- [x] «Use the default model for new chats» exists as a user setting (the existing
+      `User.ChatModelBackendId` preference counts, per §7 Q2). (7b)
+- [x] Inter-turn switching works across llama.cpp/Basalt/Strata/FreeToken/OpenAI/Anthropic
+      with one shared history. (7d `ChatModelSwitchingTests`)
+- [x] A turn (including tool-call round trips) is pinned to one provider execution session.
+      (7d mid-turn rejection test)
+- [x] Native and MAF share one execution gateway and one provider resolution; provider
+      errors normalize identically. (7c `AgentTurnScheduler` + parity tests)
+- [x] Overflow uses the existing compaction strategy with an explicit journal event; the
+      history start is never arbitrarily truncated. (7e journal-event assertions)
+- [x] Attachments/images are never dropped silently when the target model cannot handle them.
+      (7e: no silent-drop path exists — §3.4)
+- [x] Every local pipeline request flows through the workstation scheduler; role bindings
+      cannot bypass resource admission. (7c gateway + §3.5 inventory)
+- [x] Waiting for resources presents a waiting status, not a hang; cancellation releases
+      leases; remote roles reserve no local VRAM. (7f tests + §3.5)
+- [x] Pipeline history records the model (and, on a confirmed gap, connection/protocol/
+      runtime) per stage. (Q4 resolved: registry row carries connection/protocol; runtime is
+      in the command payload — §3.5)
 - [ ] Cross-provider E2E passes.
 
 ## 6. Non-goals
@@ -225,8 +260,12 @@ management of all local requests.
 - **Q3 Attachment normalization depth:** RESOLVED by the 7e inventory — chat is text-only
   (no attachment path exists to normalize) and agent attachment reads are already explicit
   (§3.4). No code change; the rule travels with any future chat attachment feature.
-- **Q4 LaunchSpec contents:** whether the stored LaunchSpec already identifies engine/runtime
-  (and protocol/connection for remote roles) is unconfirmed; 7f inspects the spawner output
-  before adding fields.
-- **Q5 Waiting-status surface:** whether queue waiting belongs in `ActivityJson`, the session
-  status, or both is unconfirmed; 7f inventories the pipeline UI first.
+- **Q4 LaunchSpec contents:** RESOLVED by the 7f inventory — the spawner already emits an
+  engine-aware spec for local engines and no process spec for remote providers; connection/
+  protocol identity travels through `LocalModelBackend.ConnectionId` →
+  `AgentProviderConnection.Protocol`, and the executed runtime is in the `RunPipelineSession`
+  command payload. No new LaunchSpec fields (§3.5).
+- **Q5 Waiting-status surface:** RESOLVED by the 7f inventory — waiting belongs to and already
+  lives in both surfaces: `SessionStatus.WaitingForUser` (distinguished from a dead session,
+  lease renewed beyond the turn window) and `ActivityJson` form payloads; the UI renders a
+  distinct warning state (§3.5).

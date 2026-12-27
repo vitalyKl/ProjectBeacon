@@ -469,4 +469,69 @@ public sealed class ModelExecutionSchedulerTests
         await Task.WhenAll(first, pipeline).WaitAsync(TimeSpan.FromSeconds(2), ct);
     }
 
+    [Fact]
+    public async Task CancelledTurn_ReleasesItsTicketForTheNextQueuedTask()
+    {
+        var scheduler = new ModelExecutionScheduler();
+        using var turnCts = new CancellationTokenSource();
+        var firstStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            firstStarted.TrySetResult(true);
+            await Task.Delay(Timeout.InfiniteTimeSpan, turnCts.Token);
+        }, turnCts.Token);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            secondStarted.TrySetResult(true);
+        }, ct);
+
+        // TZ §10: cancellation cancels the request and releases the admission lease, so the next
+        // queued ticket is dispatched instead of waiting for the dead turn.
+        turnCts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => first.WaitAsync(TimeSpan.FromSeconds(2), ct));
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await second.WaitAsync(TimeSpan.FromSeconds(2), ct);
+    }
+
+    [Fact]
+    public async Task CancelledQueuedTask_KeepsTheSchedulerAdmittingWork()
+    {
+        var scheduler = new ModelExecutionScheduler();
+        using var queuedCts = new CancellationTokenSource();
+        var activeStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseActive = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var nextStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+
+        var active = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            activeStarted.TrySetResult(true);
+            await releaseActive.Task.WaitAsync(ct);
+        }, ct);
+        await activeStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        var queued = scheduler.RunModelTaskAsync(
+            ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, _ => Task.CompletedTask, queuedCts.Token);
+        await Task.Yield();
+        queuedCts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => queued.WaitAsync(TimeSpan.FromSeconds(2), ct));
+
+        releaseActive.TrySetResult(true);
+        await active.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        var next = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            nextStarted.TrySetResult(true);
+        }, ct);
+        await nextStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await next.WaitAsync(TimeSpan.FromSeconds(2), ct);
+    }
+
 }
