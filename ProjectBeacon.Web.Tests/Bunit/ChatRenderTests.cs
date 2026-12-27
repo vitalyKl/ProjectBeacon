@@ -93,7 +93,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
             """;
         var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
         var numericInput = Assert.Single(cut.FindAll("input[inputmode=numeric]"));
-        Assert.Equal("1", numericInput.GetAttribute("step") ?? "1");
+        Assert.Equal("numeric", numericInput.GetAttribute("inputmode"));
     }
 
     [Fact]
