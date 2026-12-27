@@ -47,7 +47,7 @@ else
     <div class="beacon-chat-page">
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-sessions">
             <MudText Typo="Typo.caption" Class="beacon-chat-project">@_project.Name</MudText>
-            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="NewChat" Disabled="_busy" Class="beacon-new-chat">@L["NewChat"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="NewChat" Disabled="@(_busy || IsTaskContextUnavailable)" Class="beacon-new-chat">@L["NewChat"]</MudButton>
             @if (_sessions.Count == 0)
             {
                 <MudDivider/>
@@ -90,7 +90,7 @@ else
             </select>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                        StartIcon="@Icons.Material.Filled.Add" Class="beacon-chat-mobile-new"
-                       OnClick="NewChat" Disabled="_busy">
+                       OnClick="NewChat" Disabled="@(_busy || IsTaskContextUnavailable)">
                 @L["NewChat"]
             </MudButton>
             @if (_selected is not null)
@@ -205,6 +205,8 @@ else
     [SupplyParameterFromQuery(Name = "taskId")]
     public Guid? RequestedTaskId { get; set; }
 
+    private bool IsTaskContextUnavailable => RequestedTaskId.HasValue && _contextTaskId is null;
+
     private Guid _userId;
     private string? _block;
     private ProjectDto? _project;
@@ -268,17 +270,25 @@ else
         var requested = RequestedSessionId is { } requestedSessionId
             ? _sessions.FirstOrDefault(session => session.Id == requestedSessionId)
             : null;
-        if (requested is not null)
+        if (_contextTaskId is { } contextTaskId)
         {
-            await Select(requested);
-        }
-        else if (_contextTaskId is { } contextTaskId)
-        {
+            // An explicit task context takes precedence over a sessionId query parameter:
+            // never open a different task's session under the requested task URL.
             var boundSession = _sessions.FirstOrDefault(session => session.TaskId == contextTaskId);
             if (boundSession is not null)
                 await Select(boundSession);
             else
                 await NewChat();
+        }
+        else if (IsTaskContextUnavailable)
+        {
+            // Do not silently fall back to an unbound project chat when task access failed.
+            _selected = null;
+            _parts = [];
+        }
+        else if (requested is not null)
+        {
+            await Select(requested);
         }
         else if (_sessions.Count > 0)
         {
@@ -361,6 +371,9 @@ else
 
     private async Task NewChat()
     {
+        if (IsTaskContextUnavailable)
+            return;
+
         _busy = true;
         try
         {
