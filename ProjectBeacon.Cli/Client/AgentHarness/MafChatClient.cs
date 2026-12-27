@@ -216,6 +216,7 @@ internal sealed class MafChatClient : IChatClient
             {
                 var requestStartedAt = Stopwatch.GetTimestamp();
                 var requestFirstOutputAt = 0L;
+                var requestOutputTokens = 0;
 
                 void MarkRequestFirstOutput()
                 {
@@ -299,6 +300,7 @@ internal sealed class MafChatClient : IChatClient
                                     };
                                     lock (_usageLock)
                                         _usage.Add(details);
+                                    requestOutputTokens = Math.Max(requestOutputTokens, details.OutputTokenCount ?? 0);
 
                                     if (item.PromptTokens is > 0)
                                         _tokenEstimator.Calibrate(currentRawEstimate, item.PromptTokens.Value);
@@ -440,8 +442,12 @@ internal sealed class MafChatClient : IChatClient
                     lock (_metricsLock)
                     {
                         _providerRequestDurationsMilliseconds.Add(duration);
-                        if (generationDuration > 0 && double.IsFinite(generationDuration))
+                        if (requestOutputTokens > 0
+                            && generationDuration > 0
+                            && double.IsFinite(generationDuration))
+                        {
                             _providerGenerationDurationsMilliseconds.Add(generationDuration);
+                        }
                     }
                 }
 

@@ -239,12 +239,20 @@ public sealed class MafChatClientTests
                     ToolName: "beacon_execute_tool_batch",
                     ToolArguments: """{"calls":[{"name":"read_file","arguments":{"path":"README.md"}}]}""");
                 yield return new ChatProviderEvent(
+                    ChatProviderEventKind.Usage,
+                    PromptTokens: 120,
+                    CompletionTokens: 8);
+                yield return new ChatProviderEvent(
                     ChatProviderEventKind.Finished,
                     FinishReason: "tool_calls");
             }
             else
             {
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Done.");
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.Usage,
+                    PromptTokens: 240,
+                    CompletionTokens: 2);
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
 
