@@ -2280,6 +2280,15 @@ No Beacon-hosted coding agent.</value>
 <data name="ChatUsage" xml:space="preserve">
     <value>{0} tokens · {1}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>Input spent: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>Output spent: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>Average generation speed: {0:N1} tok/s</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} tok/s</value>
   </data>

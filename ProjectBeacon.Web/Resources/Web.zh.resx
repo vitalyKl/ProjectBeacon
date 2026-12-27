@@ -2056,6 +2056,15 @@
 <data name="ChatModelSwitching" xml:space="preserve">
     <value>正在切换模型： {0}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>已消耗输入：{0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>已消耗输出：{0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>平均生成速度：{0:N1} tok/s</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} tok/s</value>
   </data>
