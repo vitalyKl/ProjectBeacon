@@ -11,21 +11,26 @@ using System.Text.Json.Nodes;
 /// Anthropic Messages API adapter for the same internal event/tool-call contract used by the
 /// OpenAI-compatible provider. Keys remain in memory and errors never echo provider response bodies.
 /// </summary>
-internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string? apiKey) : IChatProvider
+internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string? apiKey, ChatProviderCapabilities? capabilities = null) : IChatProvider
 {
     private readonly Uri _endpoint = ResolveEndpoint(baseUrl);
+    private readonly ChatProviderCapabilities _capabilities = capabilities ?? ChatProviderCapabilities.AnthropicMessages;
 
     public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
         ChatProviderRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        if (!_capabilities.Streaming)
+            throw new InvalidOperationException("The endpoint capability profile does not support streaming requests.");
+
         using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint);
         if (!string.IsNullOrWhiteSpace(apiKey))
             message.Headers.TryAddWithoutValidation("x-api-key", apiKey);
         message.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
 
+        // The Messages API requires max_tokens; the parameter name is not renameable.
         var maxTokens = request.MaxTokens is > 0 ? request.MaxTokens.Value : 8192;
-        var thinkingBudget = GetThinkingBudget(request.ReasoningEffort);
+        var thinkingBudget = _capabilities.ReasoningEffort ? GetThinkingBudget(request.ReasoningEffort) : null;
         if (thinkingBudget is { } budget && maxTokens <= budget)
             maxTokens = budget + 1024;
 
@@ -73,7 +78,11 @@ internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string?
             var responseBody = await ChatProviderException.ReadBoundedErrorPayloadAsync(response.Content, ct);
             var contextExceeded = status == 413 || ChatProviderException.IsContextLengthExceededPayload(responseBody);
             var marker = contextExceeded ? " context_length_exceeded" : string.Empty;
-            throw new ChatProviderException($"Anthropic provider returned HTTP {status}.{marker}", status, retryable);
+            throw new ChatProviderException($"Anthropic provider returned HTTP {status}.{marker}", status, retryable)
+            {
+                ProviderErrorType = ChatProviderException.TryReadErrorType(responseBody, out var errorType) ? errorType : null,
+                RetryAfterSeconds = ChatProviderException.ReadRetryAfterSeconds(response.Headers)
+            };
         }
 
         int? inputTokens = null;
@@ -97,17 +106,7 @@ internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string?
                 var type = ReadString(root, "type");
 
                 if (type == "error")
-                {
-                    var errorType = root.TryGetProperty("error", out var error)
-                        ? ReadString(error, "type") ?? "provider_error"
-                        : "provider_error";
-                    var errorMessage = root.TryGetProperty("error", out error) ? ReadString(error, "message") : null;
-                    var retryable = errorType is "overloaded_error" or "rate_limit_error" or "api_error";
-                    var contextExceeded = ChatProviderException.IsContextLengthExceededText(errorType)
-                        || ChatProviderException.IsContextLengthExceededText(errorMessage);
-                    var marker = contextExceeded ? " context_length_exceeded" : string.Empty;
-                    throw new ChatProviderException($"Anthropic stream returned {errorType}.{marker}", retryable ? 503 : 400, retryable);
-                }
+                    throw CreateErrorEventException(root);
 
                 switch (type)
                 {
@@ -195,17 +194,26 @@ internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string?
         }
 
         // A clean message_stop is required. A truncated stream must not execute incomplete tools.
+        // A trailing event without its SSE blank line still gets its normalized outcome.
         if (data.Length > 0)
         {
             using var doc = ParsePayload(data.ToString());
-            if (ReadString(doc.RootElement, "type") == "message_stop")
+            var trailingType = ReadString(doc.RootElement, "type");
+            if (trailingType == "error")
+                throw CreateErrorEventException(doc.RootElement);
+            if (trailingType == "message_stop")
             {
                 yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: inputTokens, CompletionTokens: outputTokens);
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
                 yield break;
             }
         }
-        throw new IOException("Anthropic stream ended before message_stop.");
+        // Normalized like the OpenAI-compatible adapter's missing [DONE]: a truncated stream is a
+        // retryable transport-level failure, never a signal that incomplete tools may execute.
+        throw new ChatProviderException(
+            "Anthropic stream ended before message_stop.",
+            (int)HttpStatusCode.BadGateway,
+            retryable: true);
     }
 
     private static JsonDocument ParsePayload(string payload)
@@ -218,6 +226,23 @@ internal sealed class AnthropicProvider(HttpClient http, string baseUrl, string?
         {
             throw new InvalidDataException("Anthropic provider returned malformed streaming JSON.", ex);
         }
+    }
+
+    private static ChatProviderException CreateErrorEventException(JsonElement root)
+    {
+        var errorType = root.TryGetProperty("error", out var error)
+            ? ReadString(error, "type") ?? "provider_error"
+            : "provider_error";
+        var errorMessage = root.TryGetProperty("error", out error) ? ReadString(error, "message") : null;
+        var retryable = errorType is "overloaded_error" or "rate_limit_error" or "api_error";
+        var contextExceeded = ChatProviderException.IsContextLengthExceededText(errorType)
+            || ChatProviderException.IsContextLengthExceededText(errorMessage);
+        var marker = contextExceeded ? " context_length_exceeded" : string.Empty;
+        return new ChatProviderException($"Anthropic stream returned {errorType}.{marker}", retryable ? 503 : 400, retryable)
+        {
+            // The event type is an identifier; the message text may echo request data and is dropped.
+            ProviderErrorType = ChatProviderException.SanitizeErrorType(errorType)
+        };
     }
 
     private static Uri ResolveEndpoint(string baseUrl)

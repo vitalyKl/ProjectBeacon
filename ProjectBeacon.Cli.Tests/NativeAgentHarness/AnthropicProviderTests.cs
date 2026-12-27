@@ -151,6 +151,158 @@ public sealed class AnthropicProviderTests
         Assert.DoesNotContain("private-key", ex.Message);
     }
 
+    [Fact]
+    public async Task TruncatedStreamThrowsNormalizedRetryableException()
+    {
+        const string stream = """
+            event: message_start
+            data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}
+
+            """;
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        }));
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", "test-secret");
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        // A truncated stream must normalize like the OpenAI-compatible adapter's missing [DONE]:
+        // retryable transport failure, and incomplete tools must not execute.
+        Assert.True(ex.Retryable);
+        Assert.Equal(502, (int)ex.StatusCode!);
+        Assert.Contains("before message_stop", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StreamErrorEventKeepsSanitizedTypeWithoutEchoingMessage()
+    {
+        const string stream = """
+            event: error
+            data: {"type":"error","error":{"type":"rate_limit_error","message":"echo-this-private-text"}}
+
+            """;
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        }));
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", "test-secret");
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        Assert.True(ex.Retryable);
+        Assert.Equal("rate_limit_error", ex.ProviderErrorType);
+        Assert.DoesNotContain("echo-this-private-text", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HttpErrorReadsRetryAfterAndSanitizedErrorType()
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)429)
+        {
+            Content = new StringContent(
+                """{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}""")
+        };
+        response.Headers.TryAddWithoutValidation("Retry-After", "12");
+        using var http = new HttpClient(new StubHandler(_ => response));
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", "private-key");
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        Assert.True(ex.Retryable);
+        Assert.Equal("rate_limit_error", ex.ProviderErrorType);
+        Assert.Equal(12, ex.RetryAfterSeconds);
+        Assert.DoesNotContain("private-key", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OptionalApiKeySendsNoXApiKeyHeader()
+    {
+        const string stream = """
+            event: message_stop
+            data: {"type":"message_stop"}
+
+            """;
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        });
+        using var http = new HttpClient(handler);
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", null);
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+            CancellationToken.None))
+        {
+        }
+
+        Assert.Null(handler.LastApiKey);
+        Assert.Equal("2023-06-01", handler.LastAnthropicVersion);
+    }
+
+    [Fact]
+    public async Task ReasoningCapabilityDisabledSendsTemperatureInsteadOfThinking()
+    {
+        const string stream = """
+            event: message_stop
+            data: {"type":"message_stop"}
+
+            """;
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        });
+        using var http = new HttpClient(handler);
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", "test-secret",
+            new ChatProviderCapabilities(ReasoningEffort: false));
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray(),
+                Temperature: 0.4, ReasoningEffort: "high"),
+            CancellationToken.None))
+        {
+        }
+
+        var body = JsonNode.Parse(handler.LastBody!)!.AsObject();
+        Assert.False(body.ContainsKey("thinking"));
+        Assert.Equal(0.4, body["temperature"]!.GetValue<double>());
+    }
+
+    [Fact]
+    public async Task StreamingUnsupportedProfileThrowsBeforeSending()
+    {
+        var handler = new StubHandler(_ => throw new InvalidOperationException("request should not run"));
+        using var http = new HttpClient(handler);
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", null,
+            new ChatProviderCapabilities(Streaming: false));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+        Assert.Null(handler.LastBody);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public string? LastAuthorization { get; private set; }

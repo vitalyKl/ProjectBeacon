@@ -43,16 +43,22 @@ internal interface IChatProvider
 
 /// <summary>
 /// Streaming client for OpenAI-compatible chat-completions endpoints. Credentials are attached
-/// to each request and are never written to files or included in diagnostics.
+/// to each request and are never written to files or included in diagnostics. Optional request
+/// parameters are shaped by the endpoint's capability profile (TZ §6.3): unsupported fields are
+/// never sent.
 /// </summary>
-internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, string? apiKey) : IChatProvider
+internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, string? apiKey, ChatProviderCapabilities? capabilities = null) : IChatProvider
 {
     private readonly Uri _endpoint = ResolveEndpoint(baseUrl);
+    private readonly ChatProviderCapabilities _capabilities = capabilities ?? ChatProviderCapabilities.OpenAiCompatible;
 
     public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
         ChatProviderRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        if (!_capabilities.Streaming)
+            throw new InvalidOperationException("The endpoint capability profile does not support streaming requests.");
+
         using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint);
         if (!string.IsNullOrWhiteSpace(apiKey))
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
@@ -61,21 +67,24 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
         {
             ["model"] = request.Model,
             ["messages"] = request.Messages.DeepClone(),
-            ["stream"] = true,
-            ["stream_options"] = new JsonObject { ["include_usage"] = true }
+            ["stream"] = true
         };
-        if (request.Tools.Count > 0)
+        if (_capabilities.UsageReporting)
+            body["stream_options"] = new JsonObject { ["include_usage"] = true };
+        // A profile without tool calling must not receive tools; the model then answers with text.
+        if (request.Tools.Count > 0 && _capabilities.ToolCalling)
         {
             body["tools"] = request.Tools.DeepClone();
             body["tool_choice"] = "auto";
         }
         if (request.Temperature is { } temperature)
             body["temperature"] = temperature;
-        if (!string.IsNullOrWhiteSpace(request.ReasoningEffort)
+        if (_capabilities.ReasoningEffort
+            && !string.IsNullOrWhiteSpace(request.ReasoningEffort)
             && !string.Equals(request.ReasoningEffort, "default", StringComparison.OrdinalIgnoreCase))
             body["reasoning_effort"] = request.ReasoningEffort;
         if (request.MaxTokens is > 0)
-            body["max_tokens"] = request.MaxTokens.Value;
+            body[_capabilities.MaxTokensParameter] = request.MaxTokens.Value;
 
         message.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -114,7 +123,9 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
                 retryable)
             {
                 ReportedContextWindow = reportedContextWindow,
-                ReportedPromptTokens = reportedPromptTokens
+                ReportedPromptTokens = reportedPromptTokens,
+                ProviderErrorType = ChatProviderException.TryReadErrorType(responseBody, out var errorType) ? errorType : null,
+                RetryAfterSeconds = ChatProviderException.ReadRetryAfterSeconds(response.Headers)
             };
         }
 
@@ -211,7 +222,10 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
                     retryable: false)
                 {
                     ReportedContextWindow = reportedContextWindow,
-                    ReportedPromptTokens = reportedPromptTokens
+                    ReportedPromptTokens = reportedPromptTokens,
+                    ProviderErrorType = error.ValueKind == JsonValueKind.Object
+                    ? ChatProviderException.SanitizeErrorType(ReadString(error, "code") ?? ReadString(error, "type"))
+                    : null
                 };
             }
 
@@ -219,10 +233,12 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
             {
                 var prompt = ReadInt(usage, "prompt_tokens") ?? ReadInt(usage, "input_tokens");
                 var completion = ReadInt(usage, "completion_tokens") ?? ReadInt(usage, "output_tokens");
-                yield return new ChatProviderEvent(
-                    ChatProviderEventKind.Usage,
-                    PromptTokens: prompt,
-                    CompletionTokens: completion);
+                // Incomplete chunks may carry an empty usage object; noise events help nobody.
+                if (prompt is not null || completion is not null)
+                    yield return new ChatProviderEvent(
+                        ChatProviderEventKind.Usage,
+                        PromptTokens: prompt,
+                        CompletionTokens: completion);
             }
 
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array)
@@ -332,6 +348,15 @@ internal sealed class ChatProviderException(string message, int statusCode, bool
     /// <summary>Prompt size the provider reported with a context-length rejection, when its payload carried one.</summary>
     public int? ReportedPromptTokens { get; init; }
 
+    /// <summary>
+    /// Sanitized provider error identifier (for example rate_limit_error) when the rejection
+    /// carried one; free-form payload text is never surfaced.
+    /// </summary>
+    public string? ProviderErrorType { get; init; }
+
+    /// <summary>Retry-After delay in seconds reported with the rejection, when present.</summary>
+    public int? RetryAfterSeconds { get; init; }
+
     private static readonly Regex[] ContextWindowPatterns =
     [
         new("\"n_ctx\"\\s*:\\s*(\\d+)", RegexOptions.None),
@@ -377,6 +402,60 @@ internal sealed class ChatProviderException(string message, int statusCode, bool
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Keeps only identifier-shaped error values (ASCII letters, digits, underscore, dot, dash;
+    /// at most 64 characters) so diagnostics can name the provider error class without echoing
+    /// free-form payload text that may contain request content.
+    /// </summary>
+    internal static string? SanitizeErrorType(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 64)
+            return null;
+        foreach (var character in value)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('_' or '.' or '-'))
+                return null;
+        }
+        return value;
+    }
+
+    /// <summary>Reads a delta-seconds Retry-After value; the HTTP-date form is not parsed.</summary>
+    internal static int? ReadRetryAfterSeconds(HttpResponseHeaders headers)
+    {
+        if (!headers.TryGetValues("Retry-After", out var values))
+            return null;
+        var raw = values.FirstOrDefault()?.Trim();
+        return long.TryParse(raw, out var seconds) && seconds >= 0 && seconds <= int.MaxValue
+            ? (int)seconds
+            : null;
+    }
+
+    /// <summary>
+    /// Reads a sanitized error.code or error.type identifier from a bounded error payload.
+    /// Returns false when the payload is absent, malformed, or carries no identifier-shaped value.
+    /// </summary>
+    internal static bool TryReadErrorType(string? payload, out string? errorType)
+    {
+        errorType = null;
+        if (string.IsNullOrWhiteSpace(payload))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("error", out var error)
+                || error.ValueKind != JsonValueKind.Object)
+                return false;
+            errorType = SanitizeErrorType(ReadErrorText(error, "code")) ?? SanitizeErrorType(ReadErrorText(error, "type"));
+            return errorType is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public static async Task<string> ReadBoundedErrorPayloadAsync(HttpContent content, CancellationToken ct)

@@ -326,6 +326,176 @@ public sealed class OpenAiCompatProviderTests
         Assert.Null(prompt);
     }
 
+    [Fact]
+    public async Task CapabilityProfileGatesOptionalRequestParameters()
+    {
+        const string stream = """
+            data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+            """;
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        });
+        using var http = new HttpClient(handler);
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null,
+            new ChatProviderCapabilities(
+                UsageReporting: false,
+                ToolCalling: false,
+                ReasoningEffort: false,
+                MaxTokensParameter: "max_completion_tokens"));
+        var messages = new JsonArray { new JsonObject { ["role"] = "user", ["content"] = "test" } };
+        var tools = new JsonArray
+        {
+            new JsonObject
+            {
+                ["type"] = "function",
+                ["function"] = new JsonObject { ["name"] = "read_file" }
+            }
+        };
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("model", messages.DeepClone().AsArray(), tools,
+                ReasoningEffort: "medium", MaxTokens: 123),
+            CancellationToken.None))
+        {
+        }
+
+        var body = JsonNode.Parse(handler.LastBody!)!.AsObject();
+        Assert.True(body["stream"]!.GetValue<bool>());
+        Assert.False(body.ContainsKey("stream_options"));
+        Assert.False(body.ContainsKey("reasoning_effort"));
+        Assert.False(body.ContainsKey("tools"));
+        Assert.False(body.ContainsKey("tool_choice"));
+        Assert.False(body.ContainsKey("max_tokens"));
+        Assert.Equal(123, body["max_completion_tokens"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task StreamingUnsupportedProfileThrowsBeforeSending()
+    {
+        var handler = new StubHandler(_ => throw new InvalidOperationException("request should not run"));
+        using var http = new HttpClient(handler);
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null,
+            new ChatProviderCapabilities(Streaming: false));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+        Assert.Null(handler.LastBody);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.RequestTimeout, true)]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    public async Task HttpErrorStatusesMapToRetryableAndKeepSanitizedErrorType(
+        HttpStatusCode status, bool retryable)
+    {
+        var response = new HttpResponseMessage(status)
+        {
+            Content = new StringContent(
+                """{"error":{"type":"rate_limit_error","message":"private prompt fragment"}}""")
+        };
+        response.Headers.TryAddWithoutValidation("Retry-After", "30");
+        using var http = new HttpClient(new StubHandler(_ => response));
+        var provider = new OpenAiCompatProvider(http, "https://example.test/v1", "private-key");
+
+        var ex = await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+                CancellationToken.None)) { }
+        });
+
+        Assert.Equal(retryable, ex.Retryable);
+        Assert.Equal((int)status, (int)ex.StatusCode!);
+        Assert.Equal("rate_limit_error", ex.ProviderErrorType);
+        Assert.Equal(30, ex.RetryAfterSeconds);
+        Assert.DoesNotContain("private prompt fragment", ex.Message);
+        Assert.DoesNotContain("private-key", ex.Message);
+    }
+
+    [Fact]
+    public async Task IncompleteUsageChunksDoNotEmitNoiseEvents()
+    {
+        const string stream = """
+            data: {"choices":[{"delta":{}}],"usage":{}}
+
+            data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}
+
+            data: [DONE]
+
+            """;
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        }));
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
+        var events = new List<ChatProviderEvent>();
+        await foreach (var item in provider.StreamAsync(
+            new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+            CancellationToken.None))
+            events.Add(item);
+
+        var usage = Assert.Single(events, item => item.Kind == ChatProviderEventKind.Usage);
+        Assert.Equal(7, usage.PromptTokens);
+        Assert.Equal(3, usage.CompletionTokens);
+    }
+
+    [Fact]
+    public async Task OptionalApiKeySendsNoAuthorizationHeader()
+    {
+        const string stream = """
+            data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+            """;
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        });
+        using var http = new HttpClient(handler);
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", "   ");
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+            CancellationToken.None))
+        {
+        }
+
+        Assert.Null(handler.LastAuthorization);
+    }
+
+    [Fact]
+    public async Task CanceledTokenStopsBeforeSending()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var http = new HttpClient(handler);
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(
+                new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+                cts.Token)) { }
+        });
+        Assert.Null(handler.LastBody);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public string? LastAuthorization { get; private set; }
