@@ -7,6 +7,18 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 
 public sealed class AnthropicProviderTests
 {
+    [Theory]
+    [InlineData("file:///tmp/model")]
+    [InlineData("ftp://api.example/v1")]
+    [InlineData("")]
+    public void InvalidBaseUrl_IsRejectedAtConstruction(string baseUrl)
+    {
+        // The endpoint resolves in the field initializer, so a non-HTTP(S) URL must fail
+        // at construction exactly like the OpenAI-compatible adapter (SSRF hardening).
+        using var http = new HttpClient();
+        Assert.Throws<ArgumentException>(() => new AnthropicProvider(http, baseUrl, null));
+    }
+
     [Fact]
     public async Task StreamsThinkingTextToolInputUsageAndStopReason()
     {

@@ -169,6 +169,46 @@ Checklist audit with file:line evidence; every finding is fixed or recorded as r
 - Tenant isolation: the new metrics table follows the device-owned pattern; heartbeat and
   query handlers stay fail-closed; RLS unaffected.
 
+**8e audit (evidence):**
+
+- SSRF — verified. Both protocol adapters resolve the endpoint in the field initializer and
+  reject every non-HTTP(S) scheme (`OpenAiCompatProvider.cs:297-308`,
+  `AnthropicProvider.cs:16,248-261`); connection save validates the base URL server-side
+  (`AgentProviderConnectionHandlers.cs:130-132`, `ProviderConnectionDefaults.IsValidBaseUrl`).
+  No server-side fetch path for user URLs exists: hosted clone and GitHub sync stay flagged
+  off, and the 8b–8d metrics surface is passive JSON parsing only. Test gap fixed: the
+  Anthropic scheme rejection is now pinned by `AnthropicProviderTests`
+  (`InvalidBaseUrl_IsRejectedAtConstruction`, parity with `OpenAiCompatProviderTests.cs:177`).
+- Secrets — verified. Keys are sealed at every write site (`AgentProviderConnectionHandlers.cs:141-143`,
+  `ModelBackendHandlers.cs:248-252`), exposed only as `HasApiKey` (`AgentProviderConnectionHandlers.cs:100-102`,
+  `ModelBackendHandlers.cs:86`), and opened only through the device-scoped secret DTO behind
+  device-token authentication (`AgentProviderConnectionHandlers.cs:267-291`; a broken cipher
+  degrades to null, never to an error payload). Provider error normalization drops response
+  text (`AnthropicProvider.cs:240-245`), so the metrics categories carry identifiers and
+  status classes only — no key material or request payloads reach probeJson, heartbeat logs,
+  status DTOs, or error messages.
+- Process execution — verified. All three engine adapters launch with `UseShellExecute = false`
+  and `ArgumentList` (no shell): `LlamaServerBackend.cs:140-149`, `BasaltBackend.cs:137-148`,
+  `StrataBackend.cs:127-137,226-236`; `CommandLineSplit` quotes without a shell. Owned-flag
+  stripping: Strata removes `--yes/--no-tui/--output/--port` and control verbs then re-adds
+  its own port (`StrataBackend.cs:351-387`); Basalt strips `--model/--config/--port`
+  (`BasaltBackend.cs:618,654-657`). Llama-server keeps the user template but the port is
+  Beacon-assigned through the `${PORT}` substitution (`ClientLlamaSwap.Own.cs:163-166`) and a
+  foreign port owner fails closed before launch (`LlamaServerBackend.cs:126-135`, TZ §8.5).
+  Agent-originated commands stay behind `CommandExecutionPolicy` (existing tests, including
+  `file://` traversal pins in `CommandExecutionPolicyTests.cs:165-174`).
+- Tenant isolation — verified. `DeviceRuntimeMetricSamples` is device-owned (FK cascade to
+  `DaemonDevices`, no tenant columns), RLS-allowlisted like `DeviceHostSamples`
+  (`RlsRuntimeRoleTests.cs:1217-1218`); `ListRuntimeMetricSamplesHandler` scopes through
+  `DaemonDevices.UserId` + `RevokedAt == null` and returns an empty list for an empty device
+  set (fail-closed); the heartbeat ingestion runs behind the existing device-token route and
+  prunes to the latest 60 samples per device.
+
+Residuals (recorded, no change): `DeviceProviderConnectionsHandler` trusts the route-level
+device authentication for `command.DeviceId` (existing pattern shared by all `/v1/devices/me/*`
+routes); llama-server launch arguments are not flag-stripped by design (operator-owned template
+on the enrolled device, `${PORT}`-managed port).
+
 ### 3.6 Load tests and fault injection (sub-stage 8f)
 
 - Scheduler soak: high-concurrency mixed-priority/exclusive/resident/attached tasks within a
