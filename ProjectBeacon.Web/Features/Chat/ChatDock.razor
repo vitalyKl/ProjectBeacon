@@ -31,7 +31,7 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2">
                 <MudText Typo="Typo.subtitle2">@L["Chat"]</MudText>
                 <MudStack Row="true" Spacing="1">
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat">@L["ChatNew"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat" Disabled="@(_busy || IsTaskContextUnavailable)">@L["ChatNew"]</MudButton>
                     <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OpenFullChat">@L["ChatOpenFull"]</MudButton>
                     <MudIconButton
                         Size="Size.Small"
@@ -146,6 +146,8 @@
     private string? _routeContextErrorMessage;
     private readonly UiBackgroundFailureTracker _waitingTasksFailures = new();
     private Guid? _contextTaskId;
+    private bool _routeTaskContextRequested;
+    private bool IsTaskContextUnavailable => _routeTaskContextRequested && _contextTaskId is null;
     private string? _contextTaskTitle;
     private string _contextPageLabel = string.Empty;
     private string _contextRoute = string.Empty;
@@ -347,6 +349,7 @@
         _contextTaskId = null;
         _contextTaskTitle = null;
         _routeContextErrorMessage = null;
+        _routeTaskContextRequested = false;
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var pageSegments = segments.Where(segment => !Guid.TryParse(segment, out _)).ToArray();
@@ -356,6 +359,7 @@
         if (segments.Length < 2 || !string.Equals(segments[0], "task", StringComparison.OrdinalIgnoreCase)
             || !Guid.TryParse(segments[1], out var taskId))
             return;
+        _routeTaskContextRequested = true;
         try
         {
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
@@ -406,7 +410,7 @@
 
     private async Task CreateNewChat()
     {
-        if (_userId == Guid.Empty)
+        if (_userId == Guid.Empty || IsTaskContextUnavailable)
             return;
         var contextTitle = _contextTaskTitle ?? _contextPageLabel;
         var title = string.IsNullOrWhiteSpace(contextTitle)
