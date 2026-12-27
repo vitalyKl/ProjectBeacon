@@ -36,6 +36,8 @@
         <MudSelectItem Value="TaskPriority.High">@ChromeLabels.Priority(L, TaskPriority.High)</MudSelectItem>
         <MudSelectItem Value="TaskPriority.Critical">@ChromeLabels.Priority(L, TaskPriority.Critical)</MudSelectItem>
     </MudSelect>
+    @if (Task is not null)
+    {
     <MudSelect T="TaskType" @bind-Value="_type" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
         <MudSelectItem Value="TaskType.Task">@ChromeLabels.Type(L, TaskType.Task)</MudSelectItem>
         <MudSelectItem Value="TaskType.Bug">@ChromeLabels.Type(L, TaskType.Bug)</MudSelectItem>
@@ -56,6 +58,8 @@
             <MudSelectItem Value="@((Guid?)milestone.Id)">@milestone.Name</MudSelectItem>
         }
     </MudSelect>
+    }
+
 </MudForm>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
     <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
