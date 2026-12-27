@@ -84,6 +84,8 @@ public sealed class MafChatClientTests
         Assert.Equal(2, metrics.ProviderRequestCount);
         Assert.Equal(2, metrics.ProviderRequestDurationsMilliseconds.Count);
         Assert.All(metrics.ProviderRequestDurationsMilliseconds, duration => Assert.True(duration >= 0));
+        Assert.Equal(2, metrics.ProviderGenerationDurationsMilliseconds.Count);
+        Assert.All(metrics.ProviderGenerationDurationsMilliseconds, duration => Assert.True(duration >= 0));
         Assert.NotNull(metrics.FirstOutputLatencyMilliseconds);
         Assert.True(metrics.FirstOutputLatencyMilliseconds.Value >= 0);
     }
@@ -193,6 +195,7 @@ public sealed class MafChatClientTests
         Assert.Equal(1, metrics.ProviderRequestCount);
         Assert.Single(metrics.ProviderRequestDurationsMilliseconds);
         Assert.True(metrics.ProviderRequestDurationsMilliseconds[0] >= 0);
+        Assert.Empty(metrics.ProviderGenerationDurationsMilliseconds);
         Assert.Null(metrics.FirstOutputLatencyMilliseconds);
     }
 

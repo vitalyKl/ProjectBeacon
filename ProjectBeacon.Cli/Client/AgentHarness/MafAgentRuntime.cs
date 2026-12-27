@@ -594,8 +594,12 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 catch (Exception ex) { _log?.Invoke($"MAF provider session disposal failed: {ex.Message}"); }
             }
 
+            var providerGenerationSeconds = metrics is null
+                ? (double?)null
+                : metrics.ProviderGenerationDurationsMilliseconds.Sum() / 1000d;
             await _turnFinalizer.FinalizeTurnAsync(
-                session, turnNumber, messageId, finish, error, firstTokenAt, ct);
+                session, turnNumber, messageId, finish, error, firstTokenAt, ct,
+                providerGenerationSeconds);
 
             if (metrics is not null && usage is not null)
             {

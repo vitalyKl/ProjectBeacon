@@ -18,7 +18,8 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 internal sealed record MafChatClientMetrics(
     int ProviderRequestCount,
     double? FirstOutputLatencyMilliseconds,
-    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds,
+    IReadOnlyList<double> ProviderGenerationDurationsMilliseconds);
 
 internal sealed class MafChatClient : IChatClient
 {
@@ -35,6 +36,7 @@ internal sealed class MafChatClient : IChatClient
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
     private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private readonly List<double> _providerGenerationDurationsMilliseconds = [];
     private readonly object _diagnosticsLock = new();
     private readonly List<string> _contextGuardDiagnostics = [];
     private int _providerRequestCount;
@@ -105,12 +107,13 @@ internal sealed class MafChatClient : IChatClient
             return new MafChatClientMetrics(
                 _providerRequestCount,
                 firstOutputLatency,
-                _providerRequestDurationsMilliseconds.ToArray());
+                _providerRequestDurationsMilliseconds.ToArray(),
+                _providerGenerationDurationsMilliseconds.ToArray());
         }
     }
 
-    private void MarkFirstOutput()
-        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
+    private void MarkFirstOutput(long timestamp)
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, timestamp, 0);
 
     public UsageDetails ReadUsage()
     {
@@ -212,6 +215,17 @@ internal sealed class MafChatClient : IChatClient
             while (true)
             {
                 var requestStartedAt = Stopwatch.GetTimestamp();
+                var requestFirstOutputAt = 0L;
+
+                void MarkRequestFirstOutput()
+                {
+                    if (requestFirstOutputAt != 0)
+                        return;
+
+                    requestFirstOutputAt = Stopwatch.GetTimestamp();
+                    MarkFirstOutput(requestFirstOutputAt);
+                }
+
                 lock (_metricsLock)
                 {
                     _providerRequestCount++;
@@ -240,7 +254,7 @@ internal sealed class MafChatClient : IChatClient
                         switch (item.Kind)
                         {
                             case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(ChatRole.Assistant, item.Text),
@@ -420,8 +434,15 @@ internal sealed class MafChatClient : IChatClient
                 finally
                 {
                     var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                    var generationDuration = requestFirstOutputAt > 0
+                        ? Stopwatch.GetElapsedTime(requestFirstOutputAt).TotalMilliseconds
+                        : 0;
                     lock (_metricsLock)
+                    {
                         _providerRequestDurationsMilliseconds.Add(duration);
+                        if (generationDuration > 0 && double.IsFinite(generationDuration))
+                            _providerGenerationDurationsMilliseconds.Add(generationDuration);
+                    }
                 }
 
                 if (!overflowCompacted)
