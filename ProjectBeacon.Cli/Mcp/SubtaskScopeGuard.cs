@@ -15,7 +15,10 @@ public static class SubtaskScopeGuard
 
     private static readonly HashSet<string> PathTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        McpToolNames.ReadFile, McpToolNames.WriteFile, McpToolNames.ApplyPatch, McpToolNames.GetTree, McpToolNames.SearchCode, McpToolNames.GetChangedScope, McpToolNames.GetSignatures, McpToolNames.GetCallers, McpToolNames.HashRange
+        McpToolNames.ReadFile, McpToolNames.WriteFile, McpToolNames.ApplyPatch, McpToolNames.GetTree,
+        McpToolNames.SearchCode, McpToolNames.GetChangedScope, McpToolNames.GetSignatures,
+        McpToolNames.GetCallers, McpToolNames.HashRange, McpToolNames.HashFile,
+        McpToolNames.TaskAttachFile
     };
 
     public static bool UsesPath(string tool) => PathTools.Contains(tool);
