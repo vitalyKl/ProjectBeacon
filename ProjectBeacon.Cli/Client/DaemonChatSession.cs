@@ -484,6 +484,9 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 {
                     id = form.Id,
                     title = form.Title,
+                    description = form.Id.StartsWith("ask-user:", StringComparison.Ordinal)
+                        ? form.Metadata
+                        : null,
                     metadata = form.Metadata,
                     fields = JsonNode.Parse(form.FieldsJson)
                 });
