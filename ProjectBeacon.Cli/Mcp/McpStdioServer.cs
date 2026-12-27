@@ -331,10 +331,11 @@ public static partial class McpStdioServer
             return roleError;
 
         var role = env.Get("BEACON_PIPELINE_ROLE");
+        var hasBoundChatTask = Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundChatTaskId)
+            && boundChatTaskId != Guid.Empty;
         var isTaskBoundChat = string.IsNullOrWhiteSpace(role)
             && string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase)
-            && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundChatTaskId)
-            && boundChatTaskId != Guid.Empty;
+            && hasBoundChatTask;
         if (isTaskBoundChat
             && (api is null
                 || !TryParseScope(env, out _, out var resolvedTaskId, out _)
