@@ -98,7 +98,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 var create = cut.FindAll("button").Single(button =>
                     button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
-                Assert.NotEmpty(cut.FindAll(".mud-alert-text"));
+                Assert.NotEmpty(cut.FindAll(".mud-alert"));
             },
             TimeSpan.FromSeconds(10));
     }
