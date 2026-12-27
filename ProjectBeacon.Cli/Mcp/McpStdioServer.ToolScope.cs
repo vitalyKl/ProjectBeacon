@@ -18,6 +18,11 @@ public static partial class McpStdioServer
             env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(role) && hasBoundTask && !isInteractiveChat)
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        // A task-bound interactive chat must verify its subtask grants before advertising
+        // either local workspace or API-backed tools. Call-time enforcement already fails
+        // closed; keep tools/list consistent when the API client is unavailable.
+        if (hasBoundTask && isInteractiveChat && api is null)
+            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
         if (api is null || !hasBoundTask)
         {
             if (IsPipelineRole(role))
