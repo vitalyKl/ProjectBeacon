@@ -113,10 +113,14 @@
                              Disabled="@(!CanManage || VersionPolicyBusy)"
                              Label="@L["ProjectReleaseManagementEnabled"]" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectReleaseManagementHelp"]</MudText>
-                <MudTextField T="string" Value="@(VersionPolicy.OfficialVersion ?? L["NotConfigured"].Value)"
-                              ReadOnly="true" Label="@L["ProjectOfficialVersion"]"
-                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                @if (VersionPolicy.OfficialVersion is null)
+                @if (VersionPolicy.OfficialVersion is { } officialVersion)
+                {
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.body2"><b>@L["ProjectOfficialVersionLabel"]:</b> @officialVersion</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectVersionSourceBeacon"]</MudText>
+                    </MudStack>
+                }
+                else
                 {
                     <MudTextField T="string" Value="VersionInitialOfficialVersion" ValueChanged="VersionInitialOfficialVersionChanged"
                                   Disabled="@(!CanManage || VersionPolicyBusy)"
