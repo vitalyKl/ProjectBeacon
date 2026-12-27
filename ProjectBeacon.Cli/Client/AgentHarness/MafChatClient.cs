@@ -216,7 +216,7 @@ internal sealed class MafChatClient : IChatClient
             {
                 var requestStartedAt = Stopwatch.GetTimestamp();
                 var requestFirstOutputAt = 0L;
-                var requestOutputTokens = 0;
+                long requestOutputTokens = 0;
 
                 void MarkRequestFirstOutput()
                 {
