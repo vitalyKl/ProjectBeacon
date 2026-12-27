@@ -83,7 +83,7 @@ Customer routes: /settings/agents, /settings/workstations, /settings/connections
 - Agent templates and profiles are user-level configuration.
 - Agent Profiles include behavior instructions, mode, tool/path policy and supported command policy.
 - Pipeline role bindings map Planner, Actor and Review roles to configured models.
-- Model registry is user-level. Backend types include FreeToken, LlamaCpp and OpenAiCompatible.
+- Model registry is user-level. Backend types include FreeToken, LlamaCpp, Basalt, Strata and OpenAiCompatible.
 - Provider connections hold configured provider endpoints/credentials; secrets are protected at rest.
 - Task Kinds define task types and optional phases.
 - Project MCP Servers configure project-level tool servers and approvals.

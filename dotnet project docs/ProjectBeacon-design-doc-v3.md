@@ -72,9 +72,9 @@ Workstation boundary: device commands (`ListDir`, `InitProject`, `SaveWorkstatio
 
 The control plane owns the user-level model registry and generates the device model configuration (structured `models[]`; the legacy YAML wire field remains only for pre-structured clients). It does not start the process.
 
-`beacon client` (`ClientLlamaSwap`) starts and supervises it in-process: the internal runtime manager (`IModelBackend` / `LlamaServerBackend`, direct `llama-server`) is the only runtime; there is no external swapper binary. Status is reported in heartbeat `probeJson.llamaSwapStatus` and read by `DeviceLlamaSwapProxy`.
+`beacon client` (`ClientLlamaSwap`) starts and supervises it in-process: the internal runtime manager (`IModelBackend` family — `LlamaServerBackend` for llama.cpp, `BasaltBackend` for `basalt serve`, `StrataBackend` for the Strata CLI) is the only runtime; there is no external swapper binary. The device wire engine key (`llama.cpp` | `basalt` | `strata`) selects the adapter; unknown keys fail closed to llama.cpp. Status is reported in heartbeat `probeJson.llamaSwapStatus` and read by `DeviceLlamaSwapProxy`.
 
-Backend types: `FreeToken`, `LlamaCpp`, `OpenAiCompatible`.
+Backend types: `FreeToken`, `LlamaCpp`, `Basalt`, `Strata`, `OpenAiCompatible`.
 
 `Concurrent` backends are resident in the internal runtime (kept loaded alongside other models); exclusive backends share one swap queue. Concurrent launch commands must contain `${PORT}`.
 
