@@ -207,12 +207,24 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        // Link the runtime-owned turn token as well as the framework enumeration token.
-        // Some agent-framework paths dispose the response iterator without forwarding the
-        // original turn token to IChatClient; provider I/O must still stop immediately on abort.
-        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            _turnCancellationToken);
+        // Keep the caller's enumeration token linked normally, and register the runtime-owned
+        // turn token explicitly. Some agent-framework paths dispose the response iterator without
+        // forwarding the original turn token to IChatClient; provider I/O must still stop on abort.
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var turnCancellationRegistration = _turnCancellationToken.Register(
+            static state =>
+            {
+                var source = (CancellationTokenSource)state!;
+                try
+                {
+                    source.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The stream completed while cancellation was racing its cleanup.
+                }
+            },
+            requestCts);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
