@@ -304,7 +304,7 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
-    public void RunCommandRequiresTasklessChatOrFullyScopedActorAuthorization()
+    public void RunCommandAllowsExplicitInteractiveChatsAndFullyScopedActors()
     {
         AgentHarnessAuthorization Authorization(
             string? role,
@@ -327,7 +327,7 @@ public sealed class NativeAgentRuntimeTests
                 IsInteractiveChat: role is null);
 
         Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, null, null)));
-        Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, Guid.NewGuid(), null)));
+        Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, Guid.NewGuid(), null)));
         Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, null, Guid.NewGuid())));
         Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization("Actor", Guid.NewGuid(), Guid.NewGuid())));
         Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization("Actor", null, Guid.NewGuid())));
