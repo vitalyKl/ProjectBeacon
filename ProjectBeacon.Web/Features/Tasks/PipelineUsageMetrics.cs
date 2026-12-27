@@ -19,6 +19,18 @@ public sealed record PipelineUsageMetrics(
             ? OutputTokens / GenerationSeconds
             : null;
 
+    public static PipelineUsageMetrics? ForSession(PipelineSessionDto session)
+    {
+        if (!PipelineActivityV1.TryParse(session.ActivityJson, out var snapshot)
+            || snapshot?.Usage is not { } usage)
+            return null;
+
+        return new PipelineUsageMetrics(
+            Math.Max(0, usage.PromptTokens),
+            Math.Max(0, usage.CompletionTokens),
+            double.IsFinite(usage.GenerationSeconds) ? Math.Max(0, usage.GenerationSeconds) : 0);
+    }
+
     public static PipelineUsageMetrics Aggregate(IEnumerable<PipelineSessionDto>? sessions)
     {
         long inputTokens = 0;
@@ -30,14 +42,13 @@ public sealed record PipelineUsageMetrics(
 
         foreach (var session in sessions)
         {
-            if (!PipelineActivityV1.TryParse(session.ActivityJson, out var snapshot)
-                || snapshot?.Usage is not { } usage)
+            var usage = ForSession(session);
+            if (usage is null)
                 continue;
 
-            inputTokens += Math.Max(0, usage.PromptTokens);
-            outputTokens += Math.Max(0, usage.CompletionTokens);
-            if (double.IsFinite(usage.GenerationSeconds) && usage.GenerationSeconds > 0)
-                generationSeconds += usage.GenerationSeconds;
+            inputTokens += usage.InputTokens;
+            outputTokens += usage.OutputTokens;
+            generationSeconds += usage.GenerationSeconds;
         }
 
         return new PipelineUsageMetrics(inputTokens, outputTokens, generationSeconds);

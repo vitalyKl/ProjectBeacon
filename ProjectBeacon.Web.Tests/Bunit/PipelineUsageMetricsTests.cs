@@ -22,6 +22,10 @@ public sealed class PipelineUsageMetricsTests
         Assert.Equal(500, totals.OutputTokens);
         Assert.Equal(30, totals.GenerationSeconds);
         Assert.Equal(500d / 30d, totals.AverageOutputTokensPerSecond!.Value, 10);
+
+        var firstSession = PipelineUsageMetrics.ForSession(sessions[0]);
+        Assert.NotNull(firstSession);
+        Assert.Equal(20d, firstSession.AverageOutputTokensPerSecond!.Value, 10);
     }
 
     private static PipelineSessionDto Session(Guid taskId, string activityJson) =>

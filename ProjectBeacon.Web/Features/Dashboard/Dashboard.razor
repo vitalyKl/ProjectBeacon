@@ -156,13 +156,20 @@ else
                                         @string.Format(L["AgentUsageOutputTotal"].Value, leadUsage.OutputTokens)
                                     </MudText>
                                 }
-                                @if (leadUsage.AverageOutputTokensPerSecond is { } averageSpeed)
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                                        @string.Format(L["AgentUsageAverageSpeed"].Value, averageSpeed)
-                                    </MudText>
-                                }
                             </MudStack>
+                        }
+
+                        @foreach (var activeSession in _lead.Sessions
+                            .Where(session => session.Status == SessionStatus.Active)
+                            .OrderByDescending(session => session.LastActivityAt ?? session.LaunchedAt))
+                        {
+                            var sessionUsage = PipelineUsageMetrics.ForSession(activeSession);
+                            if (sessionUsage?.AverageOutputTokensPerSecond is { } modelSpeed)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                    @PipelineSessionLabel(activeSession) · @string.Format(L["AgentUsageAverageSpeed"].Value, modelSpeed)
+                                </MudText>
+                            }
                         }
                     </div>
                 </ChildContent>
@@ -318,6 +325,21 @@ else
         _lead?.Stage == TaskPipelineStage.ReopenedForRevision && i == 1
             ? L["StageReopenedForRevision"].Value
             : L[key].Value).ToArray();
+
+    private string PipelineSessionLabel(PipelineSessionDto session)
+    {
+        var role = session.Role switch
+        {
+            PipelineRole.Planner => L["RoleBindingPlanner"].Value,
+            PipelineRole.Actor => L["RoleBindingActor"].Value,
+            PipelineRole.Review => L["Review"].Value,
+            _ => session.Role.ToString()
+        };
+
+        return string.IsNullOrWhiteSpace(session.ModelName)
+            ? role
+            : $"{role} · {session.ModelName}";
+    }
 
     private LlamaSwapStatusDto? ShownLoad
     {
