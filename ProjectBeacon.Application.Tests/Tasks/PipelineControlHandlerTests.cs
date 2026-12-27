@@ -564,7 +564,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         using (TenantScope.EnterUnscoped())
         {
-            var chat = ChatSession.Create(projectId, Guid.NewGuid(), "Active task chat", @"C:\\work", task.Id);
+            var chat = ChatSession.Create(projectId, Guid.NewGuid(), "Active task chat", @"C:\work", task.Id);
             chat.SetExternalSessionId("oc_active_task_chat");
             chat.SetStreaming();
             _db.ChatSessions.Add(chat);
