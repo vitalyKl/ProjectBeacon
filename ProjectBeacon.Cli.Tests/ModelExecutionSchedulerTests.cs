@@ -18,6 +18,7 @@ public sealed class ModelExecutionSchedulerTests
 
         var run = scheduler.RunModelTaskAsync(
             residency: ModelResidencyPolicy.Exclusive,
+            priority: ModelWorkPriority.Interactive,
             action: lease => lease.WaitForUserAsync(
                 pending.Task,
                 CancellationToken.None,
@@ -42,6 +43,7 @@ public sealed class ModelExecutionSchedulerTests
 
         var run = scheduler.RunModelTaskAsync(
             residency: ModelResidencyPolicy.Exclusive,
+            priority: ModelWorkPriority.Interactive,
             action: async lease =>
             {
                 var result = await lease.WaitForUserAsync(

@@ -207,11 +207,17 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         var taskResidency = isLocalModel
             ? _llama.GetModelResidency(localModelName)
             : ModelResidencyPolicy.Attached;
+        // Work class from the daemon-derived authorization: pipeline turns yield to interactive
+        // chat and plain task turns (TZ §8.5).
+        var workPriority = controls?.HarnessAuthorization is { } harnessAuth
+            ? harnessAuth.PipelineRole is not null ? ModelWorkPriority.Pipeline : ModelWorkPriority.AgentTurn
+            : ModelWorkPriority.Interactive;
         Task scheduledTask;
         try
         {
             scheduledTask = _llamaSync.RunModelTaskAsync(
                 taskResidency,
+                workPriority,
                 taskLease => RunTurnAsync(
                     session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
                     interruptedToolEvidence, controls, taskLease, turnCts.Token),

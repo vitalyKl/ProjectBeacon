@@ -2,10 +2,10 @@ namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
 /// Schedules complete Native agent tasks according to the model residency policy (TZ §8.2).
-/// Exclusive and on-demand local models share a daemon-wide FIFO task queue; resident and
+/// Exclusive and on-demand local models share a daemon-wide priority task queue; resident and
 /// attached models run directly. A task yields its ticket while waiting for user input and
-/// resumes at its original sequence. Individual model generations also use the lifecycle and
-/// swap-group gates below; maintenance cannot restart a server during generation.
+/// resumes ahead of later arrivals of the same class. Individual model generations also use the
+/// lifecycle and swap-group gates below; maintenance cannot restart a server during generation.
 /// </summary>
 internal interface IModelTaskLease : IDisposable
 {
@@ -28,10 +28,15 @@ internal sealed class ModelExecutionScheduler
 
     /// <summary>
     /// Runs a complete agent task under one queue ticket. Exclusive and on-demand models share a
-    /// daemon-wide FIFO task queue; resident and attached models may run independently. A task
-    /// waiting for user input is skipped by dispatch without losing its original sequence.
+    /// daemon-wide priority queue; resident and attached models may run independently. Dispatch
+    /// order follows the work class first and arrival sequence second; a task waiting for user
+    /// input is skipped without losing its place.
     /// </summary>
-    public async Task RunModelTaskAsync(ModelResidencyPolicy residency, Func<IModelTaskLease, Task> action, CancellationToken ct)
+    public async Task RunModelTaskAsync(
+        ModelResidencyPolicy residency,
+        ModelWorkPriority priority,
+        Func<IModelTaskLease, Task> action,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(action);
         if (residency is ModelResidencyPolicy.Resident or ModelResidencyPolicy.Attached)
@@ -41,7 +46,7 @@ internal sealed class ModelExecutionScheduler
             return;
         }
 
-        using var taskLease = await _tasks.AcquireAsync(ct);
+        using var taskLease = await _tasks.AcquireAsync(priority, ct);
         // The ticket is assigned before yielding so queue order follows prompt arrival rather
         // than whichever ThreadPool work item happens to start first.
         await Task.Yield();
@@ -84,8 +89,8 @@ internal sealed class ModelExecutionScheduler
 
 
     /// <summary>
-    /// Ordered cooperative queue. Waiting tickets remain in sequence order, but only Ready
-    /// tickets are eligible for dispatch. A resumed ticket therefore precedes later arrivals.
+    /// Cooperative priority queue. Ready tickets are dispatched by work class first and arrival
+    /// sequence second; a resumed ticket therefore precedes later arrivals of the same class.
     /// </summary>
     private sealed class ModelTaskQueue
     {
@@ -94,14 +99,14 @@ internal sealed class ModelExecutionScheduler
         private long _nextSequence;
         private Ticket? _active;
 
-        public async Task<IModelTaskLease> AcquireAsync(CancellationToken ct)
+        public async Task<IModelTaskLease> AcquireAsync(ModelWorkPriority priority, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             Ticket ticket;
             Task signal;
             lock (_sync)
             {
-                ticket = new Ticket(++_nextSequence);
+                ticket = new Ticket(++_nextSequence, priority);
                 _tickets.Add(ticket.Sequence, ticket);
                 PumpLocked();
                 signal = ticket.ActiveSignal.Task;
@@ -198,15 +203,21 @@ internal sealed class ModelExecutionScheduler
         {
             if (_active is not null)
                 return;
+            // Highest class wins; equal classes keep arrival order so a resumed ticket still
+            // precedes later arrivals of the same class.
+            Ticket? best = null;
             foreach (var ticket in _tickets.Values)
             {
                 if (ticket.State != TicketState.Ready)
                     continue;
-                ticket.State = TicketState.Active;
-                _active = ticket;
-                ticket.ActiveSignal.TrySetResult(true);
-                return;
+                if (best is null || ticket.Priority < best.Priority)
+                    best = ticket;
             }
+            if (best is null)
+                return;
+            best.State = TicketState.Active;
+            _active = best;
+            best.ActiveSignal.TrySetResult(true);
         }
 
         private static TaskCompletionSource<bool> NewSignal()
@@ -214,9 +225,10 @@ internal sealed class ModelExecutionScheduler
 
         private enum TicketState { Ready, Active, Waiting, Finished }
 
-        private sealed class Ticket(long sequence)
+        private sealed class Ticket(long sequence, ModelWorkPriority priority)
         {
             public long Sequence { get; } = sequence;
+            public ModelWorkPriority Priority { get; } = priority;
             public TicketState State { get; set; } = TicketState.Ready;
             public TaskCompletionSource<bool> ActiveSignal { get; set; } = NewSignal();
         }

@@ -248,7 +248,7 @@ public sealed class ModelExecutionSchedulerTests
         var thirdStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async lease =>
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async lease =>
         {
             order.Add("A:start");
             firstWaiting.TrySetResult(true);
@@ -257,7 +257,7 @@ public sealed class ModelExecutionSchedulerTests
         }, ct);
         await firstWaiting.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
-        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async _ =>
+        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ =>
         {
             order.Add("B:start");
             secondStarted.TrySetResult(true);
@@ -266,7 +266,7 @@ public sealed class ModelExecutionSchedulerTests
         }, ct);
         await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
-        var third = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, _ =>
+        var third = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, _ =>
         {
             order.Add("C:start");
             thirdStarted.TrySetResult(true);
@@ -295,7 +295,7 @@ public sealed class ModelExecutionSchedulerTests
         var resumed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        await scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async lease =>
+        await scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async lease =>
         {
             var result = await lease.WaitForUserAsync(answer.Task, ct, callback =>
             {
@@ -321,14 +321,14 @@ public sealed class ModelExecutionSchedulerTests
         var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async _ =>
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ =>
         {
             firstStarted.TrySetResult(true);
             await releaseFirst.Task.WaitAsync(ct);
         }, ct);
         await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
 
-        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, _ =>
+        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, _ =>
         {
             secondStarted.TrySetResult(true);
             return Task.CompletedTask;
@@ -349,14 +349,14 @@ public sealed class ModelExecutionSchedulerTests
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Resident, async _ =>
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Resident, ModelWorkPriority.Interactive, async _ =>
         {
             firstStarted.TrySetResult(true);
             await release.Task.WaitAsync(ct);
         }, ct);
         await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
 
-        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Resident, _ =>
+        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Resident, ModelWorkPriority.Interactive, _ =>
         {
             secondStarted.TrySetResult(true);
             return Task.CompletedTask;
@@ -376,14 +376,14 @@ public sealed class ModelExecutionSchedulerTests
         var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async _ =>
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ =>
         {
             firstStarted.TrySetResult(true);
             await releaseFirst.Task.WaitAsync(ct);
         }, ct);
         await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
 
-        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.OnDemand, _ =>
+        var second = scheduler.RunModelTaskAsync(ModelResidencyPolicy.OnDemand, ModelWorkPriority.Interactive, _ =>
         {
             secondStarted.TrySetResult(true);
             return Task.CompletedTask;
@@ -405,14 +405,14 @@ public sealed class ModelExecutionSchedulerTests
         var releaseAttached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ct = TestContext.Current.CancellationToken;
 
-        var exclusive = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, async _ =>
+        var exclusive = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ =>
         {
             exclusiveStarted.TrySetResult(true);
             await releaseExclusive.Task.WaitAsync(ct);
         }, ct);
         await exclusiveStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
 
-        var attached = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Attached, async _ =>
+        var attached = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Attached, ModelWorkPriority.Interactive, async _ =>
         {
             attachedStarted.TrySetResult(true);
             await releaseAttached.Task.WaitAsync(ct);
@@ -422,6 +422,51 @@ public sealed class ModelExecutionSchedulerTests
         releaseExclusive.TrySetResult(true);
 
         await Task.WhenAll(exclusive, attached).WaitAsync(TimeSpan.FromSeconds(2), ct);
+    }
+
+    [Fact]
+    public async Task InteractiveTask_IsDispatchedAheadOfQueuedPipelineTask()
+    {
+        var scheduler = new ModelExecutionScheduler();
+        var firstStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pipelineStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePipeline = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interactiveStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseInteractive = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            firstStarted.TrySetResult(true);
+            await releaseFirst.Task.WaitAsync(ct);
+        }, ct);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        var pipeline = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Pipeline, async _ =>
+        {
+            pipelineStarted.TrySetResult(true);
+            await releasePipeline.Task.WaitAsync(ct);
+        }, ct);
+
+        var interactive = scheduler.RunModelTaskAsync(ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ =>
+        {
+            interactiveStarted.TrySetResult(true);
+            await releaseInteractive.Task.WaitAsync(ct);
+        }, ct);
+
+        releaseFirst.TrySetResult(true);
+
+        // The later interactive ticket must be dispatched before the queued pipeline ticket.
+        await interactiveStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        Assert.False(pipelineStarted.Task.IsCompleted);
+
+        releaseInteractive.TrySetResult(true);
+        await interactive.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await pipelineStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        releasePipeline.TrySetResult(true);
+
+        await Task.WhenAll(first, pipeline).WaitAsync(TimeSpan.FromSeconds(2), ct);
     }
 
 }

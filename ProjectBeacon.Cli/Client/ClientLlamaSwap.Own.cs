@@ -234,6 +234,7 @@ public sealed partial class ClientLlamaSwap
                     Name = name,
                     Port = p,
                     SkipRealProcess = SkipRealProcess,
+                    PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
                     Log = Log
                 };
                 _own[name] = backend;

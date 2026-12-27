@@ -47,6 +47,8 @@ public sealed class LlamaServerBackend : IModelBackend
     internal bool FakeHealthyProcess { get; init; }
     internal int RestartCount => _restartCount;
     internal Action<string>? Log { get; set; }
+    internal Func<int, int>? PortHolderProbe { get; set; }
+    private volatile bool _portBusy;
 
     public int Endpoint => Port;
     public BackendState State => _fsm.Current;
@@ -120,6 +122,19 @@ public sealed class LlamaServerBackend : IModelBackend
             Log?.Invoke($"{Name}: start (fake) {sw.ElapsedMilliseconds}ms");
             return;
         }
+
+        // A listening port here means a stale or foreign process owns it (TZ §8.5); launching
+        // into it would only produce an unexplained crash-restart loop.
+        var holder = ProbePortHolder();
+        if (holder > 0)
+        {
+            _portBusy = true;
+            _fsm.TryTransition(BackendState.Faulted, $"{Name}: port {Port} is already in use by pid {holder}.");
+            Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — port {Port} in use by pid {holder}");
+            return;
+        }
+        _portBusy = false;
+
         exe = ResolveExe(exe);
 
         var psi = new ProcessStartInfo
@@ -234,6 +249,7 @@ public sealed class LlamaServerBackend : IModelBackend
                 await KillProcessAsync().ConfigureAwait(false);
                 ClearFootprint();
                 _restartCount = 0;
+                _portBusy = false;
                 _readySince = default;
                 _fsm.ForceReset();
                 Log?.Invoke(SkipRealProcess ? $"{Name}: stop (skip)" : $"{Name}: stop");
@@ -340,6 +356,14 @@ public sealed class LlamaServerBackend : IModelBackend
                 TimeSpan delay;
                 lock (_restartGate)
                 {
+                    if (_portBusy)
+                    {
+                        // The last start attempt found the port occupied; restarting would spin
+                        // until the limit. The next config tick re-probes and recovers.
+                        _fsm.TryTransition(BackendState.Faulted, $"{Name}: port {Port} is in use; not restarting until the port is free.");
+                        Log?.Invoke($"{Name}: port busy — not restarting until the port is free");
+                        return;
+                    }
                     if (_restartCount >= MaxRestarts)
                     {
                         _fsm.TryTransition(BackendState.Faulted, $"{Name}: restart limit reached ({MaxRestarts}).");
@@ -409,6 +433,21 @@ public sealed class LlamaServerBackend : IModelBackend
             }
         }
         return false;
+    }
+
+    private int ProbePortHolder()
+    {
+        var probe = PortHolderProbe;
+        if (probe is null)
+            return 0;
+        try
+        {
+            return probe(Port);
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
     }
 
     private static string ResolveExe(string exe) =>

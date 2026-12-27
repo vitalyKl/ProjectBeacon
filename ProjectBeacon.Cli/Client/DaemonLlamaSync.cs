@@ -14,6 +14,7 @@ internal interface IDaemonLlamaSync
     Task RunLockedAsync(Func<Task> action, CancellationToken ct);
     Task RunModelTaskAsync(
         ModelResidencyPolicy residency,
+        ModelWorkPriority priority,
         Func<IModelTaskLease, Task> action,
         CancellationToken ct)
         => action(NoopModelTaskLease.Instance);
@@ -76,8 +77,12 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
     public Task RunLockedAsync(Func<Task> action, CancellationToken ct)
         => _scheduler.RunMaintenanceAsync(action, ct);
 
-    public Task RunModelTaskAsync(ModelResidencyPolicy residency, Func<IModelTaskLease, Task> action, CancellationToken ct)
-        => _scheduler.RunModelTaskAsync(residency, action, ct);
+    public Task RunModelTaskAsync(
+        ModelResidencyPolicy residency,
+        ModelWorkPriority priority,
+        Func<IModelTaskLease, Task> action,
+        CancellationToken ct)
+        => _scheduler.RunModelTaskAsync(residency, priority, action, ct);
 
     public Task RunModelRequestAsync(ModelResidencyPolicy residency, Func<Task> action, CancellationToken ct)
         => _scheduler.RunModelRequestAsync(residency, action, ct);

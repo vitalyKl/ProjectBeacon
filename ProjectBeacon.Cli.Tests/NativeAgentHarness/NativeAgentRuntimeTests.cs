@@ -3352,11 +3352,11 @@ public sealed class NativeAgentRuntimeTests
 
         public TaskCompletionSource FirstTaskStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task RunModelTaskAsync(ModelResidencyPolicy residency, Func<IModelTaskLease, Task> action, CancellationToken ct)
+        public Task RunModelTaskAsync(ModelResidencyPolicy residency, ModelWorkPriority priority, Func<IModelTaskLease, Task> action, CancellationToken ct)
         {
             if (Interlocked.Increment(ref _taskCount) == 1)
                 return WaitForCancellationAsync(ct);
-            return _fallback.RunModelTaskAsync(residency, action, ct);
+            return _fallback.RunModelTaskAsync(residency, priority, action, ct);
         }
 
         private async Task WaitForCancellationAsync(CancellationToken ct)

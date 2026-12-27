@@ -79,6 +79,43 @@ public sealed class LlamaServerBackendTests : IDisposable
         Assert.Equal(9123, b.Endpoint);
     }
 
+    [Fact]
+    public async Task StartAsync_PortBusy_FaultsWithDiagnosticAndDoesNotLaunch()
+    {
+        var b = new LlamaServerBackend
+        {
+            Name = "busy",
+            Port = 8080,
+            SkipRealProcess = false,
+            PortHolderProbe = _ => 4242
+        };
+        _backends.Add(b);
+        await b.StartAsync(new RuntimeModelSpec("busy", "llama-server -m x.gguf", 0, 0, []), CancellationToken.None);
+        Assert.Equal(BackendState.Faulted, b.State);
+        Assert.Contains("port 8080", b.Error);
+        Assert.Contains("4242", b.Error);
+    }
+
+    [Fact]
+    public async Task StartAsync_RechecksPortOnEachAttempt()
+    {
+        var probes = 0;
+        var b = new LlamaServerBackend
+        {
+            Name = "recheck",
+            Port = 8081,
+            SkipRealProcess = false,
+            PortHolderProbe = _ => Interlocked.Increment(ref probes) == 1 ? 4242 : 0
+        };
+        _backends.Add(b);
+        var spec = new RuntimeModelSpec("recheck", "beacon-test-missing-exe -m x.gguf", 0, 0, []);
+        await b.StartAsync(spec, CancellationToken.None);
+        Assert.Contains("port 8081", b.Error);
+        await b.StartAsync(spec, CancellationToken.None);
+        Assert.DoesNotContain("port", b.Error);
+        Assert.Equal(2, probes);
+    }
+
     public void Dispose()
     {
         foreach (var b in _backends)
