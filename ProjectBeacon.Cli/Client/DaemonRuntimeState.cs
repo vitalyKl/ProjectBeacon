@@ -54,7 +54,7 @@ internal sealed class DaemonRuntimeState : IDaemonRuntimeState
 }
 
 /// <summary>
-/// Snapshot the TUI shows: connection, last heartbeat, last command, llama-swap, and host load.
+/// Snapshot the TUI shows: connection, last heartbeat, last command, local model runtime, and host load.
 /// </summary>
 public sealed record DaemonStatus
 {

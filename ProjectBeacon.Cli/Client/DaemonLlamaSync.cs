@@ -73,7 +73,7 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _state.Log($"llama-swap sync: {ex.Message}");
+            _state.Log($"model runtime sync: {ex.Message}");
         }
     }
 

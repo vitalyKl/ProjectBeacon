@@ -880,16 +880,16 @@ public sealed class ModelBackendHandlerTests : IDisposable
         Assert.True(status.Success, status.Error);
         Assert.False(status.Value!.Available);
         Assert.False(status.Value.Healthy);
-        Assert.Equal("llama-swap supervisor is not running.", status.Value.Error);
+        Assert.Equal("The local model runtime is not available.", status.Value.Error);
 
         var reload = await new ReloadProxyHandler(factory, proxy, new AuthorizationService())
             .HandleAsync(new ReloadProxyCommand(actor, projectId), TestContext.Current.CancellationToken);
         Assert.False(reload.Success);
-        Assert.Equal("llama-swap supervisor is not running.", reload.Error);
+        Assert.Equal("The local model runtime is not available.", reload.Error);
 
         var unload = await new UnloadProxyHandler(factory, proxy, new AuthorizationService())
             .HandleAsync(new UnloadProxyCommand(actor, projectId), TestContext.Current.CancellationToken);
         Assert.False(unload.Success);
-        Assert.Equal("llama-swap supervisor is not running.", unload.Error);
+        Assert.Equal("The local model runtime is not available.", unload.Error);
     }
 }

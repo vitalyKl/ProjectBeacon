@@ -4,7 +4,7 @@ using ProjectBeacon.Cli.Client;
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
-/// Runs <c>llama-server</c> directly for one model spec (no external <c>llama-swap</c>). The
+/// Runs <c>llama-server</c> directly for one model spec. The
 /// executable + arguments come from the spec's prebuilt <c>cmd</c>, so this is a thin
 /// process wrapper plus a health check plus crash-recovery supervision.
 /// </summary>

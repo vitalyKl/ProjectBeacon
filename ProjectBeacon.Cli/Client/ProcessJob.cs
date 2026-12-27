@@ -5,7 +5,7 @@ namespace ProjectBeacon.Cli.Client;
 
 /// <summary>
 /// Assigns every process the client starts to a Windows job with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, so a closed
-/// console window, a crash, or any other hard exit kills the serve and llama-swap trees at the kernel level.
+/// console window, a crash, or any other hard exit kills the serve trees at the kernel level.
 /// Without this an orphaned serve keeps holding the client port and breaks the next client run with 401s.
 /// </summary>
 internal static class ProcessJob

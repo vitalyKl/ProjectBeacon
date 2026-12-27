@@ -7,7 +7,7 @@ using Application.Persistence;
 using Application.Runtime;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
-/// Serves llama-swap status and controls only on an online workstation explicitly attached to the current project.
+/// Serves local model runtime status and controls only on an online workstation explicitly attached to the current project.
 /// </summary>
 public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
 {
@@ -31,7 +31,7 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         if (resolution.Device is null)
             return new LlamaSwapStatusDto(false, false, null, null, null, resolution.Error);
         var parsed = ParseProbe(resolution.Device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
-            "Connected project runtime has not reported llama-swap status.");
+            "Connected project runtime has not reported model runtime status.");
         return parsed with { DeviceName = resolution.Device.Name };
     }
 

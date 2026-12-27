@@ -56,7 +56,7 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
                 {
                     var synced = await _llamaSync.TrySyncAsync(settings, ct);
                     if (!synced)
-                        _state.Log("llama-swap sync deferred while model generations are active");
+                        _state.Log("model runtime sync deferred while model generations are active");
                     // Keep the last workspace where possible; native runtime readiness must not launch or switch model processes.
                     await _gate.TryTickAsync(_gate.RuntimeWorkingDirectory ?? settings.ProjectsRoot, ct);
                 }

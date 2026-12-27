@@ -1,6 +1,6 @@
 namespace ProjectBeacon.Application.Runtime;
 
-/// <summary>Name and state of one model loaded in llama-swap.</summary>
+/// <summary>Name and state of one model loaded in the local model runtime.</summary>
 public record LoadedModelStatus(string Name, string State);
 
 /// <summary>One GPU sample attached to a host-load reading.</summary>
@@ -18,7 +18,7 @@ public record HostLoadDto(
     GpuLoadDto? Gpu,
     DateTimeOffset? SampledAt);
 
-/// <summary>llama-swap availability, loaded models, and an optional host sample.</summary>
+/// <summary>Local model runtime availability, loaded models, and an optional host sample.</summary>
 public record LlamaSwapStatusDto(
     bool Available,
     bool Healthy,
@@ -30,7 +30,7 @@ public record LlamaSwapStatusDto(
     HostLoadDto? Host = null,
     string? DeviceName = null);
 
-/// <summary>Reads llama-swap status and asks it to reload or unload.</summary>
+/// <summary>Reads local model runtime status and asks it to reload or unload.</summary>
 public interface ILlamaSwapProxy
 {
     Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default);
@@ -63,14 +63,14 @@ public interface ILlamaSwapProxy
 public sealed class UnavailableLlamaSwapProxy : ILlamaSwapProxy
 {
     public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default)
-        => Task.FromResult(new LlamaSwapStatusDto(false, false, null, null, null, "llama-swap supervisor is not running."));
+        => Task.FromResult(new LlamaSwapStatusDto(false, false, null, null, null, "The local model runtime is not available."));
 
     public Task<bool> ReloadAsync(CancellationToken ct = default) => Task.FromResult(false);
 
     public Task<bool> UnloadAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
-/// <summary>One model entry used to build a llama-swap catalog.</summary>
+/// <summary>One model entry used to build the model catalog.</summary>
 public sealed record LlamaSwapModelBinding(
     string Name,
     string LaunchCommand,

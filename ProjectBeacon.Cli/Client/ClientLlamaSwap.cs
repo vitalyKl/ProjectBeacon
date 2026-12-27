@@ -16,7 +16,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     private string? _lastLoaded;
 
     public LlamaSwapStatusDto Status { get; private set; } =
-        new(false, false, null, null, null, "llama-swap is not started on this device.");
+        new(false, false, null, null, null, "The local model runtime is not started on this device.");
 
     public int Port => _port;
 

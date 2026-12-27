@@ -6,7 +6,7 @@ using Domain.Enums;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
-/// User whose online devices should reload llama-swap.
+/// User whose online devices should reload the local model runtime.
 /// </summary>
 public record NudgeModelsCommand(Guid UserId) : ICommand<Result>;
 /// <summary>

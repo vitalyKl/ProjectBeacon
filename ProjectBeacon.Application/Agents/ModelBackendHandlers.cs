@@ -529,7 +529,7 @@ public sealed class DeleteAgentTemplateHandler : ICommandHandler<DeleteAgentTemp
     }
 }
 /// <summary>
-/// Returns llama-swap status from the workstation proxy.
+/// Returns local model runtime status from the workstation proxy.
 /// </summary>
 public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusCommand, Result<LlamaSwapStatusDto>>
 {
@@ -544,7 +544,7 @@ public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusComman
     }
 }
 /// <summary>
-/// Asks the workstation proxy to reload llama-swap.
+/// Asks the workstation proxy to reload the local model runtime.
 /// </summary>
 public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Result<LlamaSwapStatusDto>>
 {
@@ -577,7 +577,7 @@ public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Res
     }
 }
 /// <summary>
-/// Asks the workstation proxy to unload llama-swap.
+/// Asks the workstation proxy to unload the local models.
 /// </summary>
 public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Result<LlamaSwapStatusDto>>
 {

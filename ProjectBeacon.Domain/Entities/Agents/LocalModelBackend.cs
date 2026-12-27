@@ -6,7 +6,7 @@ using ProjectBeacon.Domain.Enums;
 
 /// <summary>
 /// User-owned model launch spec. Not project-scoped.
-/// <see cref="Concurrent"/> places the backend in the llama-swap resident group. Invalid extra-flag JSON reads as empty.
+/// <see cref="Concurrent"/> marks the backend resident so it stays loaded alongside other models. Invalid extra-flag JSON reads as empty.
 /// </summary>
 public class LocalModelBackend : Entity
 {

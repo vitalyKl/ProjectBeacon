@@ -1,9 +1,8 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
-/// One locally-running inference model. The client-side swapper owns these directly instead of
-/// delegating to the external <c>llama-swap</c> binary. Implementations read the unified
-/// <see cref="RuntimeModelSpec"/>, never the raw YAML.
+/// One locally-running inference model. The client-side runtime owns these backends directly.
+/// Implementations read the unified <see cref="RuntimeModelSpec"/>, never the raw YAML.
 /// </summary>
 public interface IModelBackend : IDisposable
 {

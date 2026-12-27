@@ -283,14 +283,14 @@ public static class ClientTui
                 break;
             case ConsoleKey.R:
                 await daemon.ReloadLlamaAsync(ct);
-                AnsiConsole.MarkupLine("[green]llama-swap reload requested.[/]");
+                AnsiConsole.MarkupLine("[green]local model runtime reload requested.[/]");
                 await Task.Delay(400, ct);
                 break;
             case ConsoleKey.U:
                 try
                 {
                     await daemon.UnloadLlamaAsync(ct);
-                    AnsiConsole.MarkupLine("[green]llama-swap unload requested.[/]");
+                    AnsiConsole.MarkupLine("[green]local model runtime unload requested.[/]");
                 }
                 catch (Exception ex)
                 {
@@ -490,7 +490,7 @@ public static class ClientTui
         grid.AddRow("Command", s.LastCommand is null
             ? "[grey]none[/]"
             : $"{Markup.Escape(s.LastCommand)} {(s.LastCommandOk ? "[green]ok[/]" : "[red]failed[/]")} {s.LastCommandAt:HH:mm:ss}");
-        grid.AddRow("llama-swap", llamaText);
+        grid.AddRow("Model runtime", llamaText);
         if (s.Host is { } host)
         {
             var cpu = host.CpuPercent is { } c ? $"CPU {c:0}%" : "CPU -";
