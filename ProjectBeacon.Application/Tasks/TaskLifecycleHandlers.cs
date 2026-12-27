@@ -332,7 +332,7 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                         "A Pipeline agent command is still running on the workstation. Wait for its stop acknowledgement or command recovery before deleting the task.",
                         ErrorKind.Conflict);
 
-                if (await db.ChatSessions.IgnoreQueryFilters().AnyAsync(
+                if (await db.ChatSessions.AnyAsync(
                     chat => chat.ProjectId == task.ProjectId
                         && chat.TaskId == task.Id
                         && chat.Status == ChatSessionStatus.Streaming,
