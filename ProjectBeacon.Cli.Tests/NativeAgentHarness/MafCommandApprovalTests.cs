@@ -309,7 +309,8 @@ public sealed class MafCommandApprovalTests
             var answerText = askUserCall.GetProperty("result").GetString() ?? "{}";
             using var answer = JsonDocument.Parse(answerText);
             var selectedTarget = answer.RootElement.GetProperty("target").GetString();
-            Assert.Contains(selectedTarget, new[] { "api", "web" },
+            Assert.True(
+                new[] { "api", "web" }.Contains(selectedTarget, StringComparer.Ordinal),
                 "The tool batch must carry the form answer back to the model. Batch result: " + provider.LastToolResult);
             Assert.Empty(await runtime.ListPendingFormsAsync(session, CancellationToken.None));
         }
