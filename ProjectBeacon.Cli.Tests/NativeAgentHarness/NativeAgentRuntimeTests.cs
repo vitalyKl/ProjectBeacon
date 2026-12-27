@@ -134,6 +134,7 @@ public sealed class NativeAgentRuntimeTests
         try
         {
             var session = await runtime.CreateSessionAsync("ask user round trip", CancellationToken.None);
+            var waitTransitions = new List<bool>();
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test",
                 "ephemeral-token",
@@ -152,7 +153,11 @@ public sealed class NativeAgentRuntimeTests
                 "Ask me which target to implement, then continue.",
                 "beacon-local/test-model",
                 CancellationToken.None,
-                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization,
+                    ChatTurnUserWaitStateChanged = waiting => waitTransitions.Add(waiting)
+                });
 
             var capabilities = (IAgentRuntimeCapabilities)runtime;
             IReadOnlyList<AgentRuntimeForm> forms = [];
@@ -184,6 +189,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal(1, provider.FinalRequests);
             Assert.Contains("\"target\":\"api\"", provider.LastToolResult, StringComparison.Ordinal);
             Assert.Empty(await capabilities.ListPendingFormsAsync(session, CancellationToken.None));
+            Assert.Equal(new[] { true, false }, waitTransitions);
         }
         finally
         {
