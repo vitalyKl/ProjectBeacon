@@ -34,6 +34,26 @@ public sealed class ChatTurnTimeBudgetTests
     }
 
     [Fact]
+    public void HasRemainingExpiresAtExactActiveTimeBoundaryAndExcludesPausedTime()
+    {
+        var clock = new ManualTimeProvider();
+        var budget = new ChatTurnTimeBudget(TimeSpan.FromSeconds(10), clock);
+
+        clock.Advance(TimeSpan.FromMilliseconds(9_999));
+        Assert.True(budget.HasRemaining);
+        Assert.Equal(1, budget.GetRemainingSeconds());
+
+        budget.SetPaused(true);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.True(budget.HasRemaining);
+
+        budget.SetPaused(false);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.False(budget.HasRemaining);
+        Assert.Equal(0, budget.GetRemainingSeconds());
+    }
+
+    [Fact]
     public void ConstructorRejectsNonPositiveBudgets()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
