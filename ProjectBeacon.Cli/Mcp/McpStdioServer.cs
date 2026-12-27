@@ -381,7 +381,7 @@ public static partial class McpStdioServer
             return null;
 
         var (ok, _, body) = await api.GetPipelineForAuthorizationAsync(taskId.Value);
-        if (!ok)
+        if (!ok || (isTaskBoundChat && !HasSubtasksArray(body)))
             return "pipeline scope could not be loaded.";
 
         Guid? explicitId = null;
