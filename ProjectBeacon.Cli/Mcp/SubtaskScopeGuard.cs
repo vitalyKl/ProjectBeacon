@@ -62,6 +62,12 @@ public static class SubtaskScopeGuard
             if (tool is null)
                 continue;
             var name = tool["name"]?.GetValue<string>();
+            // version_check reads every configured version source itself and has no path
+            // argument that can be constrained by the model. Hide it whenever this subtask
+            // has path limits; direct calls are rejected by Reject/UsesPath below as well.
+            if (active is { Paths.Count: > 0 }
+                && string.Equals(name, McpToolNames.VersionCheck, StringComparison.OrdinalIgnoreCase))
+                continue;
             if (active is null || active.Value.Tools.Count == 0
                 || (name is not null && ToolAllowed(active.Value.Tools, name)))
                 filtered.Add(tool.DeepClone());
