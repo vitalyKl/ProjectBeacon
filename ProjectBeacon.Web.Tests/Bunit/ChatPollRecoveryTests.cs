@@ -166,6 +166,48 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatPage_UpdatesSelectedTaskBoundSessionWhenQueryChangesOnTheSameRoute()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var project = DbContext.Projects.Single(item => item.Name == "TestProject");
+        var secondTask = Domain.Entities.Tasks.TaskItem.Create("Task Two", project.Id);
+        DbContext.Tasks.Add(secondTask);
+        await DbContext.SaveChangesAsync();
+
+        await SeedSessionAsync("Task One conversation", "task-one-marker", firstTask.Id);
+        await SeedSessionAsync("Task Two conversation", "task-two-marker", secondTask.Id);
+        AuthAsSeededUser();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?taskId={firstTask.Id:D}");
+        var cut = Bunit.Render<Chat>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Contains("task-one-marker", cut.Find(".beacon-chat-pane").TextContent);
+                Assert.Contains("Task One conversation",
+                    cut.Find(".beacon-session-item.beacon-session-active").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+
+        // This is the same /chat route and component instance; only the query changes.
+        navigation.NavigateTo($"/chat?taskId={secondTask.Id:D}");
+        cut.WaitForAssertion(
+            () =>
+            {
+                var pane = cut.Find(".beacon-chat-pane").TextContent;
+                Assert.Contains("Task Two", pane);
+                Assert.Contains("Task Two conversation",
+                    cut.Find(".beacon-session-item.beacon-session-active").TextContent);
+                Assert.DoesNotContain("task-one-marker", pane);
+                Assert.Contains("task-two-marker", pane);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task ChatDock_PollSurvivesTransientFailure()
     {
         await SeedSessionAsync("Session One", null);
@@ -302,12 +344,12 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             "TestAuth");
     }
 
-    private async Task<Guid> SeedSessionAsync(string title, string? partBody)
+    private async Task<Guid> SeedSessionAsync(string title, string? partBody, Guid? taskId = null)
     {
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
         var userId = DbContext.Users.Single(user => user.Login == "tester").Id;
         var deviceId = DbContext.DaemonDevices.Single(device => device.UserId == userId).Id;
-        var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp");
+        var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp", taskId);
         DbContext.ChatSessions.Add(session);
         if (partBody is not null)
             DbContext.ChatParts.Add(ChatPart.Create(session.Id, project.Id, "assistant", "text", partBody, 0));
