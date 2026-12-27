@@ -597,6 +597,50 @@ public sealed class ChatHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task SendChatPrompt_KeepsHistoricalTaskBindingAndRejectsDeletedTask()
+    {
+        var (projectId, userId, _, deviceId, _) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        Guid taskId;
+        Guid sessionId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var task = TaskItem.Create("Deleted bound task", projectId);
+            _db.Tasks.Add(task);
+            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\\work", task.Id);
+            session.SetExternalSessionId("oc_deleted_bound_task");
+            _db.ChatSessions.Add(session);
+            await _db.SaveChangesAsync(ct);
+            taskId = task.Id;
+            sessionId = session.Id;
+
+            _db.Tasks.Remove(task);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(sessionId, userId, "continue after task deletion", null)), ct);
+
+        Assert.False(sent.Success);
+        Assert.Equal(ErrorKind.NotFound, sent.Kind);
+        Assert.Contains("task bound to this chat is no longer available", sent.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persistedTaskId = await check.ChatSessions
+            .Where(session => session.Id == sessionId)
+            .Select(session => session.TaskId)
+            .SingleAsync(ct);
+        Assert.Equal(taskId, persistedTaskId);
+        Assert.Empty(await check.WorkstationCommands
+            .Where(command => command.ProjectId == projectId && command.Kind == WorkstationCommandKind.ChatPrompt)
+            .ToListAsync(ct));
+    }
+
+    [Fact]
     public async Task SendChatPrompt_RejectsSessionWhenRuntimeRootHasChanged()
     {
         var (projectId, userId, _, deviceId, sessionId) = await SeedSendableAsync();
