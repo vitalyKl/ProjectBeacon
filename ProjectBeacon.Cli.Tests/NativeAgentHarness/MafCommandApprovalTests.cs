@@ -156,7 +156,8 @@ public sealed class MafCommandApprovalTests
                 project,
                 DateTime.UtcNow.AddMinutes(2),
                 ProjectRoot: project,
-                IsolatedWorkspace: true);
+                IsolatedWorkspace: true,
+                IsInteractiveChat: true);
 
             await runtime.SendPromptAsync(
                 session,
