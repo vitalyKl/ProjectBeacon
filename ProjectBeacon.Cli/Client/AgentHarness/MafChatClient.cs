@@ -505,24 +505,36 @@ internal sealed class MafChatClient : IChatClient
         return serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
     }
 
+    /// <summary>
+    /// Stops provider requests owned by this client even when the MAF consumer does not
+    /// forward the runtime's cancellation token to its active response enumerator.
+    /// </summary>
+    internal void CancelActiveRequests()
+    {
+        try
+        {
+            _turnCancellationSource.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Request cleanup can race client disposal.
+        }
+        catch (AggregateException ex)
+        {
+            // Cancellation callbacks are best-effort; one faulty callback must not prevent
+            // the remaining callbacks from stopping their provider requests.
+            _diagnosticLog?.Invoke($"MAF provider cancellation callback failed: {ex.GetBaseException().Message}");
+        }
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
         // Stop any provider request still owned by this client.
-        try
-        {
-            _turnCancellationSource.Cancel();
-        }
-        catch (AggregateException)
-        {
-            // Provider cancellation callbacks must not make client disposal fail.
-        }
-        finally
-        {
-            _turnCancellationSource.Dispose();
-        }
+        CancelActiveRequests();
+        _turnCancellationSource.Dispose();
     }
 
     private ChatProviderRequest BuildRequest(IEnumerable<ChatMessage> messages, ChatOptions? options)
