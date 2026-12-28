@@ -425,7 +425,7 @@ public class AbortChatHandler : ICommandHandler<AbortChatCommand, Result<ChatSes
         // and the Aborted state is persisted, so the control queue cannot observe Abort
         // before a reply that already won the race.
         await using var interactionLock = await ChatSessionInteractionLock.AcquireAsync(
-            db, command.Request.SessionId, ct);
+            _dbFactory, command.Request.SessionId, ct);
         var session = await ChatSessionAccess.FindForUserAsync(
             db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
@@ -526,7 +526,7 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         // Abort takes the same lock, making the winner's state and queue order consistent
         // across API instances rather than only within one process.
         await using var interactionLock = await ChatSessionInteractionLock.AcquireAsync(
-            db, command.Request.SessionId, ct);
+            _dbFactory, command.Request.SessionId, ct);
         var session = await ChatSessionAccess.FindForUserAsync(
             db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
