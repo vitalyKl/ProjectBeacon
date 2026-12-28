@@ -44,6 +44,16 @@ public static class WorkstationBrowse
             full = resolved.Value!;
         }
 
+        // A file path (an engine exe pasted from the launch command, say) browses as its
+        // containing directory so the picker shows the folder and the file list instead of
+        // failing on a path that is not a directory.
+        if (File.Exists(full))
+        {
+            var containingDirectory = Path.GetDirectoryName(full);
+            if (containingDirectory is not null)
+                full = containingDirectory;
+        }
+
         if (!Directory.Exists(full))
             return Result.Failure<string>($"directory not found: {full}");
 

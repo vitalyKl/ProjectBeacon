@@ -51,6 +51,59 @@ public sealed class VramEstimateTests
     }
 
     [Fact]
+    public void FromSpec_BasaltExpertPlacement_StandsDown()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "beacon-vram-" + Guid.NewGuid().ToString("N") + ".basalt");
+        try
+        {
+            File.WriteAllBytes(path, new byte[5 * 1024 * 1024]);
+            var spec = new RuntimeModelSpec(
+                "qwen4", "basalt serve", 262144, 300,
+                ["--model", path, "--expert-cache", "auto", "--expert-profile", "q.prof"],
+                Engine: RuntimeEngine.Basalt);
+            Assert.Equal(0, VramEstimate.FromSpec(spec));
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
+    public void FromSpec_BasaltMmapExpertsInLaunchCommand_StandsDown()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "beacon-vram-" + Guid.NewGuid().ToString("N") + ".basalt");
+        try
+        {
+            File.WriteAllBytes(path, new byte[5 * 1024 * 1024]);
+            var spec = new RuntimeModelSpec(
+                "qwen4", $"basalt serve --mmap-experts --model \"{path}\"", 262144, 300, [],
+                Engine: RuntimeEngine.Basalt);
+            Assert.Equal(0, VramEstimate.FromSpec(spec));
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
+    public void FromSpec_NonBasaltExpertFlag_KeepsPackSize()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "beacon-vram-" + Guid.NewGuid().ToString("N") + ".gguf");
+        try
+        {
+            File.WriteAllBytes(path, new byte[5 * 1024 * 1024]);
+            var spec = new RuntimeModelSpec("qwen", $"llama-server -m \"{path}\" --expert-cache auto", 4096, 300, []);
+            Assert.Equal(5, VramEstimate.FromSpec(spec));
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
     public void ParseProcessMb_SumsMatchingPid()
     {
         var text = "12, 400\n99, 10\n12, 112\n";

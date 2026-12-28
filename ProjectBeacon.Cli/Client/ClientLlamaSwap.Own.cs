@@ -228,7 +228,12 @@ public sealed partial class ClientLlamaSwap
 
             var cost = backend is not null ? Footprint(backend, spec) : VramEstimate.FromSpec(spec);
             if (!await TryAdmitAsync(ReservedExcept(name) + cost, ct))
+            {
+                // A silent skip would look like the model simply never starts; chat would only
+                // see "not loaded and ready" with no hint that VRAM admission refused it.
+                Log?.Invoke($"{name}: start deferred, VRAM admission failed for the {cost} MiB estimate.");
                 continue;
+            }
 
             if (backend is null)
             {

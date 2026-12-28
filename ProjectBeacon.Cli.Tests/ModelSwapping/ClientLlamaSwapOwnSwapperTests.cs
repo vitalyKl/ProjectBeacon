@@ -159,6 +159,24 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     }
 
     [Fact]
+    public async Task TickOwn_VramAdmissionRefusal_LogsDeferral()
+    {
+        var yaml = LlamaSwapConfigGenerator.Generate([
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+
+        var logs = new List<string>();
+        var ll = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+            VramChecker = new FixedVram(1),
+            Log = logs.Add
+        };
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+
+        Assert.Contains(logs, line => line.Contains("qwen") && line.Contains("start deferred"));
+    }
+
+    [Fact]
     public async Task TickOwn_ModelResidencyFlagSelectsSharedQueueOrResidentPort()
     {
         var yaml = LlamaSwapConfigGenerator.Generate([
