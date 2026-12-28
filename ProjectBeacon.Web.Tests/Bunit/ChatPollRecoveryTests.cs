@@ -98,16 +98,16 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                     button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
                 Assert.NotEmpty(cut.FindAll(".mud-alert"));
-
-                await cut.InvokeAsync(() => cut.FindAll(".beacon-chat-dock button").Single(button =>
-                    button.TextContent.Contains(localizer["ChatOpenFull"].Value, StringComparison.Ordinal))
-                    .Click(new MouseEventArgs()));
-                var fullChatUri = navigation.ToAbsoluteUri(navigation.Uri);
-                Assert.Equal("/chat", fullChatUri.AbsolutePath);
-                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(fullChatUri.Query);
-                Assert.Equal(missingTaskId.ToString("D"), query["taskId"].ToString());
             },
             TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() => cut.FindAll(".beacon-chat-dock button").Single(button =>
+            button.TextContent.Contains(localizer["ChatOpenFull"].Value, StringComparison.Ordinal))
+            .Click(new MouseEventArgs()));
+        var fullChatUri = navigation.ToAbsoluteUri(navigation.Uri);
+        Assert.Equal("/chat", fullChatUri.AbsolutePath);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(fullChatUri.Query);
+        Assert.Equal(missingTaskId.ToString("D"), query["taskId"].ToString());
     }
 
     [Fact]
