@@ -117,8 +117,16 @@ public sealed class DaemonChatSessionConcurrencyTests
                 return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(false, null, null, "baseline:" + sessionId));
 
             var call = _statusCalls.AddOrUpdate(sessionId, 1, (_, previous) => previous + 1);
-            var messageId = call == 1 ? "baseline:" + sessionId : "final:" + sessionId;
-            return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(true, "stop", null, messageId));
+            if (sessionId == "native-session-1" && call == 1)
+            {
+                // A form reply can arrive before the runtime has resumed its tool continuation.
+                // Expose the resumed-but-not-ended state before the final terminal status.
+                return Task.FromResult<AgentTurnStatus?>(
+                    new AgentTurnStatus(false, null, null, "resumed:" + sessionId));
+            }
+
+            return Task.FromResult<AgentTurnStatus?>(
+                new AgentTurnStatus(true, "stop", null, "final:" + sessionId));
         }
 
         public Task AbortAsync(string sessionId, CancellationToken ct) => Task.CompletedTask;
