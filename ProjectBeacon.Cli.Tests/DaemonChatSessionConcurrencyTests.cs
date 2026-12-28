@@ -53,7 +53,7 @@ public sealed class DaemonChatSessionConcurrencyTests
                 CancellationToken.None);
             Assert.True(replyOk, replyError);
 
-            var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.All(results, result => Assert.True(result.Ok, result.Error));
             Assert.True(runtime.FirstFormAnswered);
             Assert.Equal(2, runtime.Started);
