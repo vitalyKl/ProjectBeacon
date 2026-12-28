@@ -56,7 +56,7 @@ public static class WorkstationCommandCatalog
         var descriptors = new[]
         {
             Device(WorkstationCommandKind.Probe, "device.probe", "Check workstation connectivity and environment.", OperationRetrySemantics.ReadOnly, "{}"),
-            Device(WorkstationCommandKind.ListDir, "workspace.list-directory", "List a directory inside the configured workspace.", OperationRetrySemantics.ReadOnly, "{path:string}"),
+            Device(WorkstationCommandKind.ListDir, "workspace.list-directory", "List one directory level inside a configured root, or unrooted (rootKind \"any\") for the model-add flow.", OperationRetrySemantics.ReadOnly, "{path:string,rootKind:string}"),
             Device(WorkstationCommandKind.Install, "device.install-tool", "Install a supported workstation tool.", OperationRetrySemantics.GuardedMutation, "{tool:string}"),
             Project(WorkstationCommandKind.InitProject, "workspace.initialize", "Initialize project-local development configuration.", OperationRetrySemantics.Idempotent, "{projectId:guid}"),
             Device(WorkstationCommandKind.RetiredAgentConfigApply, "legacy.agent-config.apply", "Retired legacy external-agent configuration command.", OperationRetrySemantics.Reconciliation, "{}", enabled: false),

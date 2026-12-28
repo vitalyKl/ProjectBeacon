@@ -849,6 +849,15 @@
 <data name="LaunchCommandHint" xml:space="preserve">
     <value>用于启动模型后端的命令行。</value>
   </data>
+<data name="EngineFolder" xml:space="preserve">
+    <value>引擎文件夹</value>
+  </data>
+<data name="EngineFolderHint" xml:space="preserve">
+    <value>在工作站中选择引擎可执行文件或其文件夹；启动命令的其余部分将保留。</value>
+  </data>
+<data name="Files" xml:space="preserve">
+    <value>文件</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>上下文大小</value>
   </data>

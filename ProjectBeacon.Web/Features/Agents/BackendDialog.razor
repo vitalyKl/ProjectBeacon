@@ -73,6 +73,18 @@
             @if (_type.IsLocalEngine())
             {
                 <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
+                @* The picker browses the workstation itself (rootKind "any"): engine installs
+                   usually live outside the configured model/project roots, and the enqueue
+                   handler only accepts device commands for the requester's own device. *@
+                <div class="mt-2">
+                    <FolderPicker DeviceId="DeviceId" UserId="UserId" RootKind="any" AllowFiles="true"
+                                  Path="@_enginePath" PathChanged="OnEnginePicked" Label="@L["EngineFolder"]" />
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["EngineFolderHint"]</MudText>
+                    @if (DeviceId is null)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["DeviceRequiredForBrowse"]</MudText>
+                    }
+                </div>
             }
             else
             {
@@ -107,6 +119,7 @@
     private string _name = string.Empty;
     private ModelBackendType _type = ModelBackendType.LlamaCpp;
     private string _launchCommand = string.Empty;
+    private string _enginePath = string.Empty;
     private int _contextSize = 4096;
     private int _ttl = 300;
     private bool _concurrent;
@@ -147,6 +160,9 @@
             _extraFlags = string.Join(", ", backend.ExtraFlags);
             _connectionId = backend.ConnectionId;
         }
+        var exeToken = FirstExeToken(_launchCommand);
+        if (exeToken is { } token && (token.Contains('/') || token.Contains('\\')))
+            _enginePath = token;
         if (UserId != Guid.Empty)
         {
             var listed = await ListConnections.HandleAsync(new ListAgentProviderConnectionsCommand(UserId));
@@ -188,10 +204,78 @@
 
     private void OnTypeChanged(ModelBackendType type) => _type = type;
 
+    private void OnEnginePicked(string picked)
+    {
+        _enginePath = picked;
+        var extension = Path.GetExtension(picked);
+        var exe = extension is ".exe" or ".cmd" or ".bat" or ".ps1" or ".sh"
+            ? picked
+            : JoinDirectory(picked, DefaultExeName);
+        _launchCommand = ReplaceExeToken(_launchCommand, exe);
+    }
+
+    private string DefaultExeName => _type switch
+    {
+        ModelBackendType.Basalt => "basalt.exe",
+        ModelBackendType.Strata => "strata.cmd",
+        _ => "llama-server.exe"
+    };
+
+    private static string JoinDirectory(string directory, string name)
+    {
+        var separator = directory.Contains('\\') ? "\\" : "/";
+        return directory.TrimEnd('\\', '/') + separator + name;
+    }
+
+    private string ReplaceExeToken(string command, string exe)
+    {
+        var quoted = exe.Contains(' ') ? $"\"{exe}\"" : exe;
+        if (string.IsNullOrWhiteSpace(command))
+            return _type switch
+            {
+                ModelBackendType.Basalt => quoted + " serve",
+                ModelBackendType.Strata => quoted + " launch",
+                _ => quoted
+            };
+        var trimmed = command.TrimStart();
+        var leading = command.Length - trimmed.Length;
+        int end;
+        if (trimmed.StartsWith('"'))
+        {
+            var close = trimmed.IndexOf('"', 1);
+            end = close < 0 ? trimmed.Length : close + 1;
+        }
+        else
+        {
+            var space = trimmed.IndexOfAny([' ', '\t']);
+            end = space < 0 ? trimmed.Length : space;
+        }
+        return quoted + command[(leading + end)..];
+    }
+
+    private static string? FirstExeToken(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+            return null;
+        var trimmed = command.TrimStart();
+        if (trimmed.StartsWith('"'))
+        {
+            var close = trimmed.IndexOf('"', 1);
+            return close < 0 ? null : trimmed[1..close];
+        }
+        var space = trimmed.IndexOfAny([' ', '\t']);
+        var token = space < 0 ? trimmed : trimmed[..space];
+        return token.Length == 0 ? null : token;
+    }
+
     private void OnGgufChanged(string path)
     {
         _gguf = path;
-        _launchCommand = $"llama-server -m \"{path}\" --port ${{PORT}}";
+        var exeToken = FirstExeToken(_launchCommand);
+        var exe = exeToken is { } token && (token.Contains('/') || token.Contains('\\'))
+            ? $"\"{token}\""
+            : "llama-server";
+        _launchCommand = $"{exe} -m \"{path}\" --port ${{PORT}}";
         if (string.IsNullOrWhiteSpace(_name))
             _name = System.IO.Path.GetFileNameWithoutExtension(path);
     }

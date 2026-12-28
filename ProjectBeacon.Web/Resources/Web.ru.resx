@@ -876,6 +876,15 @@
 <data name="LaunchCommandHint" xml:space="preserve">
     <value>Командная строка, которой запускается бэкенд модели.</value>
   </data>
+<data name="EngineFolder" xml:space="preserve">
+    <value>Папка движка</value>
+  </data>
+<data name="EngineFolderHint" xml:space="preserve">
+    <value>Выберите исполняемый файл движка или его папку на рабочей станции; остальная часть командной строки сохранится.</value>
+  </data>
+<data name="Files" xml:space="preserve">
+    <value>Файлы</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>Размер контекста</value>
   </data>

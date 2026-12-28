@@ -937,6 +937,15 @@
 <data name="LaunchCommandHint" xml:space="preserve">
     <value>Command line used to start the model backend.</value>
   </data>
+<data name="EngineFolder" xml:space="preserve">
+    <value>Engine folder</value>
+  </data>
+<data name="EngineFolderHint" xml:space="preserve">
+    <value>Pick the engine executable or its folder on the workstation; the rest of the launch command is kept.</value>
+  </data>
+<data name="Files" xml:space="preserve">
+    <value>Files</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>Context size</value>
   </data>

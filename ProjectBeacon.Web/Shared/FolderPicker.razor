@@ -28,6 +28,16 @@
                 <MudListItem T="string" OnClick="() => BrowseTo(entry.Path)" Disabled="_busy">@entry.Name</MudListItem>
             }
         </MudList>
+        @if (AllowFiles && _listing.Entries.Any(e => !e.IsDirectory))
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@L["Files"]</MudText>
+            <MudList T="string" Dense="true">
+                @foreach (var entry in _listing.Entries.Where(e => !e.IsDirectory))
+                {
+                    <MudListItem T="string" OnClick="() => SelectFile(entry.Path)" Disabled="_busy">@entry.Name</MudListItem>
+                }
+            </MudList>
+        }
     </MudPaper>
 }
 @if (!string.IsNullOrEmpty(_phase))
@@ -47,6 +57,8 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Label { get; set; }
     [Parameter] public string RootKind { get; set; } = "projects";
+    /// <summary>Also list files and let the caller pick one; folders keep navigating on click.</summary>
+    [Parameter] public bool AllowFiles { get; set; }
 
     private bool _busy;
     private string? _error;
@@ -67,6 +79,8 @@
             return;
         await PathChanged.InvokeAsync(_listing.Path);
     }
+
+    private Task SelectFile(string path) => PathChanged.InvokeAsync(path);
 
     private async Task BrowseTo(string? path)
     {

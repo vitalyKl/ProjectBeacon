@@ -474,6 +474,41 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_ListDir_RootKindAny_ListsOutsideConfiguredRoots()
+    {
+        using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+        };
+        var settings = new WorkstationSettings { ProjectsRoot = _dir, ModelsRoot = _dir };
+        await using var daemon = new WorkstationDaemon(http, llama, () => settings);
+        var outside = Path.Combine(Path.GetTempPath(), "beacon-any-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            var listed = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Kind = WorkstationCommandKind.ListDir,
+                PayloadJson = JsonSerializer.Serialize(new { path = outside, rootKind = "any" })
+            }, CancellationToken.None);
+            Assert.True(listed.Ok, listed.Error);
+
+            // Without rootKind the configured roots still apply: the same path must escape.
+            var rooted = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Kind = WorkstationCommandKind.ListDir,
+                PayloadJson = JsonSerializer.Serialize(new { path = outside })
+            }, CancellationToken.None);
+            Assert.False(rooted.Ok);
+        }
+        finally
+        {
+            try { Directory.Delete(outside, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task LlamaSync_ConcurrentSyncs_Serialize()
     {
         var handler = new RouteHandler

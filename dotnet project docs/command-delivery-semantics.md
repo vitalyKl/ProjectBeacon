@@ -52,7 +52,7 @@ All 28 `WorkstationCommandKind` values, complete. The executable source of truth
 | Kind | Property | Retryable | ReconcileBacked | Rationale |
 |---|---|---|---|---|
 | `Probe` | Idempotent | yes | no | Read-only workstation/environment probe. |
-| `ListDir` | Idempotent | yes | no | Read-only one-level directory listing. |
+| `ListDir` | Idempotent | yes | no | Read-only one-level listing. Scoped by `rootKind` to the configured `projects`/`models` roots; the model-add flow may request the unrooted `"any"` scope on the owner's own device. |
 | `Install` | Idempotent | yes | no | Supported package installation converges when repeated. |
 | `InitProject` | Idempotent | yes | no | Project bootstrap operations are guarded merges/no-ops. |
 | `RetiredAgentConfigApply` | Idempotent (disabled) | yes | yes | Retired descriptor; cannot be newly enqueued. |

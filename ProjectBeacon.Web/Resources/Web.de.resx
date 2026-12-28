@@ -849,6 +849,15 @@
 <data name="LaunchCommandHint" xml:space="preserve">
     <value>Befehlszeile zum Starten des Modell-Backends.</value>
   </data>
+<data name="EngineFolder" xml:space="preserve">
+    <value>Engine-Ordner</value>
+  </data>
+<data name="EngineFolderHint" xml:space="preserve">
+    <value>Wählen Sie die Engine-Executable oder ihren Ordner auf der Workstation; der restliche Startbefehl bleibt erhalten.</value>
+  </data>
+<data name="Files" xml:space="preserve">
+    <value>Dateien</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>Kontextgröße</value>
   </data>

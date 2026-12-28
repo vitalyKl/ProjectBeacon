@@ -28,9 +28,16 @@ internal static class DaemonPayload
 
     public static string? ReadPath(string payload) => ReadString(payload, "path");
 
-    public static string BrowseRoot(WorkstationSettings settings, string payload)
+    /// <summary>
+    /// The browse root for a ListDir payload: "models" and "projects" map to the configured
+    /// roots; "any" returns null for the unrooted mode of the model-add flow, which the
+    /// enqueue handler only accepts for the requester's own device.
+    /// </summary>
+    public static string? BrowseRoot(WorkstationSettings settings, string payload)
     {
         var kind = ReadString(payload, "rootKind");
+        if (string.Equals(kind, "any", StringComparison.OrdinalIgnoreCase))
+            return null;
         var useModels = string.Equals(kind, "models", StringComparison.OrdinalIgnoreCase);
         return (useModels ? settings.ModelsRoot : settings.ProjectsRoot) ?? "";
     }

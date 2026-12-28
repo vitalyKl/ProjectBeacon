@@ -3,34 +3,75 @@ namespace ProjectBeacon.Cli.Client;
 using System.Text.Json;
 using ProjectBeacon.Application.Common;
 /// <summary>
-/// Lists one directory level or scans for gguf files. Both stay inside the given root and fail when the path escapes it.
+/// Lists one directory level or scans for gguf files. A rooted listing stays inside the given
+/// root and fails when the path escapes it; a null root is the unrooted mode used by the
+/// model-add flow on the user's own workstation (absolute paths only).
 /// </summary>
 public static class WorkstationBrowse
 {
-    public static Result<string> ListDir(string root, string? path)
+    public static Result<string> ListDir(string? root, string? path)
     {
-        var resolved = WorkspacePath.ResolveInRoot(root, path, relativeOnly: false);
-        if (!resolved.Success)
-            return Result.Failure<string>(resolved.Error ?? "missing root");
+        string full;
+        if (root is null)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path == ".")
+            {
+                full = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            }
+            else if (!WorkspacePath.IsRootedPortable(path))
+            {
+                return Result.Failure<string>("path must be absolute when browsing without a root.");
+            }
+            else
+            {
+                try
+                {
+                    full = Path.GetFullPath(path);
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    return Result.Failure<string>("malformed path");
+                }
+            }
+        }
+        else
+        {
+            var resolved = WorkspacePath.ResolveInRoot(root, path, relativeOnly: false);
+            if (!resolved.Success)
+                return Result.Failure<string>(resolved.Error ?? "missing root");
 
-        var full = resolved.Value!;
+            full = resolved.Value!;
+        }
+
         if (!Directory.Exists(full))
             return Result.Failure<string>($"directory not found: {full}");
 
         var parent = Directory.GetParent(full)?.FullName;
         var entries = new List<object>();
-        foreach (var dir in Directory.EnumerateDirectories(full).OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
+        try
         {
-            try
+            foreach (var dir in Directory.EnumerateDirectories(full).OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
             {
-                entries.Add(new { name = Path.GetFileName(dir), path = dir, isDirectory = true });
+                try
+                {
+                    entries.Add(new { name = Path.GetFileName(dir), path = dir, isDirectory = true });
+                }
+                catch (UnauthorizedAccessException) { }
             }
-            catch (UnauthorizedAccessException) { }
         }
-        foreach (var file in Directory.EnumerateFiles(full).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).Take(200))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
         {
-            entries.Add(new { name = Path.GetFileName(file), path = file, isDirectory = false });
+            foreach (var file in Directory.EnumerateFiles(full).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).Take(200))
+            {
+                try
+                {
+                    entries.Add(new { name = Path.GetFileName(file), path = file, isDirectory = false });
+                }
+                catch (UnauthorizedAccessException) { }
+            }
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return Result.Ok(JsonSerializer.Serialize(new { path = full, parent, entries }));
     }
 

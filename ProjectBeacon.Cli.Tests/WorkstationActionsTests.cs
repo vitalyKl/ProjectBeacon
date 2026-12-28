@@ -234,6 +234,55 @@ public sealed class WorkstationActionsTests : IDisposable
     }
 
     [Fact]
+    public void ListDir_Unrooted_AbsoluteOutsideConfiguredRoots_Allowed()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "beacon-unrooted-" + Guid.NewGuid().ToString("N"));
+        var child = Path.Combine(outside, "inner");
+        Directory.CreateDirectory(child);
+        try
+        {
+            var result = WorkstationBrowse.ListDir(null, outside);
+            Assert.True(result.Success, result.Error);
+            using var doc = JsonDocument.Parse(result.Value!);
+            Assert.Equal(Path.GetFullPath(outside), doc.RootElement.GetProperty("path").GetString());
+            Assert.Contains(doc.RootElement.GetProperty("entries").EnumerateArray(),
+                e => e.GetProperty("name").GetString() == "inner" && e.GetProperty("isDirectory").GetBoolean());
+        }
+        finally
+        {
+            try { Directory.Delete(outside, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void ListDir_Unrooted_RelativePath_Rejected()
+    {
+        var result = WorkstationBrowse.ListDir(null, "relative");
+        Assert.False(result.Success);
+        Assert.Contains("absolute", result.Error);
+    }
+
+    [Fact]
+    public void ListDir_Unrooted_EmptyPath_StartsAtUserProfile()
+    {
+        var result = WorkstationBrowse.ListDir(null, null);
+        Assert.True(result.Success, result.Error);
+        using var doc = JsonDocument.Parse(result.Value!);
+        Assert.Equal(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            doc.RootElement.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void ListDir_Unrooted_NonExistentDir_Fails()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "beacon-unrooted-missing-" + Guid.NewGuid().ToString("N"));
+        var result = WorkstationBrowse.ListDir(null, missing);
+        Assert.False(result.Success);
+        Assert.Contains("directory not found", result.Error);
+    }
+
+    [Fact]
     public void ScanGguf_MissingRoot_Fails()
     {
         var result = WorkstationBrowse.ScanGguf("", _dir);

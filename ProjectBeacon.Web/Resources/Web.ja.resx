@@ -849,6 +849,15 @@
 <data name="LaunchCommandHint" xml:space="preserve">
     <value>モデルバックエンドを起動するコマンドライン。</value>
   </data>
+<data name="EngineFolder" xml:space="preserve">
+    <value>エンジンフォルダー</value>
+  </data>
+<data name="EngineFolderHint" xml:space="preserve">
+    <value>ワークステーションでエンジン実行ファイルまたはそのフォルダーを選択します。起動コマンドの残りは保持されます。</value>
+  </data>
+<data name="Files" xml:space="preserve">
+    <value>ファイル</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>コンテキストサイズ</value>
   </data>
