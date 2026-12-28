@@ -239,7 +239,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var project = DbContext.Projects.Single(item => item.Name == "TestProject");
         var secondTask = Domain.Entities.Tasks.TaskItem.Create("Task Two", project.Id);
         DbContext.Tasks.Add(secondTask);
-        await DbContext.SaveChangesAsync();
+        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         await SeedSessionAsync("Task One conversation", "task-one-marker", firstTask.Id);
         await SeedSessionAsync("Task Two conversation", "task-two-marker", secondTask.Id);
