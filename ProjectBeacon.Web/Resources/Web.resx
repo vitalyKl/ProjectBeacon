@@ -3616,7 +3616,7 @@ No Beacon-hosted coding agent.</value>
     <value>The chat model runtime status is temporarily unavailable. Chat can continue, but model readiness may be out of date.</value>
   </data>
   <data name="ChatTaskContextUnavailable" xml:space="preserve">
-    <value>Could not load the task context for this chat. The conversation can continue without it.</value>
+    <value>The task for this chat could not be verified. Reload the task page before continuing.</value>
   </data>
   <data name="TaskLoadUnavailable" xml:space="preserve">
     <value>Could not load this task. The task details service is unavailable. Retry automatically while this page remains open. Diagnostic ID: {0}</value>
