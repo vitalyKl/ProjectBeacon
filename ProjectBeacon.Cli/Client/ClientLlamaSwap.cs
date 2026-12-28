@@ -58,6 +58,28 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     internal Action<string>? Log { get; set; }
     private IReadOnlyList<RuntimeModelSpec>? _ownLastSpecs;
     private string? _desiredSwapModel;
+    private readonly object _usageSync = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastUsed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _evicted = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Test seam for the idle-TTL and eviction clock.</summary>
+    internal Func<DateTimeOffset> UtcNow { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Records one use of a model for the idle TTL and the eviction priority. Touching a model
+    /// also clears its sticky eviction mark, so the next demand-driven tick reloads it.
+    /// </summary>
+    internal void TouchModel(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+        var key = name.Trim();
+        lock (_usageSync)
+        {
+            _lastUsed[key] = UtcNow();
+            _evicted.Remove(key);
+        }
+    }
 
     /// <summary>
     /// Drives the in-process runtime from structured model configuration. The YAML shape is
@@ -80,6 +102,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     {
         await StopOwnBackendsAsync(ct);
         _own.Clear();
+        lock (_usageSync) _evicted.Clear();
         if (_ownLastSpecs is null)
         {
             Status = new LlamaSwapStatusDto(false, false, null, null, null, null);
@@ -93,6 +116,12 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         await StopOwnBackendsAsync(ct);
         _own.Clear();
         _lastLoaded = null;
+        _desiredSwapModel = null;
+        lock (_usageSync)
+        {
+            _evicted.Clear();
+            _lastUsed.Clear();
+        }
         Status = new LlamaSwapStatusDto(false, false, null, null, null, null);
     }
 

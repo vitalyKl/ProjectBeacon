@@ -54,6 +54,7 @@ public sealed class RuntimeMetricsCollectorTests
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
 
+        ll.PreferSwapModel("qwen");
         await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Equal("qwen", ll.Status.LoadedModel);
@@ -74,7 +75,9 @@ public sealed class RuntimeMetricsCollectorTests
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
 
+        ll.PreferSwapModel("qwen");
         await ll.TickAsync(first, 8080, CancellationToken.None);
+        ll.PreferSwapModel("llama");
         await ll.TickAsync(second, 8080, CancellationToken.None);
 
         Assert.Equal("llama", ll.Status.LoadedModel);
@@ -96,6 +99,7 @@ public sealed class RuntimeMetricsCollectorTests
             Metrics = metrics,
         };
 
+        ll.PreferSwapModel("qwen");
         await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
@@ -117,6 +121,7 @@ public sealed class RuntimeMetricsCollectorTests
             Metrics = metrics,
         };
 
+        ll.PreferSwapModel("qwen");
         await ll.TickAsync(yaml, 8080, CancellationToken.None);
 
         Assert.Equal(1L, metrics.Wire()["runtime_start_failures_total"]);
@@ -139,6 +144,7 @@ public sealed class RuntimeMetricsCollectorTests
             Metrics = metrics,
         };
 
+        ll.PreferSwapModel("qwen");
         await ll.TickAsync(yaml, 8080, CancellationToken.None);
         Assert.Equal("failed", Assert.Single(metrics.RecentSwitches).Outcome);
 

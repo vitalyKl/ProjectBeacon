@@ -74,10 +74,17 @@ public sealed partial class ClientLlamaSwap
             ? $"http://127.0.0.1:{_port}/v1"
             : GetOwnModelBaseUrl(name);
 
-    private async Task<bool> TryAdmitAsync(long need, CancellationToken ct)
+    private enum AdmissionOutcome
+    {
+        Admitted,
+        CapacityShort,
+        ProbeFailed
+    }
+
+    private async Task<AdmissionOutcome> AdmitAsync(long need, CancellationToken ct)
     {
         if (need <= 0)
-            return true;
+            return AdmissionOutcome.Admitted;
         VramReading reading;
         try
         {
@@ -85,23 +92,14 @@ public sealed partial class ClientLlamaSwap
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Metrics?.RecordAdmissionRejected();
-            return false;
+            return AdmissionOutcome.ProbeFailed;
         }
 
         if (reading.QueryFailed)
-        {
-            Metrics?.RecordAdmissionRejected();
-            return false;
-        }
+            return AdmissionOutcome.ProbeFailed;
         if (reading.FreeMb < 0)
-            return true;
-        if (reading.FreeMb < need)
-        {
-            Metrics?.RecordAdmissionRejected();
-            return false;
-        }
-        return true;
+            return AdmissionOutcome.Admitted;
+        return reading.FreeMb >= need ? AdmissionOutcome.Admitted : AdmissionOutcome.CapacityShort;
     }
 
     private static long Footprint(IModelBackend backend, RuntimeModelSpec spec)
@@ -128,6 +126,94 @@ public sealed partial class ClientLlamaSwap
         return sum;
     }
 
+    private bool IsEvicted(string name)
+    {
+        lock (_usageSync)
+            return _evicted.Contains(name);
+    }
+
+    /// <summary>
+    /// Unloads a loaded model whose catalog idle TTL elapsed without a new demand or request.
+    /// TTL 0 keeps the loaded model (legacy semantics). An exclusive eviction also clears the
+    /// swap preference; a resident eviction stays sticky until the model is touched again.
+    /// </summary>
+    private async Task EvictIdleAsync(CancellationToken ct)
+    {
+        if (_ownLastSpecs is null)
+            return;
+        var now = UtcNow();
+        foreach (var (name, backend) in _own.ToList())
+        {
+            if (backend.State != BackendState.Ready)
+                continue;
+            var spec = _ownLastSpecs.FirstOrDefault(
+                m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (spec is null || spec.TtlSeconds <= 0)
+                continue;
+            DateTimeOffset last;
+            lock (_usageSync)
+            {
+                if (!_lastUsed.TryGetValue(name, out last))
+                    continue;
+            }
+            var idle = now - last;
+            if (idle < TimeSpan.FromSeconds(spec.TtlSeconds))
+                continue;
+            await EvictAsync(name, $"unloaded after {(int)idle.TotalSeconds}s idle (TTL {spec.TtlSeconds}s); the next request loads it again.", ct);
+        }
+    }
+
+    private async Task EvictAsync(string name, string reason, CancellationToken ct)
+    {
+        if (!_own.TryGetValue(name, out var backend))
+            return;
+        var stopWatch = Stopwatch.StartNew();
+        await backend.StopAsync(ct);
+        Metrics?.RecordStop(stopWatch.Elapsed.TotalMilliseconds);
+        backend.Dispose();
+        _own.Remove(name);
+        _coordinator.Unregister(name);
+        lock (_usageSync)
+        {
+            _evicted.Add(name);
+            if (string.Equals(_desiredSwapModel, name, StringComparison.OrdinalIgnoreCase))
+                _desiredSwapModel = null;
+        }
+        Log?.Invoke($"{name}: {reason}");
+    }
+
+    /// <summary>
+    /// Picks the least recently used loaded resident as an eviction candidate when a demanded
+    /// model cannot be admitted; a model that was never touched sorts oldest.
+    /// </summary>
+    private bool PickResidentVictim(string demanded, out string? victim)
+    {
+        victim = null;
+        var oldest = DateTimeOffset.MaxValue;
+        foreach (var backend in _own.Values)
+        {
+            if (string.Equals(backend.Name, demanded, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (backend.State is not (BackendState.Ready or BackendState.Starting))
+                continue;
+            var spec = _ownLastSpecs?.FirstOrDefault(
+                m => string.Equals(m.Name, backend.Name, StringComparison.OrdinalIgnoreCase));
+            if (spec?.Residency != ModelResidencyPolicy.Resident)
+                continue;
+            lock (_usageSync)
+            {
+                var last = _lastUsed.TryGetValue(backend.Name, out var touched) ? touched : DateTimeOffset.MinValue;
+                if (last < oldest)
+                {
+                    oldest = last;
+                    victim = backend.Name;
+                }
+            }
+        }
+
+        return victim is not null;
+    }
+
     private async Task StopOwnBackendsAsync(CancellationToken ct)
     {
         foreach (var backend in _own.Values)
@@ -139,8 +225,15 @@ public sealed partial class ClientLlamaSwap
         _coordinator.UnregisterAll();
     }
 
-    /// <summary>Remembers which swap-group model to keep resident; survives heartbeat ticks.</summary>
-    internal void PreferSwapModel(string? name) => _desiredSwapModel = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+    /// <summary>
+    /// Remembers which swap-group model to keep resident; survives heartbeat ticks. Naming a
+    /// model is a demand: it also refreshes the idle clock and clears a sticky eviction.
+    /// </summary>
+    internal void PreferSwapModel(string? name)
+    {
+        _desiredSwapModel = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        TouchModel(name);
+    }
 
     internal Task EnsureSwapModelAsync(string? name, CancellationToken ct)
     {
@@ -182,8 +275,16 @@ public sealed partial class ClientLlamaSwap
         if (port > 0)
             _port = port;
 
-        var swapSpec = specs.FirstOrDefault(s => s.Residency == ModelResidencyPolicy.Exclusive && string.Equals(s.Name, _desiredSwapModel, StringComparison.OrdinalIgnoreCase))
-            ?? specs.FirstOrDefault(s => s.Residency == ModelResidencyPolicy.Exclusive);
+        // Idle eviction runs before the desired set is computed: a TTL eviction clears the swap
+        // preference, and the tick must not immediately reload what it just unloaded.
+        await EvictIdleAsync(ct);
+
+        // Demand-driven slot: the exclusive model loads only when a real request named it.
+        // No demand means no load; an idle machine holds no model memory.
+        var swapSpec = _desiredSwapModel is null
+            ? null
+            : specs.FirstOrDefault(s => string.Equals(s.Name, _desiredSwapModel, StringComparison.OrdinalIgnoreCase)
+                                        && s.Residency != ModelResidencyPolicy.Resident);
 
         var desired = new Dictionary<string, (RuntimeModelSpec Spec, int Port)>(StringComparer.Ordinal);
         var residentIndex = 0;
@@ -191,10 +292,14 @@ public sealed partial class ClientLlamaSwap
         {
             if (spec.Residency == ModelResidencyPolicy.Resident)
             {
+                // An evicted resident keeps its port slot so the index mapping with
+                // GetOwnModelBaseUrl stays stable; it reloads on the next touch.
                 var p = ConcurrentPortBase + residentIndex++;
+                if (IsEvicted(spec.Name))
+                    continue;
                 desired[spec.Name] = (AssignPort(spec, p), p);
             }
-            else if (spec.Name == swapSpec?.Name)
+            else if (swapSpec is not null && spec.Name == swapSpec.Name)
                 desired[spec.Name] = (AssignPort(spec, _port), _port);
         }
 
@@ -227,10 +332,26 @@ public sealed partial class ClientLlamaSwap
             }
 
             var cost = backend is not null ? Footprint(backend, spec) : VramEstimate.FromSpec(spec);
-            if (!await TryAdmitAsync(ReservedExcept(name) + cost, ct))
+            var outcome = await AdmitAsync(ReservedExcept(name) + cost, ct);
+            if (outcome == AdmissionOutcome.CapacityShort)
+            {
+                // The named demand outranks idle residents: free the least recently used
+                // resident hold, one at a time, until the demanded model fits. A probe
+                // failure is not a capacity short and never evicts anything.
+                while (PickResidentVictim(name, out var victim))
+                {
+                    await EvictAsync(victim!, "VRAM pressure: the demanded model needs the memory a resident holds.", ct);
+                    outcome = await AdmitAsync(ReservedExcept(name) + cost, ct);
+                    if (outcome != AdmissionOutcome.CapacityShort)
+                        break;
+                }
+            }
+
+            if (outcome != AdmissionOutcome.Admitted)
             {
                 // A silent skip would look like the model simply never starts; chat would only
                 // see "not loaded and ready" with no hint that VRAM admission refused it.
+                Metrics?.RecordAdmissionRejected();
                 Log?.Invoke($"{name}: start deferred, VRAM admission failed for the {cost} MiB estimate.");
                 continue;
             }
@@ -249,6 +370,8 @@ public sealed partial class ClientLlamaSwap
                 Metrics?.RecordStart(startWatch.Elapsed.TotalMilliseconds);
                 if (backend.State == BackendState.Ready)
                 {
+                    // The idle clock starts at load completion; a request refreshes it via TouchModel.
+                    TouchModel(name);
                     _coordinator.TryActivate(name);
                     if (wasFaulted)
                         Metrics?.RecordRecovery();

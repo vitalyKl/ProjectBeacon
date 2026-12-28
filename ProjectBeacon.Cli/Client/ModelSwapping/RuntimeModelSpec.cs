@@ -58,8 +58,8 @@ public sealed record RuntimeModelSpec(
 {
     /// <summary>
     /// Maps a legacy catalog row: the concurrent flag meant the resident group and every other
-    /// row was swap-exclusive. TTL rows keep exclusive behavior until on-demand eviction is
-    /// wired; the ambiguity of the boolean is split into an explicit policy and count.
+    /// row was swap-exclusive. A nonzero TTL arms idle eviction for the row; the ambiguity of
+    /// the boolean is split into an explicit policy and count.
     /// </summary>
     public static RuntimeModelSpec FromLegacy(LlamaSwapModelSpec spec, RuntimeEngine engine = RuntimeEngine.LlamaCpp) => new(
         spec.Name,

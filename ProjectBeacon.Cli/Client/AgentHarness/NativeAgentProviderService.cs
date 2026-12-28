@@ -186,6 +186,9 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             }
             else
             {
+                // Every local request refreshes the idle clock: resident models never pass the
+                // swap-slot ensure below, and their TTL eviction must not fire mid-usage.
+                _llama.TouchModel(_resolved.Model);
                 await _llamaSync.RunModelRequestAsync(
                     () => _llama.GetModelResidency(_resolved.Model),
                     async () =>

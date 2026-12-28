@@ -114,6 +114,7 @@ public sealed class ClientDaemonTests : IDisposable
             SkipRealProcess = true,
         };
         var yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n";
+        llama.PreferSwapModel("qwen");
         await llama.TickAsync(yaml, 8080, CancellationToken.None);
         Assert.Equal(1, llama.StartCount);
         await llama.TickAsync(yaml, 8080, CancellationToken.None);
@@ -129,6 +130,7 @@ public sealed class ClientDaemonTests : IDisposable
         {
             PortHolderProbe = _ => 4242,
         };
+        llama.PreferSwapModel("qwen");
         await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 9999, CancellationToken.None);
         Assert.False(llama.Status.Healthy);
         Assert.Contains("4242", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
@@ -144,6 +146,7 @@ public sealed class ClientDaemonTests : IDisposable
             PortHolderProbe = _ => Interlocked.Increment(ref probes) == 1 ? 4242 : 0
         };
         var yaml = "models:\n  qwen:\n    cmd: \"beacon-test-missing-exe -m x.gguf\"\n";
+        llama.PreferSwapModel("qwen");
         await llama.TickAsync(yaml, 9999, CancellationToken.None);
         Assert.Contains("4242", llama.Status.Error ?? string.Empty);
 
@@ -361,6 +364,7 @@ public sealed class ClientDaemonTests : IDisposable
         {
             SkipRealProcess = true,
         };
+        llama.PreferSwapModel("qwen");
         await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
@@ -385,6 +389,7 @@ public sealed class ClientDaemonTests : IDisposable
         {
             SkipRealProcess = true,
         };
+        llama.PreferSwapModel("qwen");
         await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
@@ -529,6 +534,7 @@ public sealed class ClientDaemonTests : IDisposable
         var sync = new DaemonLlamaSync(deps, state);
         try
         {
+            llama.PreferSwapModel("qwen");
             var tasks = Enumerable.Range(0, 5).Select(_ => sync.SyncAsync(new WorkstationSettings(), CancellationToken.None)).ToArray();
             await Task.WhenAll(tasks);
         }
@@ -560,6 +566,7 @@ public sealed class ClientDaemonTests : IDisposable
         var sync = new DaemonLlamaSync(deps, state);
         try
         {
+            llama.PreferSwapModel("qwen");
             await sync.SyncNowAsync(CancellationToken.None);
             Assert.Equal(1, llama.StartCount);
             await sync.SyncNowAsync(CancellationToken.None);
@@ -612,6 +619,9 @@ public sealed class ClientDaemonTests : IDisposable
             Assert.True(llama.IsModelConcurrent("embed"));
             Assert.False(llama.IsModelConcurrent("qwen"));
             Assert.Equal("http://127.0.0.1:9000/v1", llama.GetOwnModelBaseUrl("embed"));
+            // The exclusive row waits for its first demand; the resident embed is already up.
+            Assert.DoesNotContain(llama.Status.LoadedModels!, m => m.Name == "qwen");
+            await llama.EnsureSwapModelAsync("qwen", CancellationToken.None);
             Assert.Equal("http://127.0.0.1:8080/v1", llama.GetOwnModelBaseUrl("qwen"));
             Assert.False(File.Exists(Path.Combine(_dir, "config.yaml")));
         }
@@ -689,6 +699,7 @@ public sealed class ClientDaemonTests : IDisposable
         try
         {
             await sync.SyncNowAsync(CancellationToken.None);
+            await llama.EnsureSwapModelAsync("qwen", CancellationToken.None);
             Assert.True(llama.Status.Available);
             var startCount = llama.StartCount;
 
