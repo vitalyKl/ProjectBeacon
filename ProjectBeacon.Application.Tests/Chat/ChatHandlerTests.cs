@@ -368,6 +368,34 @@ public sealed class ChatHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ChatSessionInteractionLock_SerializesConcurrentOperationsForTheSameSession()
+    {
+        var (_, _, _, _, sessionId) = await SeedSessionAsync();
+        var factory = HandlerSqlite.Factory(_connection);
+        var ct = TestContext.Current.CancellationToken;
+        await using var firstDb = factory.CreateDbContext();
+        await using var secondDb = factory.CreateDbContext();
+
+        var firstLock = await ChatSessionInteractionLock.AcquireAsync(firstDb, sessionId, ct);
+        var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondAcquired = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondTask = Task.Run(async () =>
+        {
+            secondStarted.TrySetResult(true);
+            await using var secondLock = await ChatSessionInteractionLock.AcquireAsync(secondDb, sessionId, ct);
+            secondAcquired.TrySetResult(true);
+        }, ct);
+
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        Assert.False(secondAcquired.Task.IsCompleted);
+
+        await firstLock.DisposeAsync();
+        await secondAcquired.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await secondTask;
+    }
+
+    [Fact]
     public async Task ReplyChatForm_RecordsAnswerAndEnqueues()
     {
         var (projectId, userId, _, deviceId, sessionId) = await SeedSendableAsync();
@@ -418,6 +446,57 @@ public sealed class ChatHandlerTests : IDisposable
                 JsonSerializer.Serialize(new { choice = "a" }))), ct);
         Assert.False(again.Success);
         Assert.Equal("Question already answered.", again.Error);
+    }
+
+    [Fact]
+    public async Task AbortBeforeFormReply_RejectsLateAnswerAndOnlyQueuesAbort()
+    {
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSendableAsync();
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var questionBody = JsonSerializer.Serialize(new
+        {
+            id = "f-abort-race",
+            title = "Choose",
+            fields = new[] { new { key = "choice", type = "string" } }
+        });
+        var question = await new AppendChatPartHandler(factory, new ChatEventSignal()).HandleAsync(
+            new AppendChatPartCommand(new AppendChatPartRequest(
+                sessionId, deviceId, "assistant", "question", questionBody, "form:f-abort-race", Complete: true)), ct);
+        Assert.True(question.Success, question.Error);
+
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
+        var enqueue = new EnqueueCommandHandler(factory);
+        var aborted = await new AbortChatHandler(factory, enqueue, new ChatEventSignal())
+            .HandleAsync(new AbortChatCommand(new AbortChatRequest(sessionId, userId)), ct);
+        Assert.True(aborted.Success, aborted.Error);
+
+        var lateReply = await new ReplyChatFormHandler(factory, enqueue, new ChatEventSignal())
+            .HandleAsync(new ReplyChatFormCommand(new ReplyChatFormRequest(
+                sessionId, userId, "f-abort-race", JsonSerializer.Serialize(new { choice = "continue" }))), ct);
+        Assert.False(lateReply.Success);
+        Assert.Equal(ErrorKind.Conflict, lateReply.Kind);
+        Assert.Contains("no longer waiting for input", lateReply.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
+        using var body = JsonDocument.Parse(persisted.Body);
+        Assert.False(body.RootElement.TryGetProperty("answer", out _));
+        var commands = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId)
+            .OrderBy(item => item.CreatedAt)
+            .ToListAsync(ct);
+        Assert.Equal(new[] { WorkstationCommandKind.ChatAbort }, commands.Select(item => item.Kind));
+        Assert.Equal(ChatSessionStatus.Aborted,
+            (await check.ChatSessions.AsNoTracking().SingleAsync(item => item.Id == sessionId, ct)).Status);
     }
 
     [Fact]
