@@ -234,6 +234,35 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatPage_PollDoesNotSelectAnotherSessionWhenTaskBoundChatCreationFails()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var targetTask = DbContext.Tasks.Single(item => item.Title == "Task Two");
+        await SeedSessionAsync("Other task conversation", "other-task-marker", firstTask.Id);
+        await SeedSessionAsync("Free project conversation", "free-chat-marker");
+        AuthAsSeededUser();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?taskId={targetTask.Id:D}");
+        var cut = Bunit.Render<Chat>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(100)));
+
+        // No ProjectRuntime is seeded in this fixture, so the automatic bound-session
+        // creation fails. Polling must not silently pick a free or another task's chat.
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Empty(cut.FindAll(".beacon-session-item.beacon-session-active"));
+                var pane = cut.Find(".beacon-chat-pane").TextContent;
+                Assert.DoesNotContain("other-task-marker", pane);
+                Assert.DoesNotContain("free-chat-marker", pane);
+                Assert.Contains(targetTask.Title, cut.Markup);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task ChatPage_UpdatesSelectedTaskBoundSessionWhenQueryChangesOnTheSameRoute()
     {
         var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
