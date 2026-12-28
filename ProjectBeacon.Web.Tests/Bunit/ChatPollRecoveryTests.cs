@@ -249,7 +249,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
         // No ProjectRuntime is seeded in this fixture, so the automatic bound-session
         // creation fails. Polling must not silently pick a free or another task's chat.
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await Task.Delay(500, Xunit.TestContext.Current.CancellationToken);
         cut.WaitForAssertion(
             () =>
             {
@@ -269,7 +269,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var project = DbContext.Projects.Single(item => item.Name == "TestProject");
         var secondTask = Domain.Entities.Tasks.TaskItem.Create("Task Two", project.Id);
         DbContext.Tasks.Add(secondTask);
-        await DbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await DbContext.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
 
         await SeedSessionAsync("Task One conversation", "task-one-marker", firstTask.Id);
         await SeedSessionAsync("Task Two conversation", "task-two-marker", secondTask.Id);
