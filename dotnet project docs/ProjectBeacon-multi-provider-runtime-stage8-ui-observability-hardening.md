@@ -238,23 +238,38 @@ on the enrolled device, `${PORT}`-managed port).
   Dashboard SystemLoad panel; `ListRuntimeMetricSamplesHandler` wired into `RefreshHost`
   (best-effort, latest sample wins); 18 resx keys × 5 locales; BUnit tests (3) incl. the
   dashboard integration.
-- **8e** Security review (SSRF, secrets, process execution, tenant isolation) + fixes/tests.
-- **8f** Load + fault-injection tests, docs sweep, acceptance checklist verification.
+- **8e** — done. SSRF, secrets, process execution and tenant isolation audited with
+  file:line evidence (recorded below the §3.5 checklist); one test gap fixed (the Anthropic
+  scheme validation is now pinned like the OpenAI adapter's); residuals recorded.
+- **8f** — done. Fault injection: the faulted swap-slot model now records a `failed` switch
+  event (`ClientLlamaSwap.Own.cs`), `ClientLlamaSwap.BackendFactory` is the adapter test seam;
+  tests cover fault→start-failure+failed-switch, fault→recovery (both outcomes, recovery
+  counter), and a 120-task mixed-residency/priority scheduler soak (no deadlock, no ticket
+  leak, zero active requests after completion). Docs sweep: features.md + AGENTS.md.
+  Acceptance checklist closed below.
 
 ## 5. Acceptance checklist (TZ §18 stage 8, §19)
 
-- [ ] Every §19 minimum metric is collected on the workstation, transported via the heartbeat,
-      persisted, and displayed — or explicitly marked «источник недоступен» per §20.3.
-- [ ] The runtime dashboard shows resident models, active requests, and resource usage.
-- [ ] Switch and queue diagnostics are visible: recent switches with durations and outcomes;
-      queue wait latency.
-- [ ] The security review is complete with file:line evidence; findings are fixed or recorded
-      as residual.
-- [ ] Load and fault-injection tests pass (scheduler soak, fault/recovery, admission
-      rejection, provider failure categories).
-- [ ] No arbitrary universal SLO is set (§19); per-workstation thresholds stay optional.
-- [ ] §20 limits are respected: no promised KV-cache transfer, no Attached VRAM precision,
-      no mid-turn provider switching, no silent cross-provider context sending.
+- [x] Every §19 minimum metric is collected on the workstation (8b), transported via the
+      heartbeat `runtimeMetrics` section (8b), persisted in `DeviceRuntimeMetricSamples`
+      (8c), and displayed by `RuntimeMetricsView` (8d) — or marked «источник недоступен»
+      per §20.3 (the unavailable marker; Attached endpoints report only what the engine
+      provides, Q4).
+- [x] The runtime dashboard shows resident models, active requests, and resource usage
+      (VRAM gauge; 8d).
+- [x] Switch and queue diagnostics are visible: the recent-switch table carries model,
+      from→to, duration, outcome and time; queue wait latency is a gauge (8d).
+- [x] The security review is complete with file:line evidence (§3.5 audit block, 8e); the
+      single finding (unpinned Anthropic scheme validation) is fixed and residuals are
+      recorded.
+- [x] Load and fault-injection tests pass: 120-task mixed-residency/priority soak,
+      fault→recovery with both switch outcomes, admission rejection, and provider failure
+      categories (8b/8f tests in `RuntimeMetricsCollectorTests`).
+- [x] No arbitrary universal SLO is set (§19); per-workstation thresholds stay optional
+      (§6/§7 Q3 — deferred, nothing shipped).
+- [x] §20 limits are respected: the 8e audit confirmed no server-side fetch path, no
+      Attached VRAM precision promises, no mid-turn provider switching, and sanitized
+      provider error text (no silent cross-provider context sending).
 
 ## 6. Non-goals
 

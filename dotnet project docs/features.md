@@ -93,6 +93,7 @@ Customer routes: /settings/agents, /settings/workstations, /settings/connections
 - FolderPicker is the primary UI for selecting local paths; advanced path fields remain available.
 - Probe reports workstation prerequisites/runtime diagnostics. Supported tool installation is allowlisted.
 - Model runtime actions include proxy status, reload/unload, model swap/residency and host load visibility.
+- Runtime observability: the workstation collector reports the stage-8 metric set (switch/queue/start/stop durations, active requests, resident models, VRAM usage, admission rejections, start failures, recoveries, provider failure categories, first-token latency, and the recent-switch ring) through the heartbeat `runtimeMetrics` probe section; the server keeps the latest 60 samples per device and the dashboard shows the newest sample or a "source unavailable" marker. Metrics are device-reported only; no server-side inference.
 - Workstation client updates are checked and installed through the signed-off update flow.
 - Workstation command history is available for operational diagnosis.
 - The model registry and desired device model configuration are controlled by ProjectBeacon; manually authored YAML configuration is not the source of truth.

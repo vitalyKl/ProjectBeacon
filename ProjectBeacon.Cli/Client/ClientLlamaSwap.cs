@@ -49,6 +49,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     internal int StartCount { get; private set; }
     internal bool SkipRealProcess { get; set; }
     internal Func<int, int>? PortHolderProbe { get; set; }
+    internal Func<string, int, RuntimeModelSpec, IModelBackend>? BackendFactory { get; set; }
     internal int ConcurrentPortBase { get; set; } = 9000;
     private readonly Dictionary<string, IModelBackend> _own = new();
     private readonly SwapGroupCoordinator _coordinator = new();

@@ -104,6 +104,53 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
+    public async Task TickOwn_FaultedSwapModel_RecordsStartFailureAndFailedSwitch()
+    {
+        var yaml = LlamaSwapConfigGenerator.Generate([
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+        var metrics = new RuntimeMetricsCollector();
+        var ll = new ClientLlamaSwap
+        {
+            // A foreign port owner faults the backend before any launch (TZ §8.5).
+            PortHolderProbe = _ => 4242,
+            VramChecker = new FixedVram(8192),
+            Metrics = metrics,
+        };
+
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+
+        Assert.Equal(1L, metrics.Wire()["runtime_start_failures_total"]);
+        var failed = Assert.Single(metrics.RecentSwitches);
+        Assert.Equal("qwen", failed.Model);
+        Assert.Null(failed.From);
+        Assert.Equal("failed", failed.Outcome);
+    }
+
+    [Fact]
+    public async Task TickOwn_FaultThenRecovery_RecordsRecoveryAndBothSwitchOutcomes()
+    {
+        var yaml = LlamaSwapConfigGenerator.Generate([
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+        var metrics = new RuntimeMetricsCollector();
+        var stub = new FaultThenReadyBackend();
+        var ll = new ClientLlamaSwap
+        {
+            BackendFactory = (_, port, _) => { stub.Endpoint = port; return stub; },
+            Metrics = metrics,
+        };
+
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        Assert.Equal("failed", Assert.Single(metrics.RecentSwitches).Outcome);
+
+        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+
+        Assert.Equal(1L, metrics.Wire()["runtime_recovery_total"]);
+        Assert.Equal(2, metrics.RecentSwitches.Count);
+        Assert.Equal("failed", metrics.RecentSwitches[0].Outcome);
+        Assert.Equal("ready", metrics.RecentSwitches[1].Outcome);
+    }
+
+    [Fact]
     public async Task TaskQueue_WaitAndActiveRequests_AreRecorded()
     {
         var metrics = new RuntimeMetricsCollector();
@@ -131,6 +178,40 @@ public sealed class RuntimeMetricsCollectorTests
 
         Assert.Equal(0, metrics.ActiveRequests);
         Assert.True(Convert.ToDouble(metrics.Wire()["scheduler_queue_wait_ms"]) > 0);
+    }
+
+    [Fact]
+    public async Task Scheduler_MixedWorkload_SoakCompletesWithoutDeadlockOrLeaks()
+    {
+        var metrics = new RuntimeMetricsCollector();
+        var scheduler = new ModelExecutionScheduler(metrics);
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var residencies = new[]
+        {
+            ModelResidencyPolicy.Exclusive, ModelResidencyPolicy.Resident,
+            ModelResidencyPolicy.OnDemand, ModelResidencyPolicy.Attached,
+        };
+
+        var tasks = new List<Task>();
+        for (var i = 0; i < 120; i++)
+        {
+            var residency = residencies[i % residencies.Length];
+            var priority = (ModelWorkPriority)(i % 4);
+            tasks.Add(scheduler.RunModelTaskAsync(residency, priority, async _ => await gate.Task, ct));
+        }
+
+        await Task.Delay(100, ct);
+        gate.TrySetResult(true);
+        await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        Assert.Equal(0, metrics.ActiveRequests);
+
+        // A fresh task is admitted immediately after the soak: no leaked tickets.
+        var probe = scheduler.RunModelTaskAsync(
+            ModelResidencyPolicy.Exclusive, ModelWorkPriority.Interactive, async _ => { }, ct);
+        await probe.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        Assert.Equal(0, metrics.ActiveRequests);
     }
 
     [Theory]
@@ -190,5 +271,34 @@ public sealed class RuntimeMetricsCollectorTests
     {
         public Task<VramReading> ReadFreeAsync(CancellationToken ct) =>
             Task.FromResult(new VramReading(free, false));
+    }
+
+    private sealed class FaultThenReadyBackend : IModelBackend
+    {
+        private int _starts;
+
+        public string Name { get; init; } = "qwen";
+        public int Endpoint { get; set; }
+        public BackendState State { get; private set; } = BackendState.Idle;
+        public string? Error => null;
+        public long WorkingSetMb => 0;
+        public long ActualVramMb => 0;
+        public long EstimatedVramMb => 300;
+        public long VramFootprintMb => 300;
+
+        public Task StartAsync(RuntimeModelSpec spec, CancellationToken ct)
+        {
+            State = ++_starts == 1 ? BackendState.Faulted : BackendState.Ready;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken ct)
+        {
+            State = BackendState.Idle;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> HealthCheckAsync(CancellationToken ct) => Task.FromResult(true);
+        public void Dispose() { }
     }
 }

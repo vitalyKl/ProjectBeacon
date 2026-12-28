@@ -257,7 +257,11 @@ public sealed partial class ClientLlamaSwap
                     }
                 }
                 else if (backend.State == BackendState.Faulted)
+                {
                     Metrics?.RecordStartFailure();
+                    if (p == _port && Metrics is not null)
+                        Metrics.RecordSwitch(name, Status.LoadedModel, startWatch.Elapsed.TotalMilliseconds, "failed");
+                }
             }
             catch (Exception)
             {
@@ -279,33 +283,38 @@ public sealed partial class ClientLlamaSwap
     /// Selects the runtime adapter for the spec's engine (TZ §7.2–§7.5). The engine key comes
     /// from the device wire; llama.cpp stays the default adapter for legacy rows.
     /// </summary>
-    internal IModelBackend CreateBackend(string name, int port, RuntimeModelSpec spec) => spec.Engine switch
+    internal IModelBackend CreateBackend(string name, int port, RuntimeModelSpec spec)
     {
-        RuntimeEngine.Basalt => new BasaltBackend
+        if (BackendFactory is { } factory)
+            return factory(name, port, spec);
+        return spec.Engine switch
         {
-            Name = name,
-            Port = port,
-            SkipRealProcess = SkipRealProcess,
-            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
-            Log = Log
-        },
-        RuntimeEngine.Strata => new StrataBackend
-        {
-            Name = name,
-            Port = port,
-            SkipRealProcess = SkipRealProcess,
-            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
-            Log = Log
-        },
-        _ => new LlamaServerBackend
-        {
-            Name = name,
-            Port = port,
-            SkipRealProcess = SkipRealProcess,
-            PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
-            Log = Log
-        }
-    };
+            RuntimeEngine.Basalt => new BasaltBackend
+            {
+                Name = name,
+                Port = port,
+                SkipRealProcess = SkipRealProcess,
+                PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+                Log = Log
+            },
+            RuntimeEngine.Strata => new StrataBackend
+            {
+                Name = name,
+                Port = port,
+                SkipRealProcess = SkipRealProcess,
+                PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+                Log = Log
+            },
+            _ => new LlamaServerBackend
+            {
+                Name = name,
+                Port = port,
+                SkipRealProcess = SkipRealProcess,
+                PortHolderProbe = PortHolderProbe ?? ProcessControl.FindListeningPortPid,
+                Log = Log
+            }
+        };
+    }
 
     private LlamaSwapStatusDto BuildOwnStatus()
     {
