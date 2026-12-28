@@ -370,6 +370,66 @@ public sealed class ExecutionStrategyPostgresTests : IClassFixture<PostgresFixtu
         }
     }
 
+    // RemoveProjectMember commits the membership delete and the runtime-access revocation
+    // in one transaction under the production Npgsql options. That transaction must run
+    // inside the execution strategy; otherwise revocation on PostgreSQL fails with
+    // "does not support user-initiated transactions" (found by the P1.5 tenant-rebind E2E).
+    [Fact]
+    public async Task RemoveProjectMember_TransactionPath_Succeeds_UnderRetryOptions()
+    {
+        _postgres.RequirePostgres();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        Guid actorId, targetId, projectId, orgId;
+        await using (var admin = await NewAdminAsync(_postgres))
+        {
+            using (TenantScope.EnterUnscoped())
+            {
+                var actor = User.Create($"es-rm-actor-{suffix}", $"es-rm-actor-{suffix}@example.test", "hash");
+                var target = User.Create($"es-rm-target-{suffix}", $"es-rm-target-{suffix}@example.test", "hash");
+                admin.Users.Add(actor);
+                admin.Users.Add(target);
+                var org = Org.Create($"ES Rm Org {suffix}");
+                admin.Orgs.Add(org);
+                var project = Project.Create($"ES Rm Proj {suffix}", null, org.Id);
+                admin.Projects.Add(project);
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                admin.ProjectMembers.Add(ProjectMember.Create(project.Id, actor.Id, MemberRole.Owner));
+                admin.ProjectMembers.Add(ProjectMember.Create(project.Id, target.Id, MemberRole.Member));
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                actorId = actor.Id;
+                targetId = target.Id;
+                projectId = project.Id;
+                orgId = org.Id;
+            }
+        }
+
+        using var provider = BuildProvider();
+        using var scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>()
+            .Assign(projectId, orgId, unscoped: false);
+        var handler = scope.ServiceProvider.GetRequiredService<RemoveProjectMemberHandler>();
+
+        var result = await handler.HandleAsync(
+            new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(projectId, targetId),
+                WorkActor(actorId)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+
+        await using var verify = await NewAdminAsync(_postgres);
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.False(await verify.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(m => m.ProjectId == projectId && m.UserId == targetId,
+                    TestContext.Current.CancellationToken));
+            Assert.True(await verify.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(m => m.ProjectId == projectId && m.UserId == actorId,
+                    TestContext.Current.CancellationToken));
+        }
+    }
+
     // The fixture schema comes from EnsureCreated (model-only). OrganizationEntitlements
     // is unmapped in the model and exists only via migration, so this creates it with the
     // migration's DDL (RLS omitted: the fixture schema carries no policies at all), grants

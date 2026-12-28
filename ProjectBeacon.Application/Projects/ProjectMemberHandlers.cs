@@ -51,58 +51,66 @@ public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, 
         var projectTenant = new TenantContext();
         projectTenant.Assign(projectSnapshot.Id, projectSnapshot.OrgId, unscoped: false);
         await using var db = _dbFactory.CreateDbContext(projectTenant);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // All capacity-consuming operations use the same Org advisory lock. Acquire it
-        // before the project row lock so Project/Org invite and direct-add paths serialize.
-        await EntitlementCapacityLock.AcquireOrganizationAsync(
-            db.Database, transaction, projectSnapshot.OrgId, ct);
-        if (!await ProjectMembershipLock.LockProjectAsync(
-            db, transaction, command.Request.ProjectId, ct))
-            return Result.Failure<ProjectMemberDto>("Project not found.");
+        // The production Npgsql options enable the retrying execution strategy, which does not
+        // support user-initiated transactions started outside it. Every attempt re-reads the
+        // membership rows after clearing the change tracker.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // All capacity-consuming operations use the same Org advisory lock. Acquire it
+            // before the project row lock so Project/Org invite and direct-add paths serialize.
+            await EntitlementCapacityLock.AcquireOrganizationAsync(
+                db.Database, transaction, projectSnapshot.OrgId, ct);
+            if (!await ProjectMembershipLock.LockProjectAsync(
+                db, transaction, command.Request.ProjectId, ct))
+                return Result.Failure<ProjectMemberDto>("Project not found.");
 
-        var project = await db.Projects
-            .FirstOrDefaultAsync(item => item.Id == command.Request.ProjectId, ct);
-        if (project is null || project.OrgId != projectSnapshot.OrgId)
-            return Result.Failure<ProjectMemberDto>("Project not found.");
+            var project = await db.Projects
+                .FirstOrDefaultAsync(item => item.Id == command.Request.ProjectId, ct);
+            if (project is null || project.OrgId != projectSnapshot.OrgId)
+                return Result.Failure<ProjectMemberDto>("Project not found.");
 
-        var auth = await _auth.CanAddMemberAsync(
-            db, command.Actor, command.Request.ProjectId,
-            command.Request.UserId, command.Request.Role, ct);
-        if (!auth.Success)
-            return Result.Failure<ProjectMemberDto>(auth);
+            var auth = await _auth.CanAddMemberAsync(
+                db, command.Actor, command.Request.ProjectId,
+                command.Request.UserId, command.Request.Role, ct);
+            if (!auth.Success)
+                return Result.Failure<ProjectMemberDto>(auth);
 
-        var alreadyMember = await db.ProjectMembers
-            .AnyAsync(member => member.ProjectId == command.Request.ProjectId
-                && member.UserId == command.Request.UserId, ct);
-        if (alreadyMember)
-            return Result.Failure<ProjectMemberDto>("User is already a member of this project.");
+            var alreadyMember = await db.ProjectMembers
+                .AnyAsync(member => member.ProjectId == command.Request.ProjectId
+                    && member.UserId == command.Request.UserId, ct);
+            if (alreadyMember)
+                return Result.Failure<ProjectMemberDto>("User is already a member of this project.");
 
-        var email = await db.Users.IgnoreQueryFilters()
-            .Where(user => user.Id == command.Request.UserId)
-            .Select(user => user.Email)
-            .FirstOrDefaultAsync(ct);
-        if (string.IsNullOrWhiteSpace(email))
-            return Result.Failure<ProjectMemberDto>("User not found.");
+            var email = await db.Users.IgnoreQueryFilters()
+                .Where(user => user.Id == command.Request.UserId)
+                .Select(user => user.Email)
+                .FirstOrDefaultAsync(ct);
+            if (string.IsNullOrWhiteSpace(email))
+                return Result.Failure<ProjectMemberDto>("User not found.");
 
-        var capacity = await OrgMemberCapacity.CheckReservationAsync(
-            _dbFactory, _entitlements, project.OrgId, email, DateTime.UtcNow, reservationToConsume: null, ct);
-        if (!capacity.Success)
-            return Result.Failure<ProjectMemberDto>(capacity);
+            var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                _dbFactory, _entitlements, project.OrgId, email, DateTime.UtcNow, reservationToConsume: null, ct);
+            if (!capacity.Success)
+                return Result.Failure<ProjectMemberDto>(capacity);
 
-        var member = ProjectMember.Create(command.Request.ProjectId, command.Request.UserId, command.Request.Role);
-        db.ProjectMembers.Add(member);
-        _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-            command.Actor,
-            "project.member.added",
-            "ProjectMember",
-            member.Id.ToString(),
-            project.OrgId,
-            project.Id,
-            detailsJson: """{"newState":"Member"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            var member = ProjectMember.Create(command.Request.ProjectId, command.Request.UserId, command.Request.Role);
+            db.ProjectMembers.Add(member);
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                command.Actor,
+                "project.member.added",
+                "ProjectMember",
+                member.Id.ToString(),
+                project.OrgId,
+                project.Id,
+                detailsJson: """{"newState":"Member"}"""));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
-        return Result.Ok(MapToDto(member));
+            return Result.Ok(MapToDto(member));
+        });
     }
 
     private static ProjectMemberDto MapToDto(ProjectMember member) =>
@@ -184,78 +192,86 @@ public sealed class ChangeProjectMemberRoleHandler
                 ErrorKind.Validation);
 
         await using var db = _dbFactory.CreateDbContext();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await ProjectMembershipLock.LockProjectAsync(db, transaction, request.ProjectId, ct))
-            return Result.Failure<ProjectMemberDto>("Project not found.", ErrorKind.NotFound);
-
-        var permission = await _authorization.CanAsync(
-            db, command.Actor, ResourceType.ProjectMember, AuthAction.Update,
-            projectId: request.ProjectId, ct: ct);
-        if (!permission.Success)
-            return Result.Failure<ProjectMemberDto>(permission);
-
-        var member = await db.ProjectMembers
-            .Include(item => item.User)
-            .FirstOrDefaultAsync(
-                item => item.ProjectId == request.ProjectId && item.UserId == request.UserId,
-                ct);
-        if (member is null)
-            return Result.Failure<ProjectMemberDto>("Project member not found.", ErrorKind.NotFound);
-
-        if (member.User.IsAdmin || !string.IsNullOrWhiteSpace(member.User.OperatorRole))
-            return Result.Failure<ProjectMemberDto>(
-                "Platform operator accounts cannot be managed as customer project members.",
-                ErrorKind.Conflict);
-
-        if (member.Role == request.Role)
+        // The production Npgsql options enable the retrying execution strategy, which does not
+        // support user-initiated transactions started outside it. Every attempt re-reads the
+        // membership rows after clearing the change tracker.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (!await ProjectMembershipLock.LockProjectAsync(db, transaction, request.ProjectId, ct))
+                return Result.Failure<ProjectMemberDto>("Project not found.", ErrorKind.NotFound);
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.ProjectMember, AuthAction.Update,
+                projectId: request.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<ProjectMemberDto>(permission);
+
+            var member = await db.ProjectMembers
+                .Include(item => item.User)
+                .FirstOrDefaultAsync(
+                    item => item.ProjectId == request.ProjectId && item.UserId == request.UserId,
+                    ct);
+            if (member is null)
+                return Result.Failure<ProjectMemberDto>("Project member not found.", ErrorKind.NotFound);
+
+            if (member.User.IsAdmin || !string.IsNullOrWhiteSpace(member.User.OperatorRole))
+                return Result.Failure<ProjectMemberDto>(
+                    "Platform operator accounts cannot be managed as customer project members.",
+                    ErrorKind.Conflict);
+
+            if (member.Role == request.Role)
+            {
+                await transaction.CommitAsync(ct);
+                return Result.Ok(Map(member));
+            }
+
+            // Owner assignment, transfer and demotion are ownership actions, not ordinary
+            // Project/Administer permissions. Inherited Organization Owner authority is respected.
+            if (member.Role == MemberRole.Owner || request.Role == MemberRole.Owner)
+            {
+                var ownerPermission = await _authorization.CanAddMemberAsync(
+                    db, command.Actor, request.ProjectId, MemberRole.Owner, ct);
+                if (!ownerPermission.Success)
+                    return Result.Failure<ProjectMemberDto>(ownerPermission);
+            }
+
+            if (request.Role == MemberRole.Owner && member.User.DisabledAt is not null)
+                return Result.Failure<ProjectMemberDto>(
+                    "A disabled account cannot become a project owner.",
+                    ErrorKind.Conflict);
+
+            var previousRole = member.Role;
+            if (previousRole == MemberRole.Owner && request.Role != MemberRole.Owner
+                && await ProjectMembershipLock.CountOtherOwnersAsync(
+                    db, request.ProjectId, request.UserId, ct) == 0)
+            {
+                return Result.Failure<ProjectMemberDto>(
+                    "The last project owner cannot be demoted. Assign another owner first.",
+                    ErrorKind.Conflict);
+            }
+
+            var project = await db.Projects
+                .FirstOrDefaultAsync(item => item.Id == request.ProjectId, ct);
+            if (project is null)
+                return Result.Failure<ProjectMemberDto>("Project not found.", ErrorKind.NotFound);
+
+            member.ChangeRole(request.Role);
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                command.Actor,
+                "project.member.role_changed",
+                "ProjectMember",
+                member.Id.ToString(),
+                project.OrgId,
+                project.Id,
+                detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole = previousRole.ToString(), newRole = request.Role.ToString() })));
+
+            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Result.Ok(Map(member));
-        }
-
-        // Owner assignment, transfer and demotion are ownership actions, not ordinary
-        // Project/Administer permissions. Inherited Organization Owner authority is respected.
-        if (member.Role == MemberRole.Owner || request.Role == MemberRole.Owner)
-        {
-            var ownerPermission = await _authorization.CanAddMemberAsync(
-                db, command.Actor, request.ProjectId, MemberRole.Owner, ct);
-            if (!ownerPermission.Success)
-                return Result.Failure<ProjectMemberDto>(ownerPermission);
-        }
-
-        if (request.Role == MemberRole.Owner && member.User.DisabledAt is not null)
-            return Result.Failure<ProjectMemberDto>(
-                "A disabled account cannot become a project owner.",
-                ErrorKind.Conflict);
-
-        var previousRole = member.Role;
-        if (previousRole == MemberRole.Owner && request.Role != MemberRole.Owner
-            && await ProjectMembershipLock.CountOtherOwnersAsync(
-                db, request.ProjectId, request.UserId, ct) == 0)
-        {
-            return Result.Failure<ProjectMemberDto>(
-                "The last project owner cannot be demoted. Assign another owner first.",
-                ErrorKind.Conflict);
-        }
-
-        var project = await db.Projects
-            .FirstOrDefaultAsync(item => item.Id == request.ProjectId, ct);
-        if (project is null)
-            return Result.Failure<ProjectMemberDto>("Project not found.", ErrorKind.NotFound);
-
-        member.ChangeRole(request.Role);
-        _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-            command.Actor,
-            "project.member.role_changed",
-            "ProjectMember",
-            member.Id.ToString(),
-            project.OrgId,
-            project.Id,
-            detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole = previousRole.ToString(), newRole = request.Role.ToString() })));
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return Result.Ok(Map(member));
+        });
     }
 
     private static ProjectMemberDto Map(ProjectMember member) =>
@@ -290,56 +306,64 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
     public async Task<Result> HandleAsync(RemoveProjectMemberCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await ProjectMembershipLock.LockProjectAsync(
-            db, transaction, command.Request.ProjectId, ct))
-            return Result.Failure("Project not found.", ErrorKind.NotFound);
+        // The production Npgsql options enable the retrying execution strategy, which does not
+        // support user-initiated transactions started outside it. Every attempt re-reads the
+        // membership rows after clearing the change tracker.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (!await ProjectMembershipLock.LockProjectAsync(
+                db, transaction, command.Request.ProjectId, ct))
+                return Result.Failure("Project not found.", ErrorKind.NotFound);
 
-        var auth = await _auth.CanRemoveMemberAsync(
-            db, command.Actor, command.Request.ProjectId,
-            command.Request.UserId, ct);
-        if (!auth.Success)
-            return Result.Failure(auth);
+            var auth = await _auth.CanRemoveMemberAsync(
+                db, command.Actor, command.Request.ProjectId,
+                command.Request.UserId, ct);
+            if (!auth.Success)
+                return Result.Failure(auth);
 
-        var member = await db.ProjectMembers
-            .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
-        if (member is null)
-            return Result.Failure("Project member not found.");
+            var member = await db.ProjectMembers
+                .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
+            if (member is null)
+                return Result.Failure("Project member not found.");
 
-        var project = await db.Projects
-            .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
-        if (project is null)
-            return Result.Failure("Project not found.");
+            var project = await db.Projects
+                .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
+            if (project is null)
+                return Result.Failure("Project not found.");
 
-        db.ProjectMembers.Remove(member);
-        _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-            command.Actor,
-            "project.member.removed",
-            "ProjectMember",
-            member.Id.ToString(),
-            project.OrgId,
-            project.Id,
-            detailsJson: """{"previousState":"Member"}"""));
-        // Persist the membership change inside this transaction before evaluating the
-        // target user's remaining effective scope.
-        await db.SaveChangesAsync(ct);
+            db.ProjectMembers.Remove(member);
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                command.Actor,
+                "project.member.removed",
+                "ProjectMember",
+                member.Id.ToString(),
+                project.OrgId,
+                project.Id,
+                detailsJson: """{"previousState":"Member"}"""));
+            // Persist the membership change inside this transaction before evaluating the
+            // target user's remaining effective scope.
+            await db.SaveChangesAsync(ct);
 
-        var revocationProcessed = await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
-            db,
-            project.Id,
-            command.Request.UserId,
-            _auditWriter,
-            command.Actor,
-            "project-membership-revoked",
-            ct,
-            projectLockAlreadyHeld: true);
-        if (!revocationProcessed)
-            return Result.Failure("Project not found.", ErrorKind.NotFound);
+            var revocationProcessed = await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
+                db,
+                project.Id,
+                command.Request.UserId,
+                _auditWriter,
+                command.Actor,
+                "project-membership-revoked",
+                ct,
+                projectLockAlreadyHeld: true);
+            if (!revocationProcessed)
+                return Result.Failure("Project not found.", ErrorKind.NotFound);
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
-        return Result.Ok();
+            return Result.Ok();
+        });
     }
 }
 /// <summary>

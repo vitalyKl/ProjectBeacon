@@ -58,6 +58,16 @@ execution-verified (connection-level fault injection needed); the residual
 ambiguous-commit window and a DB-level idempotency key on the project write stay as
 follow-ups.
 
+Defect found and fixed by the P1.5 tenant-rebind E2E re-run (2026-12-28): the three
+project-membership transaction handlers (`AddProjectMemberHandler`,
+`ChangeProjectMemberRoleHandler`, `RemoveProjectMemberHandler`) opened their transactions
+outside the EF execution strategy, so membership add, role change and revoke returned 500
+on PostgreSQL under the production `EnableRetryOnFailure` options (same defect class as
+audit item B1). Each handler now wraps its whole unit in
+`CreateExecutionStrategy().ExecuteAsync` with `ChangeTracker.Clear()` on re-entry, and the
+regression test `ExecutionStrategyPostgresTests.RemoveProjectMember_TransactionPath_Succeeds_UnderRetryOptions`
+pins the revoke path against real Postgres.
+
 Provisioning note: an organization needs an active operator entitlement grant
 containing the `core` feature to create projects (`EvaluateAsync` reports
 `entitlement_missing` otherwise). The drill seeds the grant via SQL as a simulation
