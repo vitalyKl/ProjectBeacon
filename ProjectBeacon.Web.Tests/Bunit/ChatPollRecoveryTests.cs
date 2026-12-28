@@ -77,8 +77,8 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         await SeedSessionAsync("Free project conversation", "free-chat-marker");
         AuthAsSeededUser();
         var missingTaskId = Guid.NewGuid();
-        Bunit.Services.GetRequiredService<NavigationManager>()
-            .NavigateTo($"/task/{missingTaskId:D}");
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/task/{missingTaskId:D}");
 
         var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
@@ -88,18 +88,24 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         cut.WaitForAssertion(
             () =>
             {
-                var quick = cut.Find(".beacon-chat-quick").TextContent;
-                Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
-                Assert.DoesNotContain("Free project conversation", quick);
-                Assert.Contains(localizer["ChatTaskContextUnavailable"].Value, cut.Markup);
+                var dock = cut.Find(".beacon-chat-dock");
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, dock.TextContent);
+                Assert.DoesNotContain("Free project conversation", dock.TextContent);
+                Assert.Contains(localizer["ChatTaskContextUnavailable"].Value, dock.TextContent);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick"));
                 Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
-                var fullChatLink = cut.FindAll("a").Single(link =>
-                    link.TextContent.Contains("Open full chat", StringComparison.Ordinal));
-                Assert.Equal($"/chat?taskId={missingTaskId:D}", fullChatLink.GetAttribute("href"));
-                var create = cut.FindAll("button").Single(button =>
+                var create = cut.FindAll(".beacon-chat-dock button").Single(button =>
                     button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
                 Assert.True(create.HasAttribute("disabled"));
                 Assert.NotEmpty(cut.FindAll(".mud-alert"));
+
+                await cut.InvokeAsync(() => cut.FindAll(".beacon-chat-dock button").Single(button =>
+                    button.TextContent.Contains(localizer["ChatOpenFull"].Value, StringComparison.Ordinal))
+                    .Click(new MouseEventArgs()));
+                var fullChatUri = navigation.ToAbsoluteUri(navigation.Uri);
+                Assert.Equal("/chat", fullChatUri.AbsolutePath);
+                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(fullChatUri.Query);
+                Assert.Equal(missingTaskId.ToString("D"), query["taskId"].ToString());
             },
             TimeSpan.FromSeconds(10));
     }
@@ -116,6 +122,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
         var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        cut.WaitForAssertion(
+            () => Assert.Contains(firstTask.Title, cut.Markup),
+            TimeSpan.FromSeconds(10));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
             () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick").TextContent),
@@ -126,10 +135,11 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         cut.WaitForAssertion(
             () =>
             {
-                var quick = cut.Find(".beacon-chat-quick").TextContent;
-                Assert.DoesNotContain("Task One conversation", quick);
-                Assert.DoesNotContain("task-one-dock-marker", quick);
-                Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
+                var dock = cut.Find(".beacon-chat-dock").TextContent;
+                Assert.DoesNotContain("Task One conversation", dock);
+                Assert.DoesNotContain("task-one-dock-marker", dock);
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, dock);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick"));
                 Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
             },
             TimeSpan.FromSeconds(10));
