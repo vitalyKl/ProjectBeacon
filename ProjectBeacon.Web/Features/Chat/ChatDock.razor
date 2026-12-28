@@ -149,6 +149,7 @@
     private Guid? _contextTaskId;
     private bool _routeTaskContextRequested;
     private Guid? _requestedRouteTaskId;
+    private int _routeContextGeneration;
     private bool IsTaskContextUnavailable => _routeTaskContextRequested && _contextTaskId is null;
     private string? _contextTaskTitle;
     private string _contextPageLabel = string.Empty;
@@ -354,6 +355,7 @@
 
     private async Task ReloadRouteContext()
     {
+        var generation = ++_routeContextGeneration;
         _contextTaskId = null;
         _contextTaskTitle = null;
         _routeContextErrorMessage = null;
@@ -380,6 +382,10 @@
         try
         {
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
+            // Navigation can change while the task read is in flight. Only the newest route
+            // request may update the Dock context or clear/restore its selected session.
+            if (generation != _routeContextGeneration)
+                return;
             if (!task.Success)
             {
                 _routeContextErrorMessage = task.Kind is ErrorKind.NotFound or ErrorKind.Forbidden
@@ -410,6 +416,8 @@
         }
         catch (Exception exception)
         {
+            if (generation != _routeContextGeneration)
+                return;
             var diagnosticId = Notifications.LogException(
                 exception,
                 "load task context for chat",
