@@ -4,11 +4,12 @@ using System.Buffers.Binary;
 using System.Data.Common;
 using System.Security.Cryptography;
 using Application.Persistence;
+using Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
-/// Serializes chat form replies and aborts across all API instances. PostgreSQL advisory
-/// session locks are held on a dedicated DbContext connection while the workstation command
-/// is enqueued through its own DbContext. Other providers use a process-local lock for tests.
+/// Serializes chat form replies and aborts across all API instances. PostgreSQL transaction
+/// advisory locks are held on a dedicated DbContext while the operation uses its normal
+/// context and enqueues through another context. Other providers use a process-local lock for tests.
 /// </summary>
 internal static class ChatSessionInteractionLock
 {
@@ -17,34 +18,42 @@ internal static class ChatSessionInteractionLock
     private static readonly Dictionary<Guid, LocalLockEntry> LocalLocks = new();
 
     public static async ValueTask<IAsyncDisposable> AcquireAsync(
-        IBeaconDb db,
+        IBeaconDbFactory dbFactory,
         Guid sessionId,
         CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(dbFactory);
         if (sessionId == Guid.Empty)
             throw new ArgumentException("A chat session id is required.", nameof(sessionId));
 
-        if (!string.Equals(db.Database.ProviderName, NpgsqlProvider, StringComparison.Ordinal))
+        if (!string.Equals(
+                dbFactory.CreateDbContext().Database.ProviderName,
+                NpgsqlProvider,
+                StringComparison.Ordinal))
             return await AcquireLocalAsync(sessionId, ct);
 
-        // A session-level advisory lock (rather than an EF row lock) avoids lock-order
-        // inversion with project mutations and device callbacks. Closing the connection
-        // also releases the lock if the request is cancelled or the process fails.
-        await db.Database.OpenConnectionAsync(ct);
+        var lockDb = dbFactory.CreateDbContext();
+        IDbContextTransaction? transaction = null;
         try
         {
+            // The lock uses a dedicated connection and transaction. Application reads/writes
+            // and the nested command enqueue therefore do not hold row locks while waiting for
+            // the project mutation gate, avoiding lock-order inversion with device callbacks.
+            transaction = await lockDb.Database.BeginTransactionAsync(ct);
             var key = CreateLockKey(sessionId);
             await ExecuteAdvisoryCommandAsync(
-                db.Database.GetDbConnection(),
-                "SELECT pg_advisory_lock(@lock_key)",
+                lockDb.Database.GetDbConnection(),
+                transaction.GetDbTransaction(),
+                "SELECT pg_advisory_xact_lock(@lock_key)",
                 key,
                 ct);
-            return new PostgresLockLease(db, key);
+            return new PostgresLockLease(lockDb, transaction);
         }
         catch
         {
-            await db.Database.CloseConnectionAsync();
+            if (transaction is not null)
+                await transaction.DisposeAsync();
+            await lockDb.DisposeAsync();
             throw;
         }
     }
@@ -57,11 +66,13 @@ internal static class ChatSessionInteractionLock
 
     private static async Task ExecuteAdvisoryCommandAsync(
         DbConnection connection,
+        DbTransaction transaction,
         string sql,
         long key,
         CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = sql;
         var parameter = command.CreateParameter();
         parameter.ParameterName = "lock_key";
@@ -132,7 +143,9 @@ internal static class ChatSessionInteractionLock
         }
     }
 
-    private sealed class PostgresLockLease(IBeaconDb db, long key) : IAsyncDisposable
+    private sealed class PostgresLockLease(
+        IBeaconDb lockDb,
+        IDbContextTransaction transaction) : IAsyncDisposable
     {
         private int _disposed;
 
@@ -143,15 +156,12 @@ internal static class ChatSessionInteractionLock
 
             try
             {
-                await ExecuteAdvisoryCommandAsync(
-                    db.Database.GetDbConnection(),
-                    "SELECT pg_advisory_unlock(@lock_key)",
-                    key,
-                    CancellationToken.None);
+                // Disposing the uncommitted transaction releases pg_advisory_xact_lock.
+                await transaction.DisposeAsync();
             }
             finally
             {
-                await db.Database.CloseConnectionAsync();
+                await lockDb.DisposeAsync();
             }
         }
     }
