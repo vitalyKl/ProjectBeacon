@@ -570,8 +570,12 @@ else
                 // Do not let the recovery poll auto-select an arbitrary project chat
                 // while a new task/session query is still being resolved, or after a task
                 // context failed verification.
-                if (_hasAppliedQueryParameters && !IsTaskContextUnavailable
-                    && _selected is null && _sessions.FirstOrDefault() is { } firstSession)
+                if (_hasAppliedQueryParameters
+                    && RequestedTaskId is null
+                    && RequestedSessionId is null
+                    && !IsTaskContextUnavailable
+                    && _selected is null
+                    && _sessions.FirstOrDefault() is { } firstSession)
                     await Select(firstSession);
 
                 if (_proxyStatusErrorMessage is not null)
