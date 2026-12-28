@@ -1,6 +1,7 @@
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Common
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
 @using ProjectBeacon.Web.Features.Chat
@@ -381,8 +382,10 @@
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
             if (!task.Success)
             {
-                _routeContextErrorMessage = Notifications.FormatFailure(
-                    task, L["Tasks"].Value, L["Load"].Value, new { TaskId = taskId, Resource = "chat context" });
+                _routeContextErrorMessage = task.Kind is ErrorKind.NotFound or ErrorKind.Forbidden
+                    ? L["ChatTaskContextUnavailable"].Value
+                    : Notifications.FormatFailure(
+                        task, L["Tasks"].Value, L["Load"].Value, new { TaskId = taskId, Resource = "chat context" });
                 _session = null;
                 _parts = [];
                 return;
