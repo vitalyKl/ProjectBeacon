@@ -78,10 +78,11 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         AuthAsSeededUser();
         var missingTaskId = Guid.NewGuid();
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo($"/task/{missingTaskId:D}");
+        navigation.NavigateTo("/dashboard");
 
         var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        navigation.NavigateTo($"/task/{missingTaskId:D}");
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
 
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
@@ -122,6 +123,11 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
         var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains(firstTask.Title, cut.Markup),
+            TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
             () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick").TextContent),
