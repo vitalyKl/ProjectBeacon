@@ -74,7 +74,8 @@ internal sealed class MafChatClient : IChatClient
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
-    internal bool TurnCancellationRequested => _turnCancellationSource.IsCancellationRequested;
+    internal bool TurnCancellationRequested =>
+        _turnCancellationToken.IsCancellationRequested || _turnCancellationSource.IsCancellationRequested;
 
     /// <summary>Requests shrunk by the preflight context guard before their first send.</summary>
     internal int PreflightCompactionCount => Volatile.Read(ref _preflightCompactionCount);
