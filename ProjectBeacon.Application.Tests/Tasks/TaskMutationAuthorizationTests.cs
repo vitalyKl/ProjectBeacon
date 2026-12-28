@@ -190,6 +190,20 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTaskHandler_ReturnsNotFoundForMissingTask()
+    {
+        var actor = new ActorContext(
+            ActorType.Human, _memberId, false, null, null, null, null, ApiTokenCapability.None);
+        var result = await new GetTaskHandler(_factory, _authorization).HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(Guid.NewGuid(), _projectId), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.NotFound, result.Kind);
+        Assert.Equal(ErrorCodes.NotFound, result.ErrorCode);
+    }
+
+    [Fact]
     public async Task NonMemberAndWrongProjectTokenCannotReadTasks()
     {
         var stranger = new ActorContext(
