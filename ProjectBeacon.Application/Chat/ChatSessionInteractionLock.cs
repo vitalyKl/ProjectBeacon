@@ -51,9 +51,23 @@ internal static class ChatSessionInteractionLock
         }
         catch
         {
-            if (transaction is not null)
-                await transaction.DisposeAsync();
-            await lockDb.DisposeAsync();
+            try
+            {
+                if (transaction is not null)
+                    await transaction.RollbackAsync(CancellationToken.None);
+            }
+            finally
+            {
+                try
+                {
+                    if (transaction is not null)
+                        await transaction.DisposeAsync();
+                }
+                finally
+                {
+                    await lockDb.DisposeAsync();
+                }
+            }
             throw;
         }
     }
@@ -156,12 +170,20 @@ internal static class ChatSessionInteractionLock
 
             try
             {
-                // Disposing the uncommitted transaction releases pg_advisory_xact_lock.
-                await transaction.DisposeAsync();
+                // Explicit rollback releases pg_advisory_xact_lock before the connection
+                // can be returned to the Npgsql pool, including cancelled/failed requests.
+                await transaction.RollbackAsync(CancellationToken.None);
             }
             finally
             {
-                await lockDb.DisposeAsync();
+                try
+                {
+                    await transaction.DisposeAsync();
+                }
+                finally
+                {
+                    await lockDb.DisposeAsync();
+                }
             }
         }
     }
