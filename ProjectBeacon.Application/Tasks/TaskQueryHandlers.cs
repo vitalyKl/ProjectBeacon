@@ -29,7 +29,7 @@ public class GetTaskHandler : ICommandHandler<GetTaskCommand, Result<TaskItemDto
             .Select(item => (Guid?)item.ProjectId)
             .FirstOrDefaultAsync(ct);
         if (projectId is null)
-            return Result.Failure<TaskItemDto>("Task not found.");
+            return Result.Failure<TaskItemDto>("Task not found.", ErrorKind.NotFound);
 
         var permission = await _authorization.CanAsync(
             db, command.Actor, ResourceType.Task, AuthAction.Read,
@@ -47,7 +47,7 @@ public class GetTaskHandler : ICommandHandler<GetTaskCommand, Result<TaskItemDto
         var task = await query.FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
 
         if (task is null)
-            return Result.Failure<TaskItemDto>("Task not found.");
+            return Result.Failure<TaskItemDto>("Task not found.", ErrorKind.NotFound);
 
         return Result.Ok(new TaskItemDto(
             task.Id,
