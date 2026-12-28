@@ -858,6 +858,24 @@
 <data name="Files" xml:space="preserve">
     <value>Dateien</value>
   </data>
+<data name="FolderPasteHint" xml:space="preserve">
+    <value>Vollständigen Pfad einfügen und Enter drücken oder schrittweise durchsuchen.</value>
+  </data>
+<data name="ContextSizeHint" xml:space="preserve">
+    <value>Kontextfenster in Token; 0 übernimmt den Standard von Engine oder Modell.</value>
+  </data>
+<data name="BasaltConfigIgnored" xml:space="preserve">
+    <value>Beacon generiert die Basalt-Konfigurationsdatei und besitzt den Port: --config und --port im Startbefehl werden ignoriert. Benenne das Model-Pack stattdessen über --model.</value>
+  </data>
+<data name="StrataControlIgnored" xml:space="preserve">
+    <value>Beacon fügt --yes --no-tui --output json selbst hinzu und vergibt den Port: Steuerflags (--yes, --no-tui, --plan, --status, --stop, --show-key, --output, --port) in Befehl oder Zusatzflags werden ignoriert. Modell-Auswahl- und Zusatzflags gehen durch.</value>
+  </data>
+<data name="LlamaPortOwned" xml:space="preserve">
+    <value>Beacon vergibt den Port: verwende ${PORT} im Befehl. Ein hartcodierter --port kann mit dem vergebenen Port kollidieren und den Bereiteitscheck brechen.</value>
+  </data>
+<data name="AgentProviderCreateConnection" xml:space="preserve">
+    <value>Noch keine Verbindung? In den Einstellungen erstellen.</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>Kontextgröße</value>
   </data>
@@ -886,10 +904,10 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>Befehlszeile zum Starten des Basalt-Servers, z. B. basalt serve --model pack.basalt. Konfigurationsdatei und Port kommen von Beacon.</value>
+    <value>Befehlszeile zum Starten des Basalt-Servers, z. B. basalt serve --model pack.basalt. Konfigurationsdatei und Port kommen von Beacon; --config und --port im Befehl werden ignoriert – benenne das Model-Pack über --model.</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
-    <value>Befehlszeile zum Starten von Strata, z. B. strata launch --family qwen --model q2_0.</value>
+    <value>Befehlszeile zum Starten von Strata, z. B. strata launch --family qwen --model q2_0. Beacon fügt --yes --no-tui --output json selbst hinzu und besitzt den Port; Steuerflags in diesem Befehl werden ignoriert, Modell-Auswahl-Flags gehen durch.</value>
   </data>
 <data name="RoleBindings" xml:space="preserve">
     <value>Rollenzuordnungen</value>

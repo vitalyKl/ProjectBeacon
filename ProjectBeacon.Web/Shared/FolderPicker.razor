@@ -10,10 +10,35 @@
     <MudTextField T="string" InputId="@FolderInputId" Value="@Path" ValueChanged="OnPathChanged" Label="@Label" Placeholder="@L["FolderExample"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" Class="flex-grow-1" Disabled="Disabled" />
     <MudButton Variant="Variant.Outlined" OnClick="Browse" Disabled="Disabled || _busy || DeviceId is not { }">@L["Browse"]</MudButton>
 </MudStack>
+@if (RootKind == "any")
+{
+    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["FolderPasteHint"]</MudText>
+}
 @if (_listing is not null)
 {
     <MudPaper Outlined="true" Class="mt-3 pa-3">
-        <MudText Typo="Typo.caption">@_listing.Path</MudText>
+        <MudStack Row="true" Spacing="0" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            @if (_breadcrumb.Count > 0)
+            {
+                @foreach (var crumb in _breadcrumb)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => BrowseTo(crumb.Path)" Disabled="_busy">@crumb.Text</MudButton>
+                }
+            }
+            else
+            {
+                <MudText Typo="Typo.caption">@_listing.Path</MudText>
+            }
+        </MudStack>
+        @if (_listing.Drives.Count > 0)
+        {
+            <MudStack Row="true" Spacing="1" Class="mt-1" Wrap="Wrap.Wrap">
+                @foreach (var drive in _listing.Drives)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => BrowseTo(drive)" Disabled="_busy">@drive</MudButton>
+                }
+            </MudStack>
+        }
         <MudStack Row="true" Spacing="2" Class="mt-2">
             <MudButton Size="Size.Small" OnClick="BrowseParent" Disabled="_busy || string.IsNullOrEmpty(_listing.Parent)">@L["ParentDirectory"]</MudButton>
             <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="SelectFolder" Disabled="_busy">@L["SelectFolder"]</MudButton>
@@ -64,6 +89,7 @@
     private string? _error;
     private string? _phase;
     private DirListing? _listing;
+    private List<(string Text, string Path)> _breadcrumb = [];
 
     private string FolderInputId => "folder-" + RootKind;
 
@@ -118,7 +144,9 @@
             {
                 _listing = JsonSerializer.Deserialize<DirListing>(finished.ResultJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (_listing is null)
-                    _error = Notifications.FormatFailure(L["FolderListingInvalid"].Value, Label ?? L["Projects"].Value, ErrorCodes.Unclassified, L["Browse"].Value);
+                    _error = Notifications.FormatFailure(L["FolderListingInvalid"].Value, Label ?? L["Projects"].Value, ErrorCodes.Unavailable, L["Browse"].Value);
+                else
+                    _breadcrumb = BuildBreadcrumb(_listing.Path);
             }
             catch (JsonException exception)
             {
@@ -162,10 +190,41 @@
         return null;
     }
 
+    private static List<(string Text, string Path)> BuildBreadcrumb(string path)
+    {
+        var crumbs = new List<(string, string)>();
+        if (string.IsNullOrWhiteSpace(path))
+            return crumbs;
+        // UNC shares have no meaningful segment split; the caption fallback stays in charge.
+        if (path.StartsWith("\\\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+            return crumbs;
+        var isWindows = path.Contains('\\');
+        var parts = path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return crumbs;
+        var current = string.Empty;
+        var start = 0;
+        if (isWindows && parts[0].Length == 2 && parts[0][1] == ':')
+        {
+            current = parts[0] + "\\";
+            crumbs.Add((current, current));
+            start = 1;
+        }
+        for (var i = start; i < parts.Length; i++)
+        {
+            current = isWindows
+                ? current.TrimEnd('\\') + "\\" + parts[i]
+                : current.TrimEnd('/') + "/" + parts[i];
+            crumbs.Add((parts[i], current));
+        }
+        return crumbs;
+    }
+
     private sealed class DirListing
     {
         public string Path { get; set; } = "";
         public string? Parent { get; set; }
+        public List<string> Drives { get; set; } = [];
         public List<DirEntry> Entries { get; set; } = [];
     }
 

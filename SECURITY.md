@@ -25,7 +25,8 @@ Key boundary rules:
   on the selected online workstation. Directory browsing stays scoped to the configured
   `projects`/`models` roots; the model-add dialog may request the unrooted scope
   (`rootKind: "any"`) on the owner's own device — it is read-only, one level deep, and
-  `EnqueueCommandHandler` verifies that the requesting user owns the device.
+  `EnqueueCommandHandler` verifies that the requesting user owns the device; unrooted
+  Windows listings additionally report the machine's drive roots as jump targets.
 - Agents talk to the project through `beacon mcp` (stdio, local) and to the control
   plane through `/v1`; `POST /v1/work/finish_work` is the only way an agent finishes a task.
 - The Worker authenticates as the database role and runs **unscoped across projects**;

@@ -858,6 +858,24 @@
 <data name="Files" xml:space="preserve">
     <value>文件</value>
   </data>
+<data name="FolderPasteHint" xml:space="preserve">
+    <value>粘贴完整路径并按 Enter，或逐级浏览文件夹。</value>
+  </data>
+<data name="ContextSizeHint" xml:space="preserve">
+    <value>以 token 为单位的上下文窗口；0 表示使用引擎或模型的默认值。</value>
+  </data>
+<data name="BasaltConfigIgnored" xml:space="preserve">
+    <value>Beacon 会生成 Basalt 配置文件并管理端口：启动命令中的 --config 和 --port 将被忽略。请改用 --model 指定模型包。</value>
+  </data>
+<data name="StrataControlIgnored" xml:space="preserve">
+    <value>Beacon 会自动重新添加 --yes --no-tui --output json 并分配端口：命令或附加标志中列出的控制标志（--yes、--no-tui、--plan、--status、--stop、--show-key、--output、--port）将被忽略。模型选择标志和附加标志会透传。</value>
+  </data>
+<data name="LlamaPortOwned" xml:space="preserve">
+    <value>端口由 Beacon 分配：请在命令中使用 ${PORT}。硬编码的 --port 可能与分配的端口冲突并导致就绪检查失败。</value>
+  </data>
+<data name="AgentProviderCreateConnection" xml:space="preserve">
+    <value>还没有连接？前往设置中创建。</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>上下文大小</value>
   </data>
@@ -886,10 +904,10 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>启动 Basalt 服务器的命令行，例如 basalt serve --model pack.basalt。配置文件和端口由 Beacon 管理。</value>
+    <value>启动 Basalt 服务器的命令行，例如 basalt serve --model pack.basalt。配置文件和端口由 Beacon 管理，因此命令中的 --config 和 --port 将被忽略；请使用 --model 指定模型包。</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
-    <value>用于启动 Strata 的命令行，例如 strata launch --family qwen --model q2_0。</value>
+    <value>用于启动 Strata 的命令行，例如 strata launch --family qwen --model q2_0。Beacon 会自动重新添加 --yes --no-tui --output json 并管理端口，因此命令中的控制标志将被忽略；模型选择标志会透传。</value>
   </data>
 <data name="RoleBindings" xml:space="preserve">
     <value>角色绑定</value>

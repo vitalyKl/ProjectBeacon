@@ -858,6 +858,24 @@
 <data name="Files" xml:space="preserve">
     <value>ファイル</value>
   </data>
+<data name="FolderPasteHint" xml:space="preserve">
+    <value>フルパスを貼り付けて Enter キー、またはフォルダーを段階的に参照します。</value>
+  </data>
+<data name="ContextSizeHint" xml:space="preserve">
+    <value>トークン単位のコンテキスト ウィンドウ。0 はエンジンまたはモデルのデフォルトを使用します。</value>
+  </data>
+<data name="BasaltConfigIgnored" xml:space="preserve">
+    <value>Beacon が Basalt の設定ファイルを生成しポートも管理します: 起動コマンドの --config と --port は無視されます。--model でモデルパックを指定してください。</value>
+  </data>
+<data name="StrataControlIgnored" xml:space="preserve">
+    <value>Beacon が --yes --no-tui --output json を再追加しポートも割り当てます: コマンドまたは追加フラグに記載された制御フラグ（--yes、--no-tui、--plan、--status、--stop、--show-key、--output、--port）は無視されます。モデル選択フラグと追加フラグはそのまま渡されます。</value>
+  </data>
+<data name="LlamaPortOwned" xml:space="preserve">
+    <value>ポートは Beacon が割り当てます: コマンドでは ${PORT} を使用してください。--port をハードコードすると割り当てポートと競合し、準備チェックが失敗することがあります。</value>
+  </data>
+<data name="AgentProviderCreateConnection" xml:space="preserve">
+    <value>接続がまだありませんか? 設定で新規作成します。</value>
+  </data>
 <data name="ContextSize" xml:space="preserve">
     <value>コンテキストサイズ</value>
   </data>
@@ -886,10 +904,10 @@
     <value>Strata</value>
   </data>
 <data name="BasaltLaunchHint" xml:space="preserve">
-    <value>Basalt サーバーの起動コマンド（例: basalt serve --model pack.basalt）。設定ファイルとポートは Beacon が管理します。</value>
+    <value>Basalt サーバーの起動コマンド（例: basalt serve --model pack.basalt）。設定ファイルとポートは Beacon が管理するため、コマンド内の --config と --port は無視されます。--model でモデルパックを指定してください。</value>
   </data>
 <data name="StrataLaunchHint" xml:space="preserve">
-    <value>Strata を起動するコマンドライン（例: strata launch --family qwen --model q2_0）。</value>
+    <value>Strata を起動するコマンドライン（例: strata launch --family qwen --model q2_0）。Beacon が --yes --no-tui --output json を再追加しポートを管理するため、コマンド内の制御フラグは無視されます。モデル選択フラグはそのまま渡されます。</value>
   </data>
 <data name="RoleBindings" xml:space="preserve">
     <value>ロールの割り当て</value>

@@ -5,6 +5,7 @@
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject NavigationManager Nav
 @inject UpsertLocalModelBackendHandler SaveBackend
 @inject NudgeModelsHandler NudgeModels
 @inject EnqueueCommandHandler EnqueueCommand
@@ -40,6 +41,7 @@
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AgentProviderDiscoverNoWorkstation"]</MudText>
             }
         </MudStack>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Class="mt-1" OnClick="OpenConnections">@L["AgentProviderCreateConnection"]</MudButton>
         @if (_discoveredModels.Count > 0)
         {
             <MudSelect T="string" Value="_discoveredModel" ValueChanged="OnDiscoveredModelChanged" Label="@L["AgentProviderDiscoveredModels"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
@@ -67,12 +69,24 @@
             </MudSelect>
         }
     }
-    <MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
+    <MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" HelperText="@L["ContextSizeHint"]" />
     <MudExpansionPanels Class="mt-3" Elevation="0">
         <MudExpansionPanel Text="@L["Advanced"]">
             @if (_type.IsLocalEngine())
             {
-                <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
+                <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" Lines="4" Sizing="InputSizing.Auto" MaxLines="10" />
+                @if (_type == ModelBackendType.Basalt && _launchCommand.Contains("--config", StringComparison.Ordinal))
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["BasaltConfigIgnored"]</MudAlert>
+                }
+                @if (_type == ModelBackendType.Strata && StrataHasOwnedFlags)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["StrataControlIgnored"]</MudAlert>
+                }
+                @if (_type == ModelBackendType.LlamaCpp && HasHardcodedPort)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["LlamaPortOwned"]</MudAlert>
+                }
                 @* The picker browses the workstation itself (rootKind "any"): engine installs
                    usually live outside the configured model/project roots, and the enqueue
                    handler only accepts device commands for the requester's own device. *@
@@ -99,7 +113,7 @@
                 <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
                 <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
-                <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+                <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Lines="3" Sizing="InputSizing.Auto" MaxLines="8" />
             }
             <MudTextField @bind-Value="_note" Label="@L["ModelNote"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ModelNoteHint"]" />
         </MudExpansionPanel>
@@ -185,11 +199,36 @@
         _ => L["LaunchCommandHint"].Value
     };
 
+    // Control tokens the Strata adapter strips and re-adds in its own machine-readable form
+    // (StrataLaunchPlan.StripControlArgs); flagged here so the user knows they carry no effect.
+    private static readonly string[] StrataOwnedFlags =
+        ["--yes", "--no-tui", "--plan", "--status", "--stop", "--show-key", "--output", "--port"];
+
+    private bool StrataHasOwnedFlags =>
+        StrataOwnedFlags.Any(f => ContainsFlag(_launchCommand, f) || ContainsFlag(_extraFlags, f));
+
+    // llama.cpp gets its port from the device assignment via the ${PORT} template; a hardcoded
+    // --port makes the server listen elsewhere and the readiness probe fail.
+    private bool HasHardcodedPort =>
+        (ContainsFlag(_launchCommand, "--port") || ContainsFlag(_extraFlags, "--port"))
+        && !_launchCommand.Contains("${PORT}", StringComparison.Ordinal);
+
+    private static bool ContainsFlag(string text, string flag) =>
+        text.Contains(flag + " ", StringComparison.Ordinal)
+        || text.Contains(flag + "=", StringComparison.Ordinal)
+        || text.EndsWith(flag, StringComparison.Ordinal);
+
     private void Cancel()
     {
         if (_saving)
             return;
         Dialog?.Cancel();
+    }
+
+    private void OpenConnections()
+    {
+        Dialog?.Cancel();
+        Nav.NavigateTo("/settings/connections");
     }
 
     public void Dispose()

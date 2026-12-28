@@ -65,6 +65,21 @@ public sealed class StrataBackendTests : IDisposable
     }
 
     [Fact]
+    public void TryBuild_MergesExtraFlags_BeforeOwnedControlForm()
+    {
+        // Stage-6 design §7 Q6: expert/PLE flags ride the generic pass-through via ExtraFlags;
+        // control tokens inside them are still stripped so Beacon's own form wins.
+        var spec = new RuntimeModelSpec("test", "strata launch --family qwen", 32768, 0, ["--ctx", "4096", "--yes", "--port", "1"]);
+
+        var plan = StrataLaunchPlan.TryBuild(spec, 8123);
+
+        Assert.NotNull(plan);
+        Assert.Equal(
+            ["launch", "--family", "qwen", "--ctx", "4096", "--yes", "--no-tui", "--output", "json", "--port", "8123"],
+            plan!.Args);
+    }
+
+    [Fact]
     public void StripControlArgs_RemovesOwnedFlagsAndVerbs()
     {
         var kept = StrataLaunchPlan.StripControlArgs(

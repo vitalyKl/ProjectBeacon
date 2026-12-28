@@ -5,7 +5,8 @@ using ProjectBeacon.Application.Common;
 /// <summary>
 /// Lists one directory level or scans for gguf files. A rooted listing stays inside the given
 /// root and fails when the path escapes it; a null root is the unrooted mode used by the
-/// model-add flow on the user's own workstation (absolute paths only).
+/// model-add flow on the user's own workstation (absolute paths only). Unrooted Windows
+/// listings additionally report the machine's drive roots so the picker can offer them.
 /// </summary>
 public static class WorkstationBrowse
 {
@@ -72,7 +73,22 @@ public static class WorkstationBrowse
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return Result.Ok(JsonSerializer.Serialize(new { path = full, parent, entries }));
+        List<string> drives = [];
+        if (root is null && OperatingSystem.IsWindows())
+            drives = SafeDrives();
+        return Result.Ok(JsonSerializer.Serialize(new { path = full, parent, entries, drives }));
+    }
+
+    private static List<string> SafeDrives()
+    {
+        try
+        {
+            return DriveInfo.GetDrives().Select(d => d.Name).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
     }
 
     public static Result<string> ScanGguf(string root, string? path)

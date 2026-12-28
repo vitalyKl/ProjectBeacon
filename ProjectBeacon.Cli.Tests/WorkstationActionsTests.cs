@@ -283,6 +283,30 @@ public sealed class WorkstationActionsTests : IDisposable
     }
 
     [Fact]
+    public void ListDir_Unrooted_ReportsDriveRoots_WindowsOnly()
+    {
+        var result = WorkstationBrowse.ListDir(null, null);
+        Assert.True(result.Success, result.Error);
+        using var doc = JsonDocument.Parse(result.Value!);
+        var drives = doc.RootElement.GetProperty("drives");
+        Assert.Equal(JsonValueKind.Array, drives.ValueKind);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(drives.GetArrayLength() >= 1);
+            Assert.All(drives.EnumerateArray(), d => Assert.EndsWith("\\", d.GetString()));
+        }
+        else
+        {
+            Assert.Equal(0, drives.GetArrayLength());
+        }
+
+        var rooted = WorkstationBrowse.ListDir(_dir, _dir);
+        Assert.True(rooted.Success, rooted.Error);
+        using var rootedDoc = JsonDocument.Parse(rooted.Value!);
+        Assert.Equal(0, rootedDoc.RootElement.GetProperty("drives").GetArrayLength());
+    }
+
+    [Fact]
     public void ScanGguf_MissingRoot_Fails()
     {
         var result = WorkstationBrowse.ScanGguf("", _dir);
