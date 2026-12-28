@@ -174,8 +174,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("The agent needs your input", question.Title);
             Assert.Equal("Which target should I implement first?", question.Metadata);
             Assert.Equal(0, provider.FinalRequests);
-            Assert.Contains(provider.SystemInstructions[0], instruction =>
-                instruction.Contains("about 600 seconds remain", StringComparison.Ordinal));
+            Assert.Contains("about 600 seconds remain", provider.SystemInstructions[0], StringComparison.Ordinal);
             remainingSeconds = 45;
             Assert.True(await capabilities.ReplyFormAsync(
                 session, question.Id, """{"target":"api"}""", CancellationToken.None));
