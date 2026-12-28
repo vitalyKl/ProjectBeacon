@@ -572,19 +572,12 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
             Assert.True(tokenHandler.ProgressRequests >= 1,
                 "The initial progress request must be rejected; the terminal best-effort report may also be rejected.");
-            // The runtime cancels the chat loop when the server rejects progress, but the
-            // provider's cancellation callback runs on a thread-pool thread and can land
-            // just after ExecuteAsync returns; give it a bounded window instead of
-            // asserting the flag immediately.
-            var cancellationToken = TestContext.Current.CancellationToken;
-            var cancellationObserved = false;
-            for (var attempt = 0; attempt < 100 && !cancellationObserved; attempt++)
-            {
-                cancellationObserved = provider.CancellationObserved;
-                if (!cancellationObserved) await Task.Delay(50, cancellationToken);
-            }
-            Assert.True(cancellationObserved,
-                "The provider must observe cancellation after the progress revocation aborts the runtime.");
+            // Cancellation propagates through the runtime, chat client and provider token
+            // registrations. Under parallel CI load the callback can be scheduled after
+            // ExecuteAsync returns, so await the explicit provider signal with a bounded timeout.
+            await provider.CancellationObserved.WaitAsync(
+                TimeSpan.FromSeconds(15),
+                TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -1029,8 +1022,9 @@ public sealed class RunPipelineSessionDispatchTests
     private sealed class BlockingProvider : IChatProvider
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _cancellationObserved;
-        public bool CancellationObserved => Volatile.Read(ref _cancellationObserved) == 1;
+        private readonly TaskCompletionSource _cancellationObserved =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task CancellationObserved => _cancellationObserved.Task;
 
         public Task WaitUntilStartedAsync(CancellationToken ct)
             => _started.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -1043,7 +1037,7 @@ public sealed class RunPipelineSessionDispatchTests
             // progress-revocation test can cancel immediately after this startup handshake,
             // before the iterator is resumed after its first yielded event.
             using var cancellationRegistration = ct.Register(
-                () => Volatile.Write(ref _cancellationObserved, 1));
+                () => _cancellationObserved.TrySetResult());
             _started.TrySetResult();
             ct.ThrowIfCancellationRequested();
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
