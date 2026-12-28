@@ -164,7 +164,9 @@ public sealed class McpStdioServerTests
 
             output.Position = 0;
             var response = Assert.Single(await ReadAllFramesAsync(output));
-            Assert.Empty(response["result"]?["tools"]!.AsArray());
+            var tools = response["result"]?["tools"]?.AsArray();
+            Assert.NotNull(tools);
+            Assert.Empty(tools!);
         }
         finally
         {
