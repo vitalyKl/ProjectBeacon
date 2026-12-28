@@ -190,10 +190,14 @@ public sealed class TenantIsolationMiddleware
 
         // An explicitly selected organization must belong to this caller. Organization-only
         // scope is valid, but never let a client-supplied org id broaden tenant access.
+        // Membership in a project of the org satisfies the tie as well: the login lookup
+        // issues the org claim from exactly such a membership, and CurrentProjectLookup /
+        // circuit revalidation grant that scope, so HTTP scope must agree with them.
         if (orgExplicit && !isAdmin)
         {
             if (orgId is null || orgId == Guid.Empty
-                || !orgMembers.Any(member => member.OrgId == orgId)
+                || (!orgMembers.Any(member => member.OrgId == orgId)
+                    && !members.Any(member => member.Project.OrgId == orgId))
                 || (!members.Any(member => member.Project.OrgId == orgId)
                     && !orgMembers.Any(member => member.OrgId == orgId
                         && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))))

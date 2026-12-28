@@ -775,6 +775,83 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
     }
 
     [Fact]
+    public async Task ClaimOrgId_ProjectOnlyMember_ResolvesProjectTenant()
+    {
+        // The cookie-login lookup issues project_id and org_id claims from a ProjectMember
+        // tie alone. The claimed org must not fail-closed the scope for a user without an
+        // OrgMember row: membership in a project of the org satisfies the explicit-org
+        // validation, matching CurrentProjectLookup and circuit revalidation (chat SSE case).
+        var org = Org.Create("Claim org", null);
+        var project = Project.Create("Claim project", null, org.Id);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        var user = User.Create("claim-org-member", "claim-org-member@example.com", "hash");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Guid? scoped = null;
+        Guid? scopedOrg = null;
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scoped = TenantScope.CurrentProjectId;
+            scopedOrg = TenantScope.CurrentOrgId;
+            return Task.CompletedTask;
+        });
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new Claim("isAdmin", "false"),
+                new Claim("project_id", project.Id.ToString("D")),
+                new Claim("org_id", org.Id.ToString("D"))
+            ], "Cookies"))
+        };
+
+        await middleware.InvokeAsync(http, _db);
+
+        Assert.Equal(project.Id, scoped);
+        Assert.Equal(org.Id, scopedOrg);
+    }
+
+    [Fact]
+    public async Task ClaimOrgId_WithoutAnyMembership_FailsClosed()
+    {
+        // A claimed org alone is never a tie: without OrgMember or ProjectMember in the org
+        // the explicit-org validation stays fail-closed (the org claim cannot broaden scope).
+        var org = Org.Create("Unclaimed org", null);
+        _db.Orgs.Add(org);
+        var user = User.Create("no-tie-user", "no-tie-user@example.com", "hash");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Guid? scoped = null;
+        Guid? scopedOrg = null;
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scoped = TenantScope.CurrentProjectId;
+            scopedOrg = TenantScope.CurrentOrgId;
+            return Task.CompletedTask;
+        });
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new Claim("isAdmin", "false"),
+                new Claim("org_id", org.Id.ToString("D"))
+            ], "Cookies"))
+        };
+
+        await middleware.InvokeAsync(http, _db);
+
+        Assert.Equal(Guid.Empty, scoped);
+        Assert.Equal(Guid.Empty, scopedOrg);
+    }
+
+    [Fact]
     public async Task ForeignRouteProjectId_IgnoredForNonMember()
     {
         var org = Org.Create("Org", null);

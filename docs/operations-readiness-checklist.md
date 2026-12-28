@@ -80,6 +80,18 @@ back to the principal's project_id/org_id claims while the scoped tenant is unbo
 open-time revalidation still signs out a circuit whose claimed membership no longer exists.
 P1.5 is green 4/4 again.
 
+Third defect of the same re-run, exposed by the chat suite: once cookie-login actually
+issued project_id/org_id claims, TenantIsolationMiddleware counted the claimed org as an
+explicit organization selection, which required an OrgMember row. A project-only member
+(no OrgMember) was fail-closed on direct HTTP requests - the chat SSE endpoint
+(/v1/chat/sessions/{id}/events) 404'd on its own seeded session. The middleware now
+accepts membership in a project of the claimed org as the tie, matching
+CurrentProjectLookup and circuit revalidation; a claimed org without any membership stays
+fail-closed, and header-selected orgs keep their validated behavior. Chat is green 5/5.
+Operational note: repeated E2E runs burst past the default 5-logins-per-60s IP window
+(429 -> /login?error=rate_limited); raise RATE_LIMIT_PER_WINDOW for a dev session that
+runs several suites back to back.
+
 Provisioning note: an organization needs an active operator entitlement grant
 containing the `core` feature to create projects (`EvaluateAsync` reports
 `entitlement_missing` otherwise). The drill seeds the grant via SQL as a simulation
