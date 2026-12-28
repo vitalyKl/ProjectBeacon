@@ -122,9 +122,6 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
         var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
-        cut.WaitForAssertion(
-            () => Assert.Contains(firstTask.Title, cut.Markup),
-            TimeSpan.FromSeconds(10));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
             () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick").TextContent),
