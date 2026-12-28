@@ -140,7 +140,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                             return (false, null, "The daemon API base URL is not configured.");
 
                         Guid? requestedProjectId = null;
-                        Guid? taskId = null;
+                        Guid? requestedTaskId = null;
                         Guid? subtaskId = null;
                         using (var promptDoc = JsonDocument.Parse(payload))
                         {
@@ -153,7 +153,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                                 && rawTask.ValueKind == JsonValueKind.String
                                 && Guid.TryParse(rawTask.GetString(), out var parsedTask)
                                 && parsedTask != Guid.Empty)
-                                taskId = parsedTask;
+                                requestedTaskId = parsedTask;
                             if (promptDoc.RootElement.TryGetProperty("subtaskId", out var rawSubtask)
                                 && rawSubtask.ValueKind == JsonValueKind.String
                                 && Guid.TryParse(rawSubtask.GetString(), out var parsedSubtask)
@@ -173,9 +173,13 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                             || (requestedProjectId is { } requested && token.ProjectId != requested)
                             || token.CommandId != command.Id
                             || token.Generation != command.Generation
-                            || token.ExpiresAt <= _timing.TimeProvider.GetUtcNow().UtcDateTime)
-                            return (false, null, "The API returned an invalid or expired harness token.");
+                            || token.ExpiresAt <= _timing.TimeProvider.GetUtcNow().UtcDateTime
+                            || token.TaskId != requestedTaskId)
+                            return (false, null, "The API returned an invalid, mismatched, or expired harness token.");
 
+                        // Task scope is derived by the API from ChatSession.TaskId, not trusted
+                        // from the workstation command payload. The payload is only cross-checked.
+                        var taskId = token.TaskId;
                         if (subtaskId is not null && taskId is null)
                             return (false, null, "A subtask-scoped prompt must include its parent task id.");
 
@@ -196,7 +200,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                             null,
                             token.AllowedMcpTools, token.McpServers,
                             AllowProjectMcpServers: _loadSettings().AllowProjectMcpServers,
-                            McpServersWithheldSecrets: token.McpServersWithheldSecrets);
+                            McpServersWithheldSecrets: token.McpServersWithheldSecrets,
+                            IsInteractiveChat: true);
                     }
 
                     return await _chat.PromptAsync(resolved.Value!, payload, harnessAuthorization, ct);
@@ -637,6 +642,28 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 recordedAt = entry.RecordedAt
             }).ToArray();
 
+            ProjectBeacon.Domain.Common.PipelineActivityUsageV1? usageSnapshot = null;
+            try
+            {
+                var usage = await runtime.ReadUsageAsync(externalSessionId, tokenCt);
+                if (usage.PromptTokens > 0 || usage.CompletionTokens > 0)
+                {
+                    usageSnapshot = new ProjectBeacon.Domain.Common.PipelineActivityUsageV1(
+                        Math.Max(0, usage.PromptTokens),
+                        Math.Max(0, usage.CompletionTokens),
+                        Math.Max(0, usage.AssistantMessages),
+                        double.IsFinite(usage.GenerationSeconds) ? Math.Max(0, usage.GenerationSeconds) : 0);
+                }
+            }
+            catch (OperationCanceledException) when (tokenCt.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _state.Log($"pipeline usage sample unavailable ({exception.GetType().Name})");
+            }
+
             // A human question is a durable pause, not an idle agent. Suspend both idle and
             // absolute turn timeouts while the form remains pending; resume the cap after reply.
             if (forms.Count > 0)
@@ -709,7 +736,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 updatedAt = _timing.TimeProvider.GetUtcNow(),
                 parts,
                 forms = formItems,
-                harnessEvents = harnessEventItems
+                harnessEvents = harnessEventItems,
+                usage = usageSnapshot
             }, DaemonJson.Camel);
 
             try

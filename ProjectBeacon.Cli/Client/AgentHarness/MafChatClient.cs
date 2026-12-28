@@ -18,7 +18,8 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 internal sealed record MafChatClientMetrics(
     int ProviderRequestCount,
     double? FirstOutputLatencyMilliseconds,
-    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds,
+    IReadOnlyList<double> ProviderGenerationDurationsMilliseconds);
 
 internal sealed class MafChatClient : IChatClient
 {
@@ -31,10 +32,14 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
+    private readonly Func<int?>? _chatTurnRemainingSecondsProvider;
+    private readonly CancellationToken _turnCancellationToken;
+    private readonly CancellationTokenSource _turnCancellationSource = new();
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
     private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private readonly List<double> _providerGenerationDurationsMilliseconds = [];
     private readonly object _diagnosticsLock = new();
     private readonly List<string> _contextGuardDiagnostics = [];
     private int _providerRequestCount;
@@ -42,6 +47,7 @@ internal sealed class MafChatClient : IChatClient
     private long _firstOutputTimestamp;
     private int _preflightCompactionCount;
     private int _contextRequestRetryCount;
+    private int _disposed;
 
     internal MafChatClient(NativeAgentProviderSession providerSession)
         : this(providerSession, null)
@@ -52,15 +58,24 @@ internal sealed class MafChatClient : IChatClient
         NativeAgentProviderSession providerSession,
         HarnessContextBudget? contextBudget,
         HarnessTokenEstimator? tokenEstimator = null,
-        Action<string>? diagnosticLog = null)
+        Action<string>? diagnosticLog = null,
+        CancellationToken turnCancellationToken = default,
+        Func<int?>? chatTurnRemainingSecondsProvider = null)
     {
         _providerSession = providerSession;
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
+        _chatTurnRemainingSecondsProvider = chatTurnRemainingSecondsProvider;
+        // Link the runtime turn token directly into every provider request. MAF may stop
+        // enumerating an IChatClient response without forwarding that token to the provider.
+        // A direct link avoids a callback hop and remains effective if the iterator starts later.
+        _turnCancellationToken = turnCancellationToken;
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+    internal bool TurnCancellationRequested =>
+        _turnCancellationToken.IsCancellationRequested || _turnCancellationSource.IsCancellationRequested;
 
     /// <summary>Requests shrunk by the preflight context guard before their first send.</summary>
     internal int PreflightCompactionCount => Volatile.Read(ref _preflightCompactionCount);
@@ -105,12 +120,13 @@ internal sealed class MafChatClient : IChatClient
             return new MafChatClientMetrics(
                 _providerRequestCount,
                 firstOutputLatency,
-                _providerRequestDurationsMilliseconds.ToArray());
+                _providerRequestDurationsMilliseconds.ToArray(),
+                _providerGenerationDurationsMilliseconds.ToArray());
         }
     }
 
-    private void MarkFirstOutput()
-        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
+    private void MarkFirstOutput(long timestamp)
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, timestamp, 0);
 
     public UsageDetails ReadUsage()
     {
@@ -201,7 +217,13 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Each provider request observes consumer disposal, the owning runtime turn,
+        // and client disposal. The runtime token is linked directly rather than bridged via
+        // a cancellation registration so provider cancellation cannot be lost in a callback.
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _turnCancellationToken,
+            _turnCancellationSource.Token);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
@@ -212,6 +234,18 @@ internal sealed class MafChatClient : IChatClient
             while (true)
             {
                 var requestStartedAt = Stopwatch.GetTimestamp();
+                var requestFirstOutputAt = 0L;
+                long requestOutputTokens = 0;
+
+                void MarkRequestFirstOutput()
+                {
+                    if (requestFirstOutputAt != 0)
+                        return;
+
+                    requestFirstOutputAt = Stopwatch.GetTimestamp();
+                    MarkFirstOutput(requestFirstOutputAt);
+                }
+
                 lock (_metricsLock)
                 {
                     _providerRequestCount++;
@@ -240,7 +274,7 @@ internal sealed class MafChatClient : IChatClient
                         switch (item.Kind)
                         {
                             case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(ChatRole.Assistant, item.Text),
@@ -248,7 +282,7 @@ internal sealed class MafChatClient : IChatClient
                                 break;
 
                             case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
-                                MarkFirstOutput();
+                                MarkRequestFirstOutput();
                                 emittedContent = true;
                                 await channel.Writer.WriteAsync(
                                     new ChatResponseUpdate(
@@ -259,7 +293,7 @@ internal sealed class MafChatClient : IChatClient
 
                             case ChatProviderEventKind.ToolCallDelta:
                                 {
-                                    MarkFirstOutput();
+                                    MarkRequestFirstOutput();
                                     emittedContent = true;
                                     var index = item.ToolIndex ?? 0;
                                     if (!toolCalls.TryGetValue(index, out var accumulator))
@@ -285,6 +319,7 @@ internal sealed class MafChatClient : IChatClient
                                     };
                                     lock (_usageLock)
                                         _usage.Add(details);
+                                    requestOutputTokens = Math.Max(requestOutputTokens, details.OutputTokenCount ?? 0);
 
                                     if (item.PromptTokens is > 0)
                                         _tokenEstimator.Calibrate(currentRawEstimate, item.PromptTokens.Value);
@@ -420,8 +455,19 @@ internal sealed class MafChatClient : IChatClient
                 finally
                 {
                     var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                    var generationDuration = requestFirstOutputAt > 0
+                        ? Stopwatch.GetElapsedTime(requestFirstOutputAt).TotalMilliseconds
+                        : 0;
                     lock (_metricsLock)
+                    {
                         _providerRequestDurationsMilliseconds.Add(duration);
+                        if (requestOutputTokens > 0
+                            && generationDuration > 0
+                            && double.IsFinite(generationDuration))
+                        {
+                            _providerGenerationDurationsMilliseconds.Add(generationDuration);
+                        }
+                    }
                 }
 
                 if (!overflowCompacted)
@@ -459,16 +505,53 @@ internal sealed class MafChatClient : IChatClient
         return serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
     }
 
+    /// <summary>
+    /// Stops provider requests owned by this client even when the MAF consumer does not
+    /// forward the runtime's cancellation token to its active response enumerator.
+    /// </summary>
+    internal void CancelActiveRequests()
+    {
+        try
+        {
+            _turnCancellationSource.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Request cleanup can race client disposal.
+        }
+        catch (AggregateException ex)
+        {
+            // Cancellation callbacks are best-effort; one faulty callback must not prevent
+            // the remaining callbacks from stopping their provider requests.
+            _diagnosticLog?.Invoke($"MAF provider cancellation callback failed: {ex.GetBaseException().Message}");
+        }
+    }
+
     public void Dispose()
     {
-        // NativeAgentProviderSession owns and disposes its HTTP resources.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        // Stop any provider request still owned by this client.
+        CancelActiveRequests();
+        _turnCancellationSource.Dispose();
     }
 
     private ChatProviderRequest BuildRequest(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         var requestMessages = new JsonArray();
         var inputMessages = messages.ToList();
-        if (!string.IsNullOrWhiteSpace(options?.Instructions))
+        var instructions = options?.Instructions;
+        if (_chatTurnRemainingSecondsProvider?.Invoke() is { } remainingSeconds)
+        {
+            var budgetInstruction = remainingSeconds <= 45
+                ? $"CHAT TURN DEADLINE: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Do not start new broad work. Finish the most important current action, preserve any partial result, and give the user a concise status plus the next concrete step now."
+                : $"CHAT TURN BUDGET: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Plan the remaining work to finish within this budget and leave time for a concise user-facing summary. User-input form waits are excluded from this budget.";
+            instructions = string.IsNullOrWhiteSpace(instructions)
+                ? budgetInstruction
+                : instructions + Environment.NewLine + Environment.NewLine + budgetInstruction;
+        }
+        if (!string.IsNullOrWhiteSpace(instructions))
         {
             var systemMessage = inputMessages.FirstOrDefault(message => message.Role == ChatRole.System);
             if (systemMessage is null)
@@ -476,18 +559,18 @@ internal sealed class MafChatClient : IChatClient
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = options.Instructions
+                    ["content"] = instructions
                 });
             }
             else
             {
-                var instructions = new StringBuilder(options.Instructions);
+                var mergedInstructions = new StringBuilder(instructions);
                 if (!string.IsNullOrWhiteSpace(systemMessage.Text))
-                    instructions.AppendLine().AppendLine().Append(systemMessage.Text);
+                    mergedInstructions.AppendLine().AppendLine().Append(systemMessage.Text);
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = instructions.ToString()
+                    ["content"] = mergedInstructions.ToString()
                 });
                 inputMessages.Remove(systemMessage);
             }

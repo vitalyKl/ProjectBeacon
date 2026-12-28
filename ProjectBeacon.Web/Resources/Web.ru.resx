@@ -2225,6 +2225,15 @@
 <data name="ChatModelSwitching" xml:space="preserve">
     <value>Переключение модели: {0}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>Затрачено входных: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>Затрачено выходных: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>Средняя скорость генерации: {0:N1} ток./с</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} ток./с</value>
   </data>
@@ -2257,6 +2266,9 @@
   </data>
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Отвечено</value>
+  </data>
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Введите ответ перед отправкой.</value>
   </data>
 <data name="ChatAnswer" xml:space="preserve">
     <value>Ответить</value>
@@ -3545,7 +3557,7 @@
     <value>Состояние среды выполнения чат-модели временно недоступно. Чатом можно пользоваться, но сведения о готовности модели могут быть устаревшими.</value>
   </data>
   <data name="ChatTaskContextUnavailable" xml:space="preserve">
-    <value>Не удалось загрузить контекст задачи для этого чата. Можно продолжить диалог без контекста задачи.</value>
+    <value>Не удалось проверить задачу для этого чата. Обновите страницу задачи, чтобы продолжить.</value>
   </data>
   <data name="TaskLoadUnavailable" xml:space="preserve">
     <value>Не удалось загрузить задачу. Сервис получения сведений о задаче недоступен. Страница будет автоматически повторять запрос. Диагностический ID: {0}</value>
@@ -3777,6 +3789,8 @@
 <data name="ProjectVersionTagPatternHelp" xml:space="preserve"><value>Используйте ровно один маркер {version}, например v{version}.</value></data>
 <data name="ProjectVersionAllowPrerelease" xml:space="preserve"><value>Разрешить prerelease-версии SemVer</value></data>
 <data name="ProjectOfficialVersion" xml:space="preserve"><value>Официальная версия проекта (источник истины — Beacon)</value></data>
+<data name="ProjectOfficialVersionLabel" xml:space="preserve"><value>Официальная версия</value></data>
+<data name="ProjectVersionSourceBeacon" xml:space="preserve"><value>Источник: Beacon</value></data>
 <data name="ProjectVersionInitialVersion" xml:space="preserve"><value>Начальная официальная версия</value></data>
 <data name="ProjectVersionSources" xml:space="preserve"><value>Файлы-проекции версии</value></data>
 <data name="ProjectVersionSourcesHelp" xml:space="preserve"><value>Одна запись на строку: относительный/путь|Xml, Json, Toml или Regex|селектор. XML поддерживает только абсолютные пути к элементам и пути к потомкам, например /Project/PropertyGroup/Version или //Version. JSON использует JSON Pointer. TOML — путь ключей через точку; значение должно быть строкой или целым числом. Regex использует общее подмножество .NET/Python: ровно одна группа захвата ((?&lt;version&gt;...) или группа 1), допускаются non-capturing groups и look-ahead. Разрешённые escape-последовательности: \d, \D, \s, \S, \t, \r, \n, \f, \v, \A и \z; именованный backreference \k&lt;version&gt; должен идти после именованной группы. Look-behind, inline options, \w/\W/\b/\B, Unicode-категории, числовые backreferences и вложенные/вычитаемые character classes не поддерживаются. Для подготовки Candidate нужен хотя бы один источник; его можно добавить позже, если пока требуется только планировать Release. Файлы должны находиться внутри workspace проекта.</value></data>

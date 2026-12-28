@@ -194,13 +194,19 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     public async Task Prompt_StayAwakeUntilMaxDurationWhenNoPartsArrive()
     {
         var chatId = Guid.NewGuid();
+        var clock = new ManualTimeProvider();
         var runtime = new SilentRuntime();
-        var timing = new DaemonTiming
+        var timing = new DaemonTiming(clock)
         {
             ChatPollInterval = TimeSpan.FromMilliseconds(1),
             ChatIdleTimeout = TimeSpan.FromMilliseconds(1),
             ChatMaxDuration = TimeSpan.FromMilliseconds(10),
-            DelayAsync = (_, ct) => Task.CompletedTask
+            DelayAsync = (delay, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                clock.Advance(delay);
+                return Task.CompletedTask;
+            }
         };
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
@@ -216,12 +222,52 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             model = (string?)null
         }), CancellationToken.None);
         Assert.True(ok, error);
-        // The quiet timeout must not close a turn that has no assistant part yet: the loop
-        // stopped only at the max duration (1 baseline + 10 polls).
+        // The quiet timeout must not close a turn that has no assistant part yet: the
+        // shared active-time budget stopped it after the baseline and ten 1ms polls.
         Assert.Contains(@"""interrupted"":true", result!);
         Assert.Equal(11, runtime.StatusCalls);
         Assert.DoesNotContain(_posts, x => x.Path == $"/v1/chat/sessions/{chatId}/parts");
         Assert.Single(_posts, x => x.Path == $"/v1/chat/sessions/{chatId}/idle");
+    }
+
+    [Fact]
+    public async Task Prompt_StopsAtActiveBudgetWhenStatusPollingConsumesTheRemainingTime()
+    {
+        var clock = new ManualTimeProvider();
+        var runtime = new SlowStatusRuntime(clock);
+        var timing = new DaemonTiming(clock)
+        {
+            ChatPollInterval = TimeSpan.FromMilliseconds(1),
+            ChatIdleTimeout = TimeSpan.FromHours(1),
+            ChatMaxDuration = TimeSpan.FromSeconds(10),
+            DelayAsync = (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            }
+        };
+        var chat = new DaemonChatSession(
+            NewDependencies(runtime),
+            new StubGate(runtime),
+            new StubLlamaSync(),
+            new StubState(),
+            timing);
+
+        var (ok, result, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        {
+            chatSessionId = Guid.NewGuid(),
+            externalSessionId = "native-session-slow-poll",
+            text = "continue while the tool call is running",
+            model = (string?)null
+        }), CancellationToken.None);
+
+        Assert.True(ok, error);
+        using var resultDocument = JsonDocument.Parse(result!);
+        Assert.True(resultDocument.RootElement.GetProperty("interrupted").GetBoolean());
+        Assert.Equal(10, runtime.RemainingAtPromptStart);
+        Assert.Equal(4, runtime.ActiveStatusCalls);
+        Assert.Equal(5, runtime.StatusCalls); // one baseline read plus four active polls
+        Assert.Equal(1, runtime.AbortCalls);
     }
 
     [Fact]
@@ -252,7 +298,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Prompt_SurfacesPendingFormOnceWhileTurnRuns()
+    public async Task Prompt_KeepsSessionStreamingUntilAnEndedTurnFormIsAnswered()
     {
         var chatId = Guid.NewGuid();
         var runtime = new LateEndRuntime();
@@ -260,7 +306,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         {
             ChatPollInterval = TimeSpan.FromMilliseconds(1),
             ChatIdleTimeout = TimeSpan.FromSeconds(10),
-            DelayAsync = (_, ct) => Task.CompletedTask
+            DelayAsync = (delay, ct) => Task.Delay(delay, ct)
         };
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
@@ -268,15 +314,45 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             new StubLlamaSync(),
             new StubState(),
             timing);
-        var (ok, _, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        var promptTask = chat.PromptAsync(_dir, JsonSerializer.Serialize(new
         {
             chatSessionId = chatId,
             externalSessionId = "native-session-1",
             text = "hello",
             model = (string?)null
         }), CancellationToken.None);
+
+        // The runtime reports its provider response as ended, but the ask_user tool call
+        // is still awaiting the human. The daemon must not mark the ChatSession idle yet.
+        await runtime.EndedWhileWaiting.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.False(promptTask.IsCompleted);
+        Assert.DoesNotContain(_posts, post => post.Path == $"/v1/chat/sessions/{chatId}/idle");
+
+        var (replyOk, _, replyError) = await chat.ReplyFormAsync(JsonSerializer.Serialize(new
+        {
+            externalSessionId = "native-session-1",
+            formId = "f1",
+            answerJson = """{"choice":"continue"}"""
+        }), CancellationToken.None);
+        Assert.True(replyOk, replyError);
+
+        // First status after the reply is deliberately stale Ended=true. It must not
+        // complete the prompt until the runtime reports that the tool continuation resumed.
+        await runtime.StaleEndedAfterReply.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        runtime.AllowStaleStatus.TrySetResult(true);
+        await runtime.ResumedAfterReply.Task.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.False(promptTask.IsCompleted);
+        Assert.DoesNotContain(_posts, post => post.Path == $"/v1/chat/sessions/{chatId}/idle");
+        runtime.AllowFinalEnd.TrySetResult(true);
+
+        var (ok, _, error) = await promptTask.WaitAsync(
+            TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.True(ok, error);
-        // The form is polled at i=0 and i=8; the second poll must dedupe it.
+
+        // The same form is surfaced repeatedly while pending but is persisted only once.
         var questionPosts = _posts
             .Where(x => x.Path == $"/v1/chat/sessions/{chatId}/parts" && x.Body!.Contains("question"))
             .ToList();
@@ -288,8 +364,58 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         Assert.Equal("f1", body.RootElement.GetProperty("id").GetString());
         Assert.Equal("Pick an option", body.RootElement.GetProperty("title").GetString());
         Assert.Equal("string", body.RootElement.GetProperty("fields")[0].GetProperty("type").GetString());
-        // The question must land before idle so the user can answer while the turn is live.
-        Assert.True(_posts.IndexOf(questionPosts[0]) < _posts.IndexOf(_posts.Single(x => x.Path == $"/v1/chat/sessions/{chatId}/idle")));
+        Assert.True(_posts.IndexOf(questionPosts[0]) < _posts.IndexOf(
+            _posts.Single(x => x.Path == $"/v1/chat/sessions/{chatId}/idle")));
+    }
+
+    [Fact]
+    public async Task PromptBudgetTracksActiveWorkButExcludesPendingFormWaits()
+    {
+        var clock = new ManualTimeProvider();
+        var runtime = new BudgetProbeRuntime(clock);
+        var timing = new DaemonTiming(clock)
+        {
+            ChatPollInterval = TimeSpan.FromSeconds(60),
+            ChatIdleTimeout = TimeSpan.FromMinutes(5),
+            ChatMaxDuration = TimeSpan.FromMinutes(10),
+            DelayAsync = (delay, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                clock.Advance(delay);
+                return Task.CompletedTask;
+            }
+        };
+        var chat = new DaemonChatSession(
+            NewDependencies(runtime),
+            new StubGate(runtime),
+            new StubLlamaSync(),
+            new StubState(),
+            timing);
+        var (ok, result, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        {
+            chatSessionId = Guid.NewGuid(),
+            externalSessionId = "native-session-budget",
+            text = "inspect, ask a question and continue",
+            model = (string?)null
+        }), CancellationToken.None);
+
+        Assert.True(ok, error);
+        using var resultDocument = JsonDocument.Parse(result!);
+        Assert.False(resultDocument.RootElement.GetProperty("interrupted").GetBoolean());
+        Assert.Equal(600, runtime.RemainingAtPromptStart);
+        Assert.Equal(570, runtime.RemainingAfterInitialWork);
+        Assert.Equal(570, runtime.RemainingAfterDirectUserWait);
+
+        // Two 60-second polling intervals happen while the same form is pending, and
+        // the additional two minutes before the first poll are excluded by the direct callback.
+        // Neither the budget values observed by the active turn nor the resumed model
+        // request lose those 120 seconds. The final 60-second interval is active work.
+        Assert.Equal(new int?[] { 570, 570, 570, 510 }, runtime.RemainingAtStatusChecks);
+        Assert.Equal(2, runtime.PendingFormPolls);
+        Assert.Single(_posts, post =>
+            post.Path.EndsWith("/parts", StringComparison.Ordinal)
+            && post.Body?.Contains("\"question\"", StringComparison.Ordinal) == true);
+        Assert.Single(_posts, post => post.Path.EndsWith("/idle", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -628,11 +754,76 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
+    /// <summary>Simulates long-running tool/API work during each active daemon poll.</summary>
+    private sealed class SlowStatusRuntime(ManualTimeProvider clock) : IAgentRuntime
+    {
+        private int _statusCalls;
+        private int _activeStatusCalls;
+        private int _abortCalls;
+
+        public int? RemainingAtPromptStart { get; private set; }
+        public int StatusCalls => Volatile.Read(ref _statusCalls);
+        public int ActiveStatusCalls => Volatile.Read(ref _activeStatusCalls);
+        public int AbortCalls => Volatile.Read(ref _abortCalls);
+
+        public Task<string> CreateSessionAsync(string title, CancellationToken ct)
+            => Task.FromResult("native-session-slow-poll");
+
+        public Task SendPromptAsync(
+            string sessionId, string text, string? model, CancellationToken ct, AgentPromptControls? controls = null)
+        {
+            RemainingAtPromptStart = controls?.ChatTurnRemainingSecondsProvider?.Invoke();
+            return Task.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(
+            string sessionId,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
+        {
+            var call = Interlocked.Increment(ref _statusCalls);
+            if (call > 1)
+            {
+                Interlocked.Increment(ref _activeStatusCalls);
+                clock.Advance(TimeSpan.FromSeconds(3));
+            }
+            return Task.FromResult<AgentTurnStatus?>(null);
+        }
+
+        public Task AbortAsync(string sessionId, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _abortCalls);
+            return Task.CompletedTask;
+        }
+
+        public Task<AgentSessionUsage> ReadUsageAsync(string sessionId, CancellationToken ct)
+            => Task.FromResult(new AgentSessionUsage(0, 0, 0, 0));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     /// <summary>The turn ends on the 10th status call (poll i=8), so the form polls at i=0 and
     /// i=8 both see the pending form and the second must dedupe it.</summary>
     private sealed class LateEndRuntime : IAgentRuntime, IAgentRuntimeCapabilities
     {
+        private int _formAnswered;
+        private int _postAnswerStatusCalls;
         public int StatusCalls;
+        public TaskCompletionSource<bool> EndedWhileWaiting { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> StaleEndedAfterReply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> AllowStaleStatus { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> ResumedAfterReply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> AllowFinalEnd { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool SupportsForms => true;
         public bool SupportsAgentSwitch => false;
         public bool SupportsReasoningEffort => true;
@@ -647,12 +838,34 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             yield break;
         }
 
-        public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
+        public async Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
         {
             var n = Interlocked.Increment(ref StatusCalls);
-            return Task.FromResult<AgentTurnStatus?>(n >= 10
-                ? new AgentTurnStatus(true, "stop", null, "m2")
-                : new AgentTurnStatus(false, null, null, "m1"));
+            if (Volatile.Read(ref _formAnswered) == 0 && n >= 10)
+            {
+                EndedWhileWaiting.TrySetResult(true);
+                return new AgentTurnStatus(true, "stop", null, "m2");
+            }
+            if (Volatile.Read(ref _formAnswered) == 0)
+                return new AgentTurnStatus(false, null, null, "m1");
+
+            // A stale Ended=true can be visible briefly after ReplyFormAsync completes,
+            // before the runtime resumes the tool continuation and starts the next step.
+            var afterAnswer = Interlocked.Increment(ref _postAnswerStatusCalls);
+            if (afterAnswer == 1)
+            {
+                StaleEndedAfterReply.TrySetResult(true);
+                await AllowStaleStatus.Task.WaitAsync(ct);
+                return new AgentTurnStatus(true, "stop", null, "m2");
+            }
+            if (afterAnswer == 2)
+            {
+                ResumedAfterReply.TrySetResult(true);
+                return new AgentTurnStatus(false, null, null, "m2");
+            }
+
+            await AllowFinalEnd.Task.WaitAsync(ct);
+            return new AgentTurnStatus(true, "stop", null, "m3");
         }
 
         public Task<AgentRuntimeReadiness> EnsureReadyAsync(string? workingDirectory, CancellationToken ct)
@@ -664,12 +877,16 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             CancellationToken ct) => Task.CompletedTask;
 
         public Task<IReadOnlyList<AgentRuntimeForm>> ListPendingFormsAsync(string sessionId, CancellationToken ct)
-            => Task.FromResult<IReadOnlyList<AgentRuntimeForm>>([
-                new AgentRuntimeForm("f1", "Pick an option", "{}", @"[{""key"":""choice"",""type"":""string""}]")
-            ]);
+            => Task.FromResult<IReadOnlyList<AgentRuntimeForm>>(Volatile.Read(ref _formAnswered) == 0
+                ? [new AgentRuntimeForm("f1", "Pick an option", "{}", @"[{""key"":""choice"",""type"":""string""}]")]
+                : []);
 
         public Task<bool> ReplyFormAsync(string sessionId, string formId, string answerJson, CancellationToken ct)
-            => Task.FromResult(false);
+        {
+            if (formId != "f1" || Interlocked.Exchange(ref _formAnswered, 1) != 0)
+                return Task.FromResult(false);
+            return Task.FromResult(true);
+        }
 
         public Task SwitchAgentAsync(string sessionId, string agent, CancellationToken ct) => Task.CompletedTask;
         public Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct) => Task.FromResult<int?>(null);
@@ -677,6 +894,131 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public Task<AgentSessionUsage> ReadUsageAsync(string sessionId, CancellationToken ct)
             => Task.FromResult(new AgentSessionUsage(0, 0, 0, 0));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class BudgetProbeRuntime(ManualTimeProvider clock) : IAgentRuntime, IAgentRuntimeCapabilities
+    {
+        private Func<int>? _remainingSeconds;
+        private Action<bool>? _userWaitStateChanged;
+        private int _statusCalls;
+        private int _formPolls;
+
+        public int? RemainingAtPromptStart { get; private set; }
+        public int? RemainingAfterInitialWork { get; private set; }
+        public int? RemainingAfterDirectUserWait { get; private set; }
+        public List<int?> RemainingAtStatusChecks { get; } = [];
+        public int PendingFormPolls { get; private set; }
+
+        public bool SupportsForms => true;
+        public bool SupportsAgentSwitch => false;
+        public bool SupportsReasoningEffort => true;
+        public bool SupportsLiveDeltas => false;
+
+        public Task<string> CreateSessionAsync(string title, CancellationToken ct)
+            => Task.FromResult("native-session-budget");
+
+        public Task SendPromptAsync(
+            string sessionId,
+            string text,
+            string? model,
+            CancellationToken ct,
+            AgentPromptControls? controls = null)
+        {
+            _remainingSeconds = controls?.ChatTurnRemainingSecondsProvider;
+            _userWaitStateChanged = controls?.ChatTurnUserWaitStateChanged;
+            RemainingAtPromptStart = _remainingSeconds?.Invoke();
+            // Simulate 30 seconds of active model/tool work before the first question.
+            clock.Advance(TimeSpan.FromSeconds(30));
+            RemainingAfterInitialWork = _remainingSeconds?.Invoke();
+            return Task.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(
+            string sessionId,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task<AgentTurnStatus?> GetTurnStatusAsync(string sessionId, CancellationToken ct)
+        {
+            if (_remainingSeconds is not null)
+                RemainingAtStatusChecks.Add(_remainingSeconds());
+            var call = Interlocked.Increment(ref _statusCalls);
+            return Task.FromResult<AgentTurnStatus?>(call == 1
+                ? new AgentTurnStatus(true, "stop", null, "m1")
+                : call >= 5
+                    ? new AgentTurnStatus(true, "stop", null, "m2")
+                    : new AgentTurnStatus(false, null, null, "m1"));
+        }
+
+        public Task<IReadOnlyList<AgentRuntimeForm>> ListPendingFormsAsync(string sessionId, CancellationToken ct)
+        {
+            var poll = Interlocked.Increment(ref _formPolls);
+            if (poll == 1)
+            {
+                // Simulate two minutes between exact form registration and the first poll.
+                // The callback pauses immediately, so this wait is not charged to the turn.
+                _userWaitStateChanged?.Invoke(true);
+                clock.Advance(TimeSpan.FromMinutes(2));
+                RemainingAfterDirectUserWait = _remainingSeconds?.Invoke();
+            }
+            if (poll == 3)
+                _userWaitStateChanged?.Invoke(false);
+
+            if (poll <= 2)
+            {
+                PendingFormPolls++;
+                return Task.FromResult<IReadOnlyList<AgentRuntimeForm>>(
+                [
+                    new AgentRuntimeForm(
+                        "budget-form",
+                        "The agent needs your input",
+                        "Which implementation should come first?",
+                        """[{"key":"choice","title":"Choice","type":"string"}]""")
+                ]);
+            }
+            return Task.FromResult<IReadOnlyList<AgentRuntimeForm>>([]);
+        }
+
+        public Task<bool> ReplyFormAsync(string sessionId, string formId, string answerJson, CancellationToken ct)
+            => Task.FromResult(false);
+
+        public Task SwitchAgentAsync(string sessionId, string agent, CancellationToken ct)
+            => Task.CompletedTask;
+
+        public Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct)
+            => Task.FromResult<int?>(null);
+
+        public Task<AgentRuntimeReadiness> EnsureReadyAsync(string? workingDirectory, CancellationToken ct)
+            => Task.FromResult(new AgentRuntimeReadiness(true, null, workingDirectory));
+
+        public Task StreamTextAsync(
+            string sessionId,
+            Func<string, string, int, string, CancellationToken, Task> onDelta,
+            CancellationToken ct)
+            => Task.CompletedTask;
+
+        public Task AbortAsync(string sessionId, CancellationToken ct)
+            => Task.CompletedTask;
+
+        public Task<AgentSessionUsage> ReadUsageAsync(string sessionId, CancellationToken ct)
+            => Task.FromResult(new AgentSessionUsage(0, 0, 0, 0));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+
+        public void Advance(TimeSpan amount)
+            => Interlocked.Add(ref _timestamp, amount.Ticks);
     }
 
     private sealed class StubGate : IDaemonAgentRuntimeGate

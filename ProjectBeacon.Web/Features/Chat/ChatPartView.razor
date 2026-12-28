@@ -110,11 +110,19 @@
                         }
                         else if (f.Type == "string")
                         {
-                            <MudTextField T="string" Value="GetString(f.Key)" ValueChanged="v => SetString(f.Key, v)" Label="@FieldLabel(f)" Placeholder="@f.Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudTextField T="string" Value="GetString(f.Key)" ValueChanged="v => SetString(f.Key, v)" Label="@FieldLabel(f)" Placeholder="@f.Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="2000" />
                         }
-                        else if (f.Type == "number" || f.Type == "integer")
+                        else if (f.Type == "textarea")
+                        {
+                            <MudTextField T="string" Value="GetString(f.Key)" ValueChanged="v => SetString(f.Key, v)" Label="@FieldLabel(f)" Placeholder="@f.Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" MaxLength="4000" />
+                        }
+                        else if (f.Type == "number")
                         {
                             <MudNumericField T="double?" Value="GetNumber(f.Key)" ValueChanged="v => SetNumber(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        }
+                        else if (f.Type == "integer")
+                        {
+                            <MudNumericField T="long?" Value="GetInteger(f.Key)" ValueChanged="v => SetInteger(f.Key, v)" Label="@FieldLabel(f)" Variant="Variant.Outlined" Margin="Margin.Dense" Step="1" />
                         }
                         else if (f.Type == "boolean")
                         {
@@ -240,6 +248,7 @@
 
     private Dictionary<string, string?> _str = new();
     private Dictionary<string, double?> _num = new();
+    private Dictionary<string, long?> _integer = new();
     private Dictionary<string, bool> _bool = new();
     private Dictionary<string, List<string>> _multi = new();
     private Guid _userId;
@@ -272,6 +281,7 @@
         QAnswer = null;
         _str = new();
         _num = new();
+        _integer = new();
         _bool = new();
         _multi = new();
         JsonNode? root;
@@ -329,10 +339,12 @@
             QAnswer = (JsonObject)ans.DeepClone();
         foreach (var f in QFields)
         {
-            if (f.Type == "string")
+            if (f.Type is "string" or "textarea")
                 _str[f.Key] = f.Default is JsonValue sv && sv.GetValueKind() == JsonValueKind.String ? sv.GetValue<string>() : null;
-            else if (f.Type == "number" || f.Type == "integer")
+            else if (f.Type == "number")
                 _num[f.Key] = f.Default is JsonValue nv && nv.GetValueKind() == JsonValueKind.Number ? nv.GetValue<double>() : (double?)null;
+            else if (f.Type == "integer")
+                _integer[f.Key] = f.Default is JsonValue iv && iv.TryGetValue<long>(out var integerDefault) ? integerDefault : (long?)null;
             else if (f.Type == "boolean")
                 _bool[f.Key] = f.Default is JsonValue bv && (bv.GetValueKind() == JsonValueKind.True || bv.GetValueKind() == JsonValueKind.False) ? bv.GetValue<bool>() : false;
             else if (f.Type == "multiselect")
@@ -348,6 +360,8 @@
     private void SetString(string key, string? value) => _str[key] = value;
     private double? GetNumber(string key) => _num.GetValueOrDefault(key);
     private void SetNumber(string key, double? value) => _num[key] = value;
+    private long? GetInteger(string key) => _integer.GetValueOrDefault(key);
+    private void SetInteger(string key, long? value) => _integer[key] = value;
     private bool GetBool(string key) => _bool.GetValueOrDefault(key, false);
     private void SetBool(string key, bool value) => _bool[key] = value;
     private bool GetMulti(string key, string value) => _multi.GetValueOrDefault(key) is { } list && list.Contains(value);
@@ -388,14 +402,18 @@
                 switch (f.Type)
                 {
                     case "string":
+                    case "textarea":
                         var s = _str.GetValueOrDefault(f.Key);
                         if (!string.IsNullOrWhiteSpace(s))
                             answer[f.Key] = s;
                         break;
                     case "number":
-                    case "integer":
                         if (_num.GetValueOrDefault(f.Key) is { } nv)
                             answer[f.Key] = nv;
+                        break;
+                    case "integer":
+                        if (_integer.GetValueOrDefault(f.Key) is { } integer)
+                            answer[f.Key] = integer;
                         break;
                     case "boolean":
                         answer[f.Key] = _bool.GetValueOrDefault(f.Key, false);
@@ -407,6 +425,12 @@
                         break;
                 }
             }
+            if (answer.Count == 0)
+            {
+                Notifications.Add(L["ChatAnswerRequired"].Value, Severity.Warning);
+                return;
+            }
+
             bool success;
             string? error;
             string? errorCode;

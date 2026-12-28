@@ -43,6 +43,10 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
         if (!db.FilterProjectId.HasValue || db.FilterProjectId == Guid.Empty)
             return Result.Failure<ChatSessionDto>("Project scope is not resolved.");
         var projectId = db.FilterProjectId.Value;
+        if (command.Request.TaskId is { } requestedTaskId
+            && !await db.Tasks.AnyAsync(task => task.Id == requestedTaskId && task.ProjectId == projectId, ct))
+            return Result.Failure<ChatSessionDto>("Task not found in the current project.", ErrorKind.NotFound);
+
         var member = await db.ProjectMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.ProjectId == projectId && m.UserId == command.Request.UserId, ct);
         if (!member)
@@ -106,7 +110,7 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
             return Result.Failure<ChatSessionDto>(CommandSandbox.RuntimeRequired);
 
         // Persist only after the device created the session, so failed attempts leave no orphan row.
-        var session = ChatSession.Create(projectId, device.Id, title, queuedLocalRoot);
+        var session = ChatSession.Create(projectId, device.Id, title, queuedLocalRoot, command.Request.TaskId);
         session.SetExternalSessionId(externalId);
         db.ChatSessions.Add(session);
         await db.SaveChangesAsync(ct);
@@ -144,7 +148,7 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
         new(session.Id, session.ProjectId, projectName, session.DeviceId, session.ExternalSessionId, session.Title,
             session.Status, session.CreatedAt, session.UpdatedAt,
             session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode,
-            session.SelectedModelBackendId);
+            session.TaskId, session.SelectedModelBackendId);
 }
 /// <summary>
 /// Restricts human Chat operations to sessions created on a workstation owned by the caller.
@@ -315,13 +319,13 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         return Result.Failure<ChatSessionDto>(
                             "This chat session is bound to a different project directory. Create a new chat session to use the updated repository path.",
                             ErrorKind.Conflict);
-                    if (command.Request.TaskId is { } taskId)
-                    {
-                        var belongsToProject = await db.Tasks
-                            .AnyAsync(t => t.Id == taskId && t.ProjectId == session.ProjectId, ct);
-                        if (!belongsToProject)
-                            return Result.Failure<ChatSessionDto>("The current task does not belong to this chat project.");
-                    }
+                    if (command.Request.TaskId is { } requestedTaskId && requestedTaskId != session.TaskId)
+                        return Result.Failure<ChatSessionDto>(
+                            "This chat is not bound to the requested task. Open a task-bound chat explicitly.",
+                            ErrorKind.Conflict);
+                    if (session.TaskId is { } taskId
+                        && !await db.Tasks.AnyAsync(t => t.Id == taskId && t.ProjectId == session.ProjectId, ct))
+                        return Result.Failure<ChatSessionDto>("The task bound to this chat is no longer available.", ErrorKind.NotFound);
                     // TZ §9.3 order: explicit prompt choice (persisted when it resolves to a
                     // registry row), then the session's saved selection, then the user default.
                     // A dangling saved selection fails explicitly instead of falling back.
@@ -339,7 +343,7 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         chatSessionId = session.Id,
                         externalSessionId = session.ExternalSessionId,
                         projectId = session.ProjectId,
-                        taskId = command.Request.TaskId,
+                        taskId = session.TaskId,
                         text,
                         model,
                         reasoningEffort = command.Request.ReasoningEffort,
@@ -426,6 +430,11 @@ public class AbortChatHandler : ICommandHandler<AbortChatCommand, Result<ChatSes
     public async Task<Result<ChatSessionDto>> HandleAsync(AbortChatCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        // ReplyChatForm uses the same distributed lock. Keep it until ChatAbort is queued
+        // and the Aborted state is persisted, so the control queue cannot observe Abort
+        // before a reply that already won the race.
+        await using var interactionLock = await ChatSessionInteractionLock.AcquireAsync(
+            _dbFactory, command.Request.SessionId, ct);
         var session = await ChatSessionAccess.FindForUserAsync(
             db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
@@ -522,6 +531,11 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         if (answer is not JsonObject)
             return Result.Failure<ChatSessionDto>("Answer must be a JSON object.");
         await using var db = _dbFactory.CreateDbContext();
+        // The lock spans the unanswered-form check, one-shot claim and command enqueue.
+        // Abort takes the same lock, making the winner's state and queue order consistent
+        // across API instances rather than only within one process.
+        await using var interactionLock = await ChatSessionInteractionLock.AcquireAsync(
+            _dbFactory, command.Request.SessionId, ct);
         var session = await ChatSessionAccess.FindForUserAsync(
             db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
@@ -541,20 +555,76 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         }
         if (doc is not JsonObject body || body["answer"] is not null)
             return Result.Failure<ChatSessionDto>("Question already answered.");
-        body["answer"] = answer.DeepClone();
-        question.Update("question", body.ToJsonString(), null, null, null, null, null, complete: true);
         if (string.IsNullOrWhiteSpace(session.ExternalSessionId))
             return Result.Failure<ChatSessionDto>("Chat session has no device session yet.");
-        var queued = await _enqueue.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
-            session.DeviceId, command.Request.UserId, WorkstationCommandKind.ChatReplyForm,
-            JsonSerializer.Serialize(new { externalSessionId = session.ExternalSessionId, formId, answerJson }), session.ProjectId)), ct);
+        if (session.Status != ChatSessionStatus.Streaming)
+            return Result.Failure<ChatSessionDto>(
+                "Chat session is no longer waiting for input.", ErrorKind.Conflict);
+
+        // Claim this one-shot form with a compare-and-set update. Two requests can both
+        // read the unanswered transcript part before either one writes it; matching the
+        // original body in SQL ensures only one request can claim and enqueue the reply.
+        var originalBody = question.Body;
+        var originalComplete = question.Complete;
+        body["answer"] = answer.DeepClone();
+        var answeredBody = body.ToJsonString();
+        var claimed = await db.ChatParts
+            .Where(part => part.Id == question.Id && part.Body == originalBody
+                && db.ChatSessions.Any(active =>
+                    active.Id == session.Id && active.Status == ChatSessionStatus.Streaming))
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(part => part.Body, answeredBody)
+                .SetProperty(part => part.Complete, true), ct);
+        if (claimed == 0)
+        {
+            var currentStatus = await db.ChatSessions.AsNoTracking()
+                .Where(active => active.Id == session.Id)
+                .Select(active => (ChatSessionStatus?)active.Status)
+                .FirstOrDefaultAsync(ct);
+            return currentStatus != ChatSessionStatus.Streaming
+                ? Result.Failure<ChatSessionDto>(
+                    "Chat session is no longer waiting for input.", ErrorKind.Conflict)
+                : Result.Failure<ChatSessionDto>("Question already answered.", ErrorKind.Conflict);
+        }
+
+        Result<WorkstationCommandDto> queued;
+        try
+        {
+            queued = await _enqueue.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
+                session.DeviceId, command.Request.UserId, WorkstationCommandKind.ChatReplyForm,
+                JsonSerializer.Serialize(new { externalSessionId = session.ExternalSessionId, formId, answerJson }), session.ProjectId)), ct);
+        }
+        catch
+        {
+            await RestoreUnqueuedAnswerAsync(db, question.Id, answeredBody, originalBody, originalComplete);
+            throw;
+        }
+
         if (!queued.Success)
         {
+            await RestoreUnqueuedAnswerAsync(db, question.Id, answeredBody, originalBody, originalComplete);
             return Result.Failure<ChatSessionDto>(queued.Error ?? "Could not reach the device.");
         }
-        await db.SaveChangesAsync(ct);
+
         _events.Signal(session.Id);
         return Result.Ok(CreateChatSessionHandler.Map(session));
+    }
+
+    private static async Task RestoreUnqueuedAnswerAsync(
+        IBeaconDb db,
+        Guid questionId,
+        string answeredBody,
+        string originalBody,
+        bool originalComplete)
+    {
+        // A queue failure must leave the question answerable. Restore only if this handler
+        // still owns the claimed body; never overwrite a later successful reply.
+        await db.ChatParts
+            .Where(part => part.Id == questionId && part.Body == answeredBody)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(part => part.Body, originalBody)
+                .SetProperty(part => part.Complete, originalComplete),
+                CancellationToken.None);
     }
 }
 /// <summary>

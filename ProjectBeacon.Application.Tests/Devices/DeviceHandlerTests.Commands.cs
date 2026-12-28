@@ -763,6 +763,89 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task HarnessToken_IsPinnedToPersistedTaskBindingAndRejectsMismatchedOrDeletedTasks()
+    {
+        var (owner, _, project) = await SeedOwnerAndMemberAsync();
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "task-bound-chat", "task-bound-harness-" + Guid.NewGuid().ToString("N"), owner.Id)),
+            TestContext.Current.CancellationToken);
+        var deviceId = device.Value!.Id;
+        var instanceId = "task-bound-instance-" + Guid.NewGuid().ToString("N");
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}", instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var task = TaskItem.Create("Persisted chat task", project.Id);
+        var chatSession = ChatSession.Create(project.Id, deviceId, "Task discussion", "/workspace/task-chat", task.Id);
+        chatSession.SetExternalSessionId("external-task-chat");
+        chatSession.SetStreaming();
+
+        Guid validCommandId;
+        Guid mismatchedCommandId;
+        Guid deletedTaskCommandId;
+        await using (var db = Factory().CreateDbContext())
+        {
+            db.Tasks.Add(task);
+            db.ChatSessions.Add(chatSession);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/task-chat"));
+
+            Domain.Entities.Devices.WorkstationCommand CreateChatCommand(Guid? payloadTaskId, string suffix)
+            {
+                var command = Domain.Entities.Devices.WorkstationCommand.Create(
+                    deviceId,
+                    WorkstationCommandKind.ChatPrompt,
+                    JsonSerializer.Serialize(new
+                    {
+                        chatSessionId = chatSession.Id,
+                        externalSessionId = chatSession.ExternalSessionId,
+                        taskId = payloadTaskId
+                    }),
+                    project.Id,
+                    owner.Id);
+                command.Claim(TimeSpan.FromMinutes(10), instanceId);
+                return command;
+            }
+
+            var valid = CreateChatCommand(task.Id, "valid");
+            var mismatched = CreateChatCommand(Guid.NewGuid(), "mismatched");
+            var deleted = CreateChatCommand(task.Id, "deleted");
+            db.WorkstationCommands.AddRange(valid, mismatched, deleted);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            validCommandId = valid.Id;
+            mismatchedCommandId = mismatched.Id;
+            deletedTaskCommandId = deleted.Id;
+        }
+
+        var actor = new Application.Authorization.ActorContext(
+            ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
+        var handler = new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev());
+
+        var issued = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(validCommandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.True(issued.Success, issued.Error);
+        Assert.Equal(task.Id, issued.Value!.TaskId);
+
+        var mismatchedResult = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(mismatchedCommandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(mismatchedResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, mismatchedResult.Kind);
+
+        // Hard-delete the task to model a stale persisted chat binding. A new command
+        // cannot receive task capabilities even though the chat still retains its TaskId.
+        await using (var db = Factory().CreateDbContext())
+        {
+            db.Tasks.Remove(task);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var deletedResult = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(deletedTaskCommandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(deletedResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, deletedResult.Kind);
+    }
+
+    [Fact]
     public async Task HarnessToken_RejectsSuspendedOrganizationAndRevokesPreviousCredential()
     {
         var (owner, _, project) = await SeedOwnerAndMemberAsync();

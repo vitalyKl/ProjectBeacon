@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227233122_AddDeviceRuntimeMetricSamples";
+    public override string LastMigrationId => "20261228090032_AddChatSessionTaskBinding";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -621,6 +621,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -648,6 +651,8 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("double precision");
 
                 b.HasKey("Id");
+
+                b.HasIndex("TaskId");
 
                 b.HasIndex("ProjectId", "CreatedAt");
 

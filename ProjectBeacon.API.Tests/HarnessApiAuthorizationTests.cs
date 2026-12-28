@@ -506,6 +506,76 @@ public sealed class HarnessApiAuthorizationTests
     }
 
     [Fact]
+    public void TaskBoundChat_IsLimitedToItsTaskAndSelectedProjectContext()
+    {
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/tasks/{_taskId:D}", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Put, $"/v1/tasks/{_taskId:D}", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Patch, $"/v1/tasks/{_taskId:D}/status", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/context/nodes", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/milestones", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/tasks/{_taskId:D}/attachments", _taskId));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Post, "/v1/work/finish_work", _taskId));
+
+        // Task-bound chat must not enumerate or mutate other tasks, nor list project tasks.
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/tasks/{Guid.NewGuid():D}", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Put, $"/v1/tasks/{Guid.NewGuid():D}", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/tasks", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{Guid.NewGuid():D}/context/nodes", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Post, $"/v1/tasks/{_taskId:D}/status", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Delete, $"/v1/tasks/{_taskId:D}", _taskId));
+        Assert.False(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/reports", _taskId));
+    }
+
+    [Fact]
+    public void TaskBoundChat_BodyScopedOperationsMustRepeatTheBoundTaskId()
+    {
+        var matching = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            taskId = _taskId,
+            includeHandoff = false
+        });
+        var different = System.Text.Json.JsonSerializer.Serialize(new { taskId = Guid.NewGuid() });
+        var omitted = System.Text.Json.JsonSerializer.Serialize(new { includeHandoff = false });
+        var malformed = """{"taskId":""";
+
+        Assert.True(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(matching, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(different, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(omitted, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(malformed, _taskId));
+
+        Assert.True(ApiTokenAuthMiddleware.IsTaskBodyScoped(matching, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(different, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(omitted, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(malformed, _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(matching, Guid.Empty));
+    }
+
+    [Fact]
+    public void UnboundChat_RetainsExistingProjectWideToolSurface()
+    {
+        // A null TaskId is deliberate for free project chats. This remains distinct from
+        // task-bound routing and is constrained by the token's project/capability checks.
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Get, $"/v1/projects/{_projectId:D}/tasks", taskId: null));
+        Assert.True(Allowed(WorkstationCommandKind.ChatPrompt, null,
+            HttpMethods.Post, $"/v1/tasks/{Guid.NewGuid():D}/status", taskId: null));
+    }
+
+    [Fact]
     public void AllHarnessRequestsAreBoundToTheTokenProject()
     {
         Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(

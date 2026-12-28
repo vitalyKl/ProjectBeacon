@@ -25,6 +25,17 @@ public sealed class TaskDialogValidationTests : BUnitRenderBase
             .Click();
 
     [Fact]
+    public void TaskDialog_CreateModeShowsDescriptionAndPriority()
+    {
+        var project = DbContext.Projects.Single();
+        var cut = OpenDialog(project.Id);
+
+        Assert.Contains("Description", cut.Markup);
+        Assert.Contains("Priority", cut.Markup);
+        Assert.Contains("Title", cut.Markup);
+    }
+
+    [Fact]
     public void TaskDialog_EmptyTitle_ShowsErrorAndKeepsDialogOpen()
     {
         var project = DbContext.Projects.Single();

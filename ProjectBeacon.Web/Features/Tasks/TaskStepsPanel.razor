@@ -1,40 +1,73 @@
 @using ProjectBeacon.Application.Tasks
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<section class="beacon-panel beacon-surface-section">
-    <header class="beacon-ops-head">
-        <div class="beacon-ops-title">@L["TaskSteps"]</div>
+<section class="beacon-panel beacon-surface-section beacon-task-steps">
+    <header class="beacon-task-steps-head">
+        <div>
+            <div class="beacon-ops-title">@L["TaskSteps"]</div>
+            @if (Steps.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@CompletedCount / @Steps.Count</MudText>
+            }
+        </div>
+        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                   OnClick="@(() => _showAddForm = !_showAddForm)"
+                   Disabled="Busy" data-testid="task-step-add-toggle">
+            @L["AddStep"]
+        </MudButton>
     </header>
-    <div class="beacon-ops-pad">
-        <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
-            <MudTextField @bind-Value="StepTitle" Label="@L["StepTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnAdd" Disabled="Busy || string.IsNullOrWhiteSpace(StepTitle)">@L["AddStep"]</MudButton>
-        </MudStack>
-        @if (Steps.Count == 0)
-        {
-            <MudText Typo="Typo.body2" Class="mt-2">@L["NoStepsYet"]</MudText>
-        }
-        @foreach (var step in Steps)
-        {
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
-                @if (CanManage)
-                {
-                    <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="@(done => OnToggle(step, done))" Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
-                }
-                else
-                {
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
-                        @(step.IsDone ? L["Done"] : L["Todo"])
-                    </MudText>
-                }
-                <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
-                @if (CanManage)
-                {
-                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => OnDelete.InvokeAsync(step))" data-testid="task-step-delete">@L["Delete"]</MudButton>
-                }
+
+    @if (Steps.Count > 0)
+    {
+        <MudProgressLinear Value="@ProgressValue" Color="Color.Success" Class="beacon-task-steps-progress" />
+    }
+
+    @if (_showAddForm)
+    {
+        <div class="beacon-task-step-add">
+            <MudTextField T="string" Value="@StepTitle" ValueChanged="OnStepTitleChanged"
+                          Label="@L["StepTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudStack Row="true" Spacing="1">
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                           OnClick="AddStepAsync" Disabled="Busy || string.IsNullOrWhiteSpace(StepTitle)">
+                    @L["AddStep"]
+                </MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default"
+                           OnClick="@(() => _showAddForm = false)" Disabled="Busy">
+                    @L["Cancel"]
+                </MudButton>
             </MudStack>
-        }
-    </div>
+        </div>
+    }
+
+    @if (Steps.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">@L["NoStepsYet"]</MudText>
+    }
+    @foreach (var step in Steps)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="beacon-task-step-row">
+            @if (CanManage)
+            {
+                <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="@(done => OnToggle(step, done))"
+                             Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
+            }
+            else
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
+                    @(step.IsDone ? L["Done"] : L["Todo"])
+                </MudText>
+            }
+            <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
+            @if (CanManage)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                           OnClick="@(() => OnDelete.InvokeAsync(step))" data-testid="task-step-delete">
+                    @L["Delete"]
+                </MudButton>
+            }
+        </MudStack>
+    }
 </section>
 
 @code {
@@ -46,6 +79,22 @@
     [Parameter] public EventCallback OnAdd { get; set; }
     [Parameter] public Func<TaskStepDto, bool, Task> OnToggle { get; set; } = (_, _) => Task.CompletedTask;
     [Parameter] public EventCallback<TaskStepDto> OnDelete { get; set; }
+
+    private bool _showAddForm;
+    private int CompletedCount => Steps.Count(step => step.IsDone);
+    private double ProgressValue => Steps.Count == 0 ? 0 : CompletedCount * 100d / Steps.Count;
+
+    private async Task OnStepTitleChanged(string value)
+    {
+        StepTitle = value;
+        await StepTitleChanged.InvokeAsync(value);
+    }
+
+    private async Task AddStepAsync()
+    {
+        await OnAdd.InvokeAsync();
+        _showAddForm = false;
+    }
 
     private static string StepTitleClass(bool isDone) =>
         isDone ? "grow beacon-step-done" : "grow";

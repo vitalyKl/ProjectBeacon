@@ -2197,6 +2197,15 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="ChatModelSwitching" xml:space="preserve">
     <value>モデル切り替え中: {0}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>入力消費量: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>出力消費量: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>平均生成速度: {0:N1} tok/s</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} tok/s</value>
   </data>
@@ -2227,7 +2236,10 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>回答済み</value>
   </data>
-<data name="ChatAnswer" xml:space="preserve">
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>送信する前に回答を入力してください。</value>
+  </data>
+  <data name="ChatAnswer" xml:space="preserve">
     <value>回答を送信</value>
   </data>
 <data name="ChatAnswered" xml:space="preserve">
@@ -3802,6 +3814,8 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="ProjectVersionTagPatternHelp" xml:space="preserve"><value>{version} プレースホルダーを1つだけ指定します（例: v{version}）。</value></data>
 <data name="ProjectVersionAllowPrerelease" xml:space="preserve"><value>SemVer のプレリリースバージョンを許可</value></data>
 <data name="ProjectOfficialVersion" xml:space="preserve"><value>公式プロジェクトバージョン（Beacon が正本）</value></data>
+<data name="ProjectOfficialVersionLabel" xml:space="preserve"><value>公式バージョン</value></data>
+<data name="ProjectVersionSourceBeacon" xml:space="preserve"><value>情報源: Beacon</value></data>
 <data name="ProjectVersionInitialVersion" xml:space="preserve"><value>初期公式バージョン</value></data>
 <data name="ProjectVersionSources" xml:space="preserve"><value>バージョンファイルの投影元</value></data>
 <data name="ProjectVersionSourcesHelp" xml:space="preserve"><value>1 行に 1 つのソースを指定: 相対パス|Xml、Json、Toml、Regex|セレクター。XML は絶対要素パスまたは子孫パスのみ対応します（例: /Project/PropertyGroup/Version、//Version）。JSON は JSON Pointer、TOML はドット区切りキー パスを使用し、値は文字列または整数である必要があります。Regex は .NET/Python 共通のサブセットのみ対応します。キャプチャ グループは 1 つだけ（(?&lt;version&gt;...) またはグループ 1）で、非キャプチャ グループと先読みのみ使用できます。対応エスケープ: \d、\D、\s、\S、\t、\r、\n、\f、\v、\A、\z。名前付き \k&lt;version&gt; 参照は名前付きグループの後に置いてください。後読み、インライン オプション、\w/\W/\b/\B、Unicode カテゴリ、数値バックリファレンス、入れ子または減算文字クラスは未対応です。Candidate の準備には少なくとも 1 つのソースが必要です。Release の計画だけを先に行う場合は後から設定できます。ファイルはプロジェクト workspace 内に置いてください。</value></data>

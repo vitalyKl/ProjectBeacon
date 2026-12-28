@@ -20,7 +20,7 @@ public static class WorkstationCommandPayloads
 
     public sealed record EvalTurn(Guid EvalRunId, Guid TaskId, string Runtime);
 
-    public sealed record ChatPrompt(Guid ChatSessionId, string ExternalSessionId);
+    public sealed record ChatPrompt(Guid ChatSessionId, string ExternalSessionId, Guid? TaskId);
 
     public static bool TryReadPipelineSession(string? json, out PipelineSession payload)
     {
@@ -88,7 +88,10 @@ public static class WorkstationCommandPayloads
         if (string.IsNullOrWhiteSpace(externalSessionId))
             return false;
 
-        payload = new ChatPrompt(chatSessionId, externalSessionId);
+        if (!TryReadNullableGuid(root, "taskId", out var taskId))
+            return false;
+
+        payload = new ChatPrompt(chatSessionId, externalSessionId, taskId);
         return true;
     }
 

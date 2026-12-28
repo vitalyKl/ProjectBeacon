@@ -104,6 +104,7 @@ public sealed class McpStdioServerTests
         var taskId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         var subtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
             ("BEACON_TASK_ID", taskId.ToString("D")),
             ("BEACON_SUBTASK_ID", subtaskId.ToString("D")),
             ("BEACON_PROJECT_ID", Guid.NewGuid().ToString("D")));
@@ -134,6 +135,468 @@ public sealed class McpStdioServerTests
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("write_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("task_pipeline_status", toolsJson, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task TaskBoundInteractiveChatDoesNotAdvertiseToolsWhenTaskScopeCannotBeVerified()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-list-fail-closed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api: null, env: env);
+
+            output.Position = 0;
+            var response = Assert.Single(await ReadAllFramesAsync(output));
+            var tools = response["result"]?["tools"]?.AsArray();
+            Assert.NotNull(tools);
+            Assert.Empty(tools!);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task TaskBoundInteractiveChatCannotCallLocalToolsWhenTaskScopeCannotBeVerified()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")));
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-fail-closed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var secretPath = Path.Combine(root, "scope.txt");
+        await File.WriteAllTextAsync(
+            secretPath,
+            "must not be read without verified task scope",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new { path = "scope.txt" }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            // No API client means the local file tool must be denied too: an empty tools/list
+            // response is not enough because clients can invoke hidden tool names directly.
+            await McpStdioServer.RunAsync(root, input, output, api: null, env: env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            var response = Assert.Single(frames);
+            Assert.True(response["result"]?["isError"]?.GetValue<bool>());
+            var message = response["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+            Assert.Contains("task-bound chat subtask scope could not be loaded", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("must not be read", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task TaskBoundInteractiveChatCannotCallLocalToolsWhenPipelineScopeResponseIsMalformed()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var subtaskId = Guid.NewGuid();
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get
+                && request.RequestUri?.PathAndQuery == $"/v1/tasks/{taskId:D}/pipeline")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new
+                    {
+                        subtasks = new[]
+                        {
+                            new
+                            {
+                                id = subtaskId.ToString("D"),
+                                status = "InProgress",
+                                allowedMcpTools = new[] { "read_file" },
+                                allowedPaths = "not-an-array"
+                            }
+                        }
+                    }), Encoding.UTF8, "application/json")
+                };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-malformed-scope-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "scope.txt"),
+            "must not be read without a valid pipeline scope",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new { path = "scope.txt" }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(2, frames.Count);
+            var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
+            Assert.Empty(listResponse["result"]!["tools"]!.AsArray());
+            var response = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 2);
+            Assert.True(response["result"]?["isError"]?.GetValue<bool>());
+            var message = ContentText(response);
+            Assert.Contains("pipeline scope could not be loaded", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("must not be read", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task TaskBoundInteractiveChatUsesTheSameActiveSubtaskToolAndPathGuards()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var subtaskId = Guid.NewGuid();
+        var pipelineJson = JsonSerializer.Serialize(new
+        {
+            subtasks = new[]
+            {
+                new
+                {
+                    id = subtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = new[] { "read_file", "hash_file", "task_attach_file", "context_compile", "export_agents_md", "version_check" },
+                    allowedPaths = new[] { "src" }
+                }
+            }
+        });
+        var requestPaths = new ConcurrentQueue<string>();
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requestPaths.Enqueue(path);
+            if (request.Method == HttpMethod.Get && path == $"/v1/tasks/{taskId:D}/pipeline")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(pipelineJson, Encoding.UTF8, "application/json")
+                };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-subtask-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.Combine(root, "src"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "outside.txt"), "must remain unread by the scoped chat",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new { path = "outside.txt" }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 3,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "hash_file",
+                    arguments = new { path = "outside.txt" }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 4,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "task_attach_file",
+                    arguments = new { path = "outside.txt" }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 5,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "context_compile",
+                    arguments = new
+                    {
+                        taskId,
+                        repoId = projectId,
+                        path = "outside.txt",
+                        budgetTokens = 1024,
+                        includeTreeCapsule = false,
+                        includeChangedScope = false
+                    }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 6,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "export_agents_md",
+                    arguments = new { path = "outside.txt" }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 7,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "context_compile",
+                    arguments = new
+                    {
+                        taskId = Guid.NewGuid(),
+                        repoId = projectId,
+                        path = "src/file.cs",
+                        budgetTokens = 1024,
+                        includeTreeCapsule = false,
+                        includeChangedScope = false
+                    }
+                }
+            }));
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 8,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "version_check",
+                    arguments = new { }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(8, frames.Count);
+            var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
+            var toolsJson = listResponse["result"]!["tools"]!.ToJsonString();
+            Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("hash_file", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("task_attach_file", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("context_compile", toolsJson, StringComparison.Ordinal);
+            Assert.Contains("export_agents_md", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("version_check", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("get_task", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("write_file", toolsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("task_pipeline_status", toolsJson, StringComparison.Ordinal);
+
+            foreach (var callId in new[] { 2, 3, 4, 5, 6 })
+            {
+                var callResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == callId);
+                Assert.True(callResponse["result"]?["isError"]?.GetValue<bool>());
+                var errorText = callResponse["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+                Assert.Contains("outside the subtask allowlist", errorText, StringComparison.Ordinal);
+                Assert.DoesNotContain("must remain unread", errorText, StringComparison.Ordinal);
+            }
+            Assert.Contains(requestPaths, requestPath => requestPath == $"/v1/tasks/{taskId:D}/pipeline");
+            Assert.DoesNotContain(requestPaths, requestPath => requestPath == $"/v1/projects/{projectId:D}/context/compile");
+            Assert.DoesNotContain(requestPaths, requestPath => requestPath.StartsWith("/v1/projects/", StringComparison.Ordinal)
+                && requestPath.Contains("/context/export/agents-md", StringComparison.Ordinal));
+
+            var mismatchedTask = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 7);
+            Assert.True(mismatchedTask["result"]?["isError"]?.GetValue<bool>());
+            Assert.Contains(
+                "taskId must match BEACON_TASK_ID for the current task-bound chat",
+                mismatchedTask["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
+                StringComparison.Ordinal);
+
+            var versionCheck = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 8);
+            Assert.True(versionCheck["result"]?["isError"]?.GetValue<bool>());
+            Assert.Contains(
+                "outside the subtask allowlist",
+                versionCheck["result"]?["content"]?[0]?["text"]?.GetValue<string>(),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain(requestPaths, requestPath =>
+                requestPath == $"/v1/projects/{projectId:D}/version-policy");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task TaskBoundInteractiveChatCannotSelectSiblingSubtaskGrants()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var restrictedSubtaskId = Guid.NewGuid();
+        var siblingSubtaskId = Guid.NewGuid();
+        var pipelineJson = JsonSerializer.Serialize(new
+        {
+            subtasks = new[]
+            {
+                new
+                {
+                    id = restrictedSubtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = new[] { "read_file" },
+                    allowedPaths = new[] { "src" }
+                },
+                new
+                {
+                    id = siblingSubtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = new[] { "read_file" },
+                    allowedPaths = new[] { "tests" }
+                }
+            }
+        });
+        var requestPaths = new ConcurrentQueue<string>();
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_INTERACTIVE_CHAT", "true"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requestPaths.Enqueue(path);
+            if (request.Method == HttpMethod.Get && path == $"/v1/tasks/{taskId:D}/pipeline")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(pipelineJson, Encoding.UTF8, "application/json")
+                };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-chat-no-subtask-select-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.Combine(root, "tests"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "tests", "sibling-secret.txt"), "sibling subtask data",
+            TestContext.Current.CancellationToken);
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+            WriteFrame(input, JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "read_file",
+                    arguments = new
+                    {
+                        path = "tests/sibling-secret.txt",
+                        subtaskId = siblingSubtaskId
+                    }
+                }
+            }));
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Equal(2, frames.Count);
+
+            var listResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 1);
+            Assert.Empty(listResponse["result"]!["tools"]!.AsArray());
+
+            var callResponse = Assert.Single(frames, frame => frame["id"]?.GetValue<int>() == 2);
+            Assert.True(callResponse["result"]?["isError"]?.GetValue<bool>());
+            var errorText = callResponse["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+            Assert.Contains("cannot select an explicit subtask scope", errorText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("sibling subtask data", errorText, StringComparison.Ordinal);
+            Assert.DoesNotContain(requestPaths, path => path.Contains("sibling-secret.txt", StringComparison.Ordinal));
         }
         finally
         {

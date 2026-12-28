@@ -2421,6 +2421,15 @@ No Beacon-hosted coding agent.</value>
 <data name="ChatUsage" xml:space="preserve">
     <value>{0} tokens · {1}</value>
   </data>
+  <data name="AgentUsageInputTotal" xml:space="preserve">
+    <value>Input spent: {0:N0}</value>
+  </data>
+  <data name="AgentUsageOutputTotal" xml:space="preserve">
+    <value>Output spent: {0:N0}</value>
+  </data>
+  <data name="AgentUsageAverageSpeed" xml:space="preserve">
+    <value>Average generation speed: {0:N1} tok/s</value>
+  </data>
 <data name="ChatUsageSpeed" xml:space="preserve">
     <value>{0} tok/s</value>
   </data>
@@ -2447,6 +2456,9 @@ No Beacon-hosted coding agent.</value>
   </data>
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Answered</value>
+  </data>
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Provide an answer before submitting.</value>
   </data>
 <data name="ChatAnswer" xml:space="preserve">
     <value>Send answer</value>
@@ -3757,7 +3769,7 @@ No Beacon-hosted coding agent.</value>
     <value>The chat model runtime status is temporarily unavailable. Chat can continue, but model readiness may be out of date.</value>
   </data>
   <data name="ChatTaskContextUnavailable" xml:space="preserve">
-    <value>Could not load the task context for this chat. The conversation can continue without it.</value>
+    <value>The task for this chat could not be verified. Reload the task page before continuing.</value>
   </data>
   <data name="TaskLoadUnavailable" xml:space="preserve">
     <value>Could not load this task. The task details service is unavailable. Retry automatically while this page remains open. Diagnostic ID: {0}</value>
@@ -3821,6 +3833,8 @@ No Beacon-hosted coding agent.</value>
 <data name="ProjectVersionTagPatternHelp" xml:space="preserve"><value>Use exactly one {version} placeholder, for example v{version}.</value></data>
 <data name="ProjectVersionAllowPrerelease" xml:space="preserve"><value>Allow SemVer prerelease versions</value></data>
 <data name="ProjectOfficialVersion" xml:space="preserve"><value>Official project version (Beacon authoritative)</value></data>
+<data name="ProjectOfficialVersionLabel" xml:space="preserve"><value>Official version</value></data>
+<data name="ProjectVersionSourceBeacon" xml:space="preserve"><value>Source: Beacon</value></data>
 <data name="ProjectVersionInitialVersion" xml:space="preserve"><value>Initial official version</value></data>
 <data name="ProjectVersionSources" xml:space="preserve"><value>Version file projections</value></data>
 <data name="ProjectVersionSourcesHelp" xml:space="preserve"><value>One source per line: relative/path|Xml, Json, Toml or Regex|selector. XML accepts only absolute or descendant element paths, for example /Project/PropertyGroup/Version or //Version. JSON uses JSON Pointer. TOML uses a dotted key path and must resolve to a string or integer. Regex uses the portable .NET/Python subset: exactly one capture group ((?&lt;version&gt;...) or group 1), non-capturing groups and look-ahead only. Supported escapes include \d, \D, \s, \S, \t, \r, \n, \f, \v, \A and \z; named \k&lt;version&gt; backreferences must follow the named capture. Look-behind, inline options, \w/\W/\b/\B, Unicode categories, numeric backreferences and nested/subtractive character classes are unsupported. At least one source is required before preparing a Candidate; it can be configured later when you only want to plan Releases. Files must stay inside the project workspace.</value></data>

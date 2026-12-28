@@ -1,5 +1,6 @@
 namespace ProjectBeacon.API.Tests;
 
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using ProjectBeacon.API.Auth;
 using ProjectBeacon.Domain.Enums;
@@ -7,6 +8,98 @@ using ProjectBeacon.Domain.Common;
 
 public sealed class PipelineRoleAuthorizationTests
 {
+    [Fact]
+    public void TaskBoundChatIsRestrictedToItsOwnTaskAndScopedProjectContext()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var otherTaskId = Guid.NewGuid();
+        var contextNodeId = Guid.NewGuid();
+        var decisionId = Guid.NewGuid();
+
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/context/nodes"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/context/nodes/{contextNodeId:D}"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/context/export/agents-md"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Post, $"/v1/projects/{projectId:D}/context/compile"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/version-policy"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/milestones"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/releases"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/constraints"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/decisions/{decisionId:D}"));
+
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/tasks/{taskId:D}"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Post, $"/v1/projects/{projectId:D}/tasks/{taskId:D}/steps"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/tasks/{taskId:D}/workspace"));
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Post, "/v1/work/finish_work"));
+
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/tasks"));
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/tasks/{otherTaskId:D}"));
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Patch, $"/v1/tasks/{otherTaskId:D}/status"));
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Post, $"/v1/projects/{projectId:D}/context/nodes"));
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, taskId, null,
+            HttpMethods.Get, $"/v1/projects/{Guid.NewGuid():D}/tasks/{taskId:D}"));
+        // Unbound free chat retains the existing project-wide chat scope.
+        Assert.True(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.ChatPrompt, null, projectId, null, null,
+            HttpMethods.Get, $"/v1/projects/{projectId:D}/tasks/{taskId:D}"));
+    }
+
+    [Fact]
+    public void TaskBoundChatBodiesMustUseThePersistedTaskId()
+    {
+        var taskId = Guid.NewGuid();
+        Assert.True(ApiTokenAuthMiddleware.IsTaskBodyScoped(
+            JsonSerializer.Serialize(new { taskId }), taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(
+            JsonSerializer.Serialize(new { taskId = Guid.NewGuid() }), taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped("{}", taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped("{", taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsTaskBodyScoped(
+            JsonSerializer.Serialize(new { taskId }), Guid.Empty));
+        Assert.True(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(
+            JsonSerializer.Serialize(new { taskId }), taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsContextCompileBodyScoped(
+            JsonSerializer.Serialize(new { taskId = Guid.NewGuid() }), taskId));
+    }
+
     [Fact]
     public void PlannerCannotStartOrLaunchActorSessionsThroughApi()
     {

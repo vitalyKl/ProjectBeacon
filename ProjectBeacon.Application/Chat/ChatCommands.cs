@@ -23,6 +23,7 @@ public record ChatSessionDto(
     int? ContextLimit = null,
     double? GenerationSeconds = null,
     string AgentMode = "build",
+    Guid? TaskId = null,
     Guid? SelectedModelBackendId = null);
 
 /// <summary>
@@ -48,7 +49,7 @@ public record ChatPartDto(
 /// <summary>
 /// User and optional title for a new chat on the current project device.
 /// </summary>
-public record CreateChatSessionRequest(Guid UserId, string? Title);
+public record CreateChatSessionRequest(Guid UserId, string? Title, Guid? TaskId = null);
 
 /// <summary>
 /// Command for create chat session.

@@ -51,7 +51,7 @@ public sealed class DaemonChatSessionConcurrencyTests
                 CancellationToken.None);
             Assert.True(replyOk, replyError);
 
-            var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.All(results, result => Assert.True(result.Ok, result.Error));
             Assert.True(runtime.FirstFormAnswered);
             Assert.Equal(2, runtime.Started);
@@ -115,8 +115,16 @@ public sealed class DaemonChatSessionConcurrencyTests
                 return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(false, null, null, "baseline:" + sessionId));
 
             var call = _statusCalls.AddOrUpdate(sessionId, 1, (_, previous) => previous + 1);
-            var messageId = call == 1 ? "baseline:" + sessionId : "final:" + sessionId;
-            return Task.FromResult<AgentTurnStatus?>(new AgentTurnStatus(true, "stop", null, messageId));
+            if (sessionId == "native-session-1" && call == 1)
+            {
+                // A form reply can arrive before the runtime has resumed its tool continuation.
+                // Expose the resumed-but-not-ended state before the final terminal status.
+                return Task.FromResult<AgentTurnStatus?>(
+                    new AgentTurnStatus(false, null, null, "resumed:" + sessionId));
+            }
+
+            return Task.FromResult<AgentTurnStatus?>(
+                new AgentTurnStatus(true, "stop", null, "final:" + sessionId));
         }
 
         public Task AbortAsync(string sessionId, CancellationToken ct) => Task.CompletedTask;

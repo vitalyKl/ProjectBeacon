@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tests;
 
 using Application.Authorization;
+using Application.Common;
 using Application.Persistence;
 using Application.Tasks;
 using Domain.Entities.Identity;
@@ -187,6 +188,20 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
         Assert.Equal(_taskId, get.Value!.Id);
         Assert.True(list.Success, list.Error);
         Assert.Contains(list.Value!, item => item.Id == _taskId);
+    }
+
+    [Fact]
+    public async Task GetTaskHandler_ReturnsNotFoundForMissingTask()
+    {
+        var actor = new ActorContext(
+            ActorType.Human, _memberId, false, null, null, null, null, ApiTokenCapability.None);
+        var result = await new GetTaskHandler(_factory, _authorization).HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(Guid.NewGuid(), _projectId), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.NotFound, result.Kind);
+        Assert.Equal(ErrorCodes.NotFound, result.ErrorCode);
     }
 
     [Fact]

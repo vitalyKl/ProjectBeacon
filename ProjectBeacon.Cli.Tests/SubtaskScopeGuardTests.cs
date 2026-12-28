@@ -44,6 +44,33 @@ public sealed class SubtaskScopeGuardTests
     }
 
     [Fact]
+    public void FilterTools_PathRestrictedSubtaskHidesPathlessVersionInspection()
+    {
+        var tools = new System.Text.Json.Nodes.JsonArray
+        {
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "read_file" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "context_compile" },
+            new System.Text.Json.Nodes.JsonObject { ["name"] = "version_check" }
+        };
+        var allowlists = new[]
+        {
+            new SubtaskScopeGuard.Allowlist(
+                SubtaskId,
+                "InProgress",
+                ["read_file", "context_compile", "version_check"],
+                ["src"])
+        };
+
+        var filtered = SubtaskScopeGuard.FilterTools(tools, allowlists, SubtaskId);
+        Assert.Contains(filtered, tool => tool?["name"]?.GetValue<string>() == "read_file");
+        Assert.Contains(filtered, tool => tool?["name"]?.GetValue<string>() == "context_compile");
+        Assert.DoesNotContain(filtered, tool => tool?["name"]?.GetValue<string>() == "version_check");
+        Assert.Contains(
+            "outside",
+            SubtaskScopeGuard.Reject("version_check", null, allowlists, SubtaskId));
+    }
+
+    [Fact]
     public void FilterTools_UnrestrictedSubtask_PreservesAllTools()
     {
         var tools = new System.Text.Json.Nodes.JsonArray
@@ -63,7 +90,7 @@ public sealed class SubtaskScopeGuardTests
     private static readonly Guid SubtaskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid OtherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    // ── UsesPath: all 9 path tools ──────────────────────────────────────────
+    // ── UsesPath: all 14 path tools ─────────────────────────────────────────
 
     [Theory]
     [InlineData("read_file")]
@@ -75,7 +102,12 @@ public sealed class SubtaskScopeGuardTests
     [InlineData("get_signatures")]
     [InlineData("get_callers")]
     [InlineData("hash_range")]
-    public void UsesPath_True_ForAllNinePathTools(string tool)
+    [InlineData("hash_file")]
+    [InlineData("task_attach_file")]
+    [InlineData("context_compile")]
+    [InlineData("export_agents_md")]
+    [InlineData("version_check")]
+    public void UsesPath_True_ForAllFourteenPathTools(string tool)
     {
         Assert.True(SubtaskScopeGuard.UsesPath(tool));
     }

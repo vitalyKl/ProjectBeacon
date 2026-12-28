@@ -138,13 +138,22 @@ public sealed class WorkstationCommandPayloadsTests
     public void ChatPrompt_RequiresExternalSessionId()
     {
         var sessionId = Guid.NewGuid();
-        var json = JsonSerializer.Serialize(new { chatSessionId = sessionId, externalSessionId = "ext-123" });
+        var taskId = Guid.NewGuid();
+        var json = JsonSerializer.Serialize(new { chatSessionId = sessionId, externalSessionId = "ext-123", taskId });
 
         var parsed = WorkstationCommandPayloads.TryReadChatPrompt(json, out var payload);
 
         Assert.True(parsed);
         Assert.Equal(sessionId, payload.ChatSessionId);
         Assert.Equal("ext-123", payload.ExternalSessionId);
+        Assert.Equal(taskId, payload.TaskId);
+
+        var freeChat = JsonSerializer.Serialize(new { chatSessionId = sessionId, externalSessionId = "ext-123", taskId = (Guid?)null });
+        Assert.True(WorkstationCommandPayloads.TryReadChatPrompt(freeChat, out var freePayload));
+        Assert.Null(freePayload.TaskId);
+
+        var invalidTask = JsonSerializer.Serialize(new { chatSessionId = sessionId, externalSessionId = "ext-123", taskId = "not-a-guid" });
+        Assert.False(WorkstationCommandPayloads.TryReadChatPrompt(invalidTask, out _));
         var whitespaceExternalId = JsonSerializer.Serialize(new { chatSessionId = sessionId, externalSessionId = " " });
         Assert.False(WorkstationCommandPayloads.TryReadChatPrompt(whitespaceExternalId, out _));
     }

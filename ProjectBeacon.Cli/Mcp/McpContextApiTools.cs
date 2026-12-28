@@ -10,7 +10,7 @@ internal static partial class McpApiTools
     private static IEnumerable<McpTool> ContextTools() =>
     [
         new(McpToolNames.ContextCompile,
-            "Compile project context for an optional repository-relative path and task. A pipeline session is always pinned to BEACON_TASK_ID; a supplied taskId must match. Path requires repoId. In the stdio host, tree/changed-scope capsules default to the local CodeIndex when RepoId is omitted or matches BEACON_PROJECT_ID; disable both for another RepoId. Handoff capsules are not currently supported.",
+            "Compile project context for an optional repository-relative path and task. Pipeline sessions and task-bound chats are always pinned to BEACON_TASK_ID; a supplied taskId must match. Path requires repoId. In the stdio host, tree/changed-scope capsules default to the local CodeIndex when RepoId is omitted or matches BEACON_PROJECT_ID; disable both for another RepoId. Handoff capsules are not currently supported.",
             () => Props(("taskId", "string", false), ("path", "string", false), ("repoId", "string", false),
                 ("budgetTokens", "integer", false), ("includeChangedScope", "boolean", false),
                 ("includeTreeCapsule", "boolean", false), ("projectId", "string", false)), Compile),
@@ -78,10 +78,20 @@ internal static partial class McpApiTools
         }
         else
         {
-            taskId = requestedTask ?? environmentTask;
-            if (!string.IsNullOrWhiteSpace(taskId)
-                && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
-                return new McpToolText(true, "taskId must be a non-empty GUID.");
+            if (Guid.TryParse(environmentTask, out var boundTaskId) && boundTaskId != Guid.Empty)
+            {
+                if (!string.IsNullOrWhiteSpace(requestedTask)
+                    && (!Guid.TryParse(requestedTask, out var requestedTaskId) || requestedTaskId != boundTaskId))
+                    return new McpToolText(true, "taskId must match BEACON_TASK_ID for the current task-bound chat.");
+                taskId = boundTaskId.ToString("D");
+            }
+            else
+            {
+                taskId = requestedTask ?? environmentTask;
+                if (!string.IsNullOrWhiteSpace(taskId)
+                    && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
+                    return new McpToolText(true, "taskId must be a non-empty GUID.");
+            }
         }
 
         if (args?.ContainsKey("repoId") == true && Text(args, "repoId") is null)

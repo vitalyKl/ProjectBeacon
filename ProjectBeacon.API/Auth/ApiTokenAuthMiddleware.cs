@@ -215,6 +215,16 @@ public sealed class ApiTokenAuthMiddleware
             && !await IsContextCompileBodyScopedAsync(context.Request, scope.TaskId, ct))
             return false;
 
+        if (work.Kind == WorkstationCommandKind.ChatPrompt && scope.TaskId is { } chatTaskId)
+        {
+            if (IsContextCompileRequest(context.Request.Method, context.Request.Path.Value)
+                && !await IsContextCompileBodyScopedAsync(context.Request, chatTaskId, ct))
+                return false;
+            if (IsFinishWorkRequest(context.Request.Method, context.Request.Path.Value)
+                && !await IsTaskBodyScopedAsync(context.Request, chatTaskId, ct))
+                return false;
+        }
+
         if (work.Kind == WorkstationCommandKind.RunPipelineSession && scope.Role is { } pipelineRole)
             ApplyHarnessPipelineClaims(identity, pipelineRole, scope.TaskId, scope.SubtaskId, scope.SessionId);
 
@@ -264,10 +274,15 @@ public sealed class ApiTokenAuthMiddleware
                         && s.DeviceId == deviceId
                         && s.ArchivedAt == null
                         && s.Status == ChatSessionStatus.Streaming
-                        && s.ExternalSessionId == chatPayload.ExternalSessionId, ct);
+                        && s.ExternalSessionId == chatPayload.ExternalSessionId
+                        && s.TaskId == chatPayload.TaskId, ct);
+                if (chat?.TaskId is { } boundTaskId
+                    && !await db.Tasks.IgnoreQueryFilters()
+                        .AnyAsync(task => task.Id == boundTaskId && task.ProjectId == projectId, ct))
+                    return null;
                 return chat is null
                     ? null
-                    : new HarnessCommandScope(kind, projectId, null, null, null, null);
+                    : new HarnessCommandScope(kind, projectId, chat.TaskId, null, null, null);
             }
 
             if (kind == WorkstationCommandKind.RunPipelineSession)
@@ -362,7 +377,8 @@ public sealed class ApiTokenAuthMiddleware
             return false;
 
         if (commandKind == WorkstationCommandKind.ChatPrompt)
-            return true;
+            return taskId is not { } boundTaskId
+                || IsTaskBoundChatRequestAllowed(segments, projectId, boundTaskId, method);
 
         if (commandKind == WorkstationCommandKind.RunEvalTurn)
         {
@@ -739,6 +755,147 @@ public sealed class ApiTokenAuthMiddleware
 
         // Milestone details are tenant-scoped by RLS and used by Eval's get_milestone tool.
         return segments.Length == 3 && segments[1] == "milestones" && Guid.TryParse(segments[2], out _);
+    }
+
+    private static bool IsTaskBoundChatRequestAllowed(
+        string[] segments,
+        Guid projectId,
+        Guid taskId,
+        string method)
+    {
+        if (projectId == Guid.Empty || taskId == Guid.Empty || segments.Length < 2)
+            return false;
+
+        // A task-bound chat gets read access to selected project-level context needed
+        // to work on its task, but never project-wide task/roadmap enumeration.
+        if (segments.Length == 3 && segments[1] == "projects"
+            && GuidSegmentEquals(segments, 2, projectId))
+            return method == HttpMethods.Get;
+
+        if (segments.Length >= 4 && segments[1] == "projects"
+            && GuidSegmentEquals(segments, 2, projectId))
+        {
+            if (segments.Length == 4 && segments[3] is "version-policy" or "milestones" or "releases" or "constraints" or "decisions")
+                return method == HttpMethods.Get;
+            if (segments.Length == 5 && segments[3] is "constraints" or "decisions"
+                && Guid.TryParse(segments[4], out _))
+                return method == HttpMethods.Get;
+
+            if (segments.Length == 5 && segments[3] == "context" && segments[4] == "nodes")
+                return method == HttpMethods.Get;
+            if (segments.Length == 6 && segments[3] == "context"
+                && segments[4] == "nodes" && Guid.TryParse(segments[5], out _))
+                return method == HttpMethods.Get;
+            if (segments.Length == 6 && segments[3] == "context"
+                && segments[4] == "export" && segments[5] == "agents-md")
+                return method == HttpMethods.Get;
+            if (segments.Length == 5 && segments[3] == "context" && segments[4] == "compile")
+                return method == HttpMethods.Post;
+
+            if (segments.Length >= 5 && segments[3] == "tasks"
+                && GuidSegmentEquals(segments, 4, taskId))
+                return IsTaskBoundResourceRoute(segments, 5, method);
+        }
+
+        if (segments.Length >= 3 && segments[1] == "tasks"
+            && GuidSegmentEquals(segments, 2, taskId))
+            return IsTaskBoundResourceRoute(segments, 3, method);
+
+        // FinishWork is body-scoped rather than route-scoped; the request body is
+        // checked against the exact task after route validation.
+        return segments.Length == 3
+            && segments[1] == "work"
+            && segments[2] == "finish_work"
+            && method == HttpMethods.Post;
+    }
+
+    private static bool IsTaskBoundResourceRoute(string[] segments, int suffixIndex, string method)
+    {
+        if (segments.Length == suffixIndex)
+            return method is "GET" or "PUT";
+
+        if (segments.Length == suffixIndex + 1)
+        {
+            return (segments[suffixIndex], method) switch
+            {
+                ("status", "PATCH") => true,
+                ("substage", "PATCH") => true,
+                ("claim", "PATCH") => true,
+                ("dependencies", "PUT") => true,
+                ("review-notes", "PATCH") => true,
+                ("steps", "GET" or "POST") => true,
+                ("attachments", "GET" or "POST") => true,
+                ("version-impact", "GET" or "PUT") => true,
+                ("pipeline", "GET") => true,
+                ("workspace", "GET" or "POST") => true,
+                _ => false
+            };
+        }
+
+        if (segments.Length == suffixIndex + 2)
+        {
+            if (segments[suffixIndex] == "attachments"
+                && Guid.TryParse(segments[suffixIndex + 1], out _))
+                return method == "GET";
+            if (segments[suffixIndex] == "workspace")
+                return method == "GET";
+        }
+
+        return false;
+    }
+
+    private static bool IsFinishWorkRequest(string method, string? path)
+    {
+        var segments = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return method == HttpMethods.Post
+            && segments.Length == 3
+            && segments[0] == "v1"
+            && segments[1] == "work"
+            && segments[2] == "finish_work";
+    }
+
+    internal static bool IsTaskBodyScoped(string payloadJson, Guid expectedTaskId)
+    {
+        if (expectedTaskId == Guid.Empty)
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && TryReadGuid(document.RootElement, "taskId", out var requestedTaskId)
+                && requestedTaskId == expectedTaskId;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> IsTaskBodyScopedAsync(
+        HttpRequest request,
+        Guid expectedTaskId,
+        CancellationToken ct)
+    {
+        if (expectedTaskId == Guid.Empty || request.ContentLength is > 64 * 1024)
+            return false;
+
+        request.EnableBuffering();
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && TryReadGuid(document.RootElement, "taskId", out var requestedTaskId)
+                && requestedTaskId == expectedTaskId;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (request.Body.CanSeek)
+                request.Body.Position = 0;
+        }
     }
 
     private static bool IsContextCompileRequest(string method, string? path)
