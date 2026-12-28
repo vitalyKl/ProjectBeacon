@@ -78,7 +78,8 @@ internal static class NativeAgentToolPolicy
     };
 
     internal static bool MayRequestUserInput(string? tool)
-        => string.Equals(tool, "suggest_command_prefixes", StringComparison.Ordinal)
+        => string.Equals(tool, "ask_user", StringComparison.Ordinal)
+            || string.Equals(tool, "suggest_command_prefixes", StringComparison.Ordinal)
             || string.Equals(tool, "run_command", StringComparison.Ordinal)
             || string.Equals(tool, "service_start", StringComparison.Ordinal);
 
@@ -126,8 +127,8 @@ internal static class NativeAgentToolPolicy
     }
 
     public static bool IsInteractiveChatAuthorization(AgentHarnessAuthorization authorization)
-        => authorization.PipelineRole is null
-            && authorization.TaskId is null
+        => authorization.IsInteractiveChat
+            && authorization.PipelineRole is null
             && authorization.SubtaskId is null;
 
     /// <summary>Repository synchronization is available to isolated interactive chats and pipeline Actor/Planner sessions.</summary>

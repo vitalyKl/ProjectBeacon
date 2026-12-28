@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using Application.Common;
 using Application.Chat;
 using Application.Devices;
 using Application.Persistence;
@@ -7,6 +8,7 @@ using Domain.Entities.Chat;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -140,7 +142,9 @@ public sealed class ChatErrorPathTests : IDisposable
                 await testDb.SaveChangesAsync(TestContext.Current.CancellationToken);
 
                 var project = Project.Create("Shared project", null, org.Id);
+                var boundTask = TaskItem.Create("Chat-bound task", project.Id);
                 testDb.Projects.Add(project);
+                testDb.Tasks.Add(boundTask);
                 testDb.ProjectMembers.AddRange(
                     ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner),
                     ProjectMember.Create(project.Id, caller.Id, MemberRole.Member));
@@ -165,6 +169,7 @@ public sealed class ChatErrorPathTests : IDisposable
                 var projectId = project.Id;
                 var callerId = caller.Id;
                 var callerDeviceId = callerDevice.Id;
+                var taskId = boundTask.Id;
                 var otherDeviceId = otherDevice.Id;
                 var handlerConnection = new SqliteConnection($"Data Source={path}");
                 await handlerConnection.OpenAsync(TestContext.Current.CancellationToken);
@@ -176,7 +181,7 @@ public sealed class ChatErrorPathTests : IDisposable
                             new EnqueueCommandHandler(factory),
                             new GetCommandHandler(factory))
                         .HandleAsync(new CreateChatSessionCommand(
-                            new CreateChatSessionRequest(callerId, "Caller chat")),
+                            new CreateChatSessionRequest(callerId, "Caller chat", taskId)),
                             TestContext.Current.CancellationToken));
 
                     Guid commandId = Guid.Empty;
@@ -215,6 +220,11 @@ public sealed class ChatErrorPathTests : IDisposable
                     Assert.True(created.Success, created.Error);
                     Assert.Equal(callerDeviceId, created.Value!.DeviceId);
                     Assert.Equal("oc_caller_owned", created.Value.ExternalSessionId);
+                    Assert.Equal(taskId, created.Value.TaskId);
+                    Assert.Equal(taskId, await testDb.ChatSessions.AsNoTracking()
+                        .Where(session => session.Id == created.Value.Id)
+                        .Select(session => session.TaskId)
+                        .SingleAsync(TestContext.Current.CancellationToken));
                     Assert.Equal(0, await testDb.WorkstationCommands
                         .CountAsync(command => command.DeviceId == otherDeviceId
                             && command.Kind == WorkstationCommandKind.ChatEnsureSession,
@@ -258,6 +268,41 @@ public sealed class ChatErrorPathTests : IDisposable
         Assert.Equal(CreateChatSessionHandler.OwnedWorkstationRequired, created.Error);
         Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Empty(await _db.ChatSessions.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CreateChatSession_RejectsTaskFromAnotherProjectBeforeQueueing()
+    {
+        var (projectId, _, callerId) = await SeedProjectDeviceAsync();
+        Guid foreignTaskId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var org = Org.Create("Foreign task org");
+            await _db.Orgs.AddAsync(org, TestContext.Current.CancellationToken);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var otherProject = Project.Create("Other project", null, org.Id);
+            var foreignTask = TaskItem.Create("Foreign task", otherProject.Id);
+            _db.Projects.Add(otherProject);
+            _db.Tasks.Add(foreignTask);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            foreignTaskId = foreignTask.Id;
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var created = await new CreateChatSessionHandler(
+                factory, new EnqueueCommandHandler(factory), new GetCommandHandler(factory))
+            .HandleAsync(new CreateChatSessionCommand(
+                new CreateChatSessionRequest(callerId, "Must not bind foreign task", foreignTaskId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(created.Success);
+        Assert.Equal(ErrorKind.NotFound, created.Kind);
+        Assert.Contains("Task not found in the current project", created.Error, StringComparison.OrdinalIgnoreCase);
+        await using var verify = factory.CreateDbContext();
+        Assert.Empty(await verify.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await verify.ChatSessions.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

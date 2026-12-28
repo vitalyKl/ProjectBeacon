@@ -2123,6 +2123,9 @@
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Отвечено</value>
   </data>
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Введите ответ перед отправкой.</value>
+  </data>
 <data name="ChatAnswer" xml:space="preserve">
     <value>Ответить</value>
   </data>
@@ -3401,7 +3404,7 @@
     <value>Состояние среды выполнения чат-модели временно недоступно. Чатом можно пользоваться, но сведения о готовности модели могут быть устаревшими.</value>
   </data>
   <data name="ChatTaskContextUnavailable" xml:space="preserve">
-    <value>Не удалось загрузить контекст задачи для этого чата. Можно продолжить диалог без контекста задачи.</value>
+    <value>Не удалось проверить задачу для этого чата. Обновите страницу задачи, чтобы продолжить.</value>
   </data>
   <data name="TaskLoadUnavailable" xml:space="preserve">
     <value>Не удалось загрузить задачу. Сервис получения сведений о задаче недоступен. Страница будет автоматически повторять запрос. Диагностический ID: {0}</value>

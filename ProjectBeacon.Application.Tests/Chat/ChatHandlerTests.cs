@@ -8,6 +8,7 @@ using Domain.Entities.Identity;
 using Domain.Entities.Devices;
 using Domain.Entities.Chat;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -367,6 +368,31 @@ public sealed class ChatHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ChatSessionInteractionLock_SerializesConcurrentOperationsForTheSameSession()
+    {
+        var (_, _, _, _, sessionId) = await SeedSessionAsync();
+        var factory = HandlerSqlite.Factory(_connection);
+        var ct = TestContext.Current.CancellationToken;
+        var firstLock = await ChatSessionInteractionLock.AcquireAsync(factory, sessionId, ct);
+        var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondAcquired = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondTask = Task.Run(async () =>
+        {
+            secondStarted.TrySetResult(true);
+            await using var secondLock = await ChatSessionInteractionLock.AcquireAsync(factory, sessionId, ct);
+            secondAcquired.TrySetResult(true);
+        }, ct);
+
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        Assert.False(secondAcquired.Task.IsCompleted);
+
+        await firstLock.DisposeAsync();
+        await secondAcquired.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await secondTask;
+    }
+
+    [Fact]
     public async Task ReplyChatForm_RecordsAnswerAndEnqueues()
     {
         var (projectId, userId, _, deviceId, sessionId) = await SeedSendableAsync();
@@ -386,6 +412,13 @@ public sealed class ChatHandlerTests : IDisposable
             new AppendChatPartCommand(new AppendChatPartRequest(sessionId, deviceId, "assistant", "question",
                 questionBody, "form:f1", Complete: true)), ct);
         Assert.True(question.Success, question.Error);
+
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
 
         var answer = JsonSerializer.Serialize(new { choice = "b" });
         var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
@@ -410,6 +443,70 @@ public sealed class ChatHandlerTests : IDisposable
                 JsonSerializer.Serialize(new { choice = "a" }))), ct);
         Assert.False(again.Success);
         Assert.Equal("Question already answered.", again.Error);
+
+        var aborted = await new AbortChatHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal())
+            .HandleAsync(new AbortChatCommand(new AbortChatRequest(sessionId, userId)), ct);
+        Assert.True(aborted.Success, aborted.Error);
+
+        var queuedKinds = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId)
+            .OrderBy(item => item.CreatedAt)
+            .Select(item => item.Kind)
+            .ToListAsync(ct);
+        Assert.Equal(
+            new[] { WorkstationCommandKind.ChatReplyForm, WorkstationCommandKind.ChatAbort },
+            queuedKinds);
+    }
+
+    [Fact]
+    public async Task AbortBeforeFormReply_RejectsLateAnswerAndOnlyQueuesAbort()
+    {
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSendableAsync();
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var questionBody = JsonSerializer.Serialize(new
+        {
+            id = "f-abort-race",
+            title = "Choose",
+            fields = new[] { new { key = "choice", type = "string" } }
+        });
+        var question = await new AppendChatPartHandler(factory, new ChatEventSignal()).HandleAsync(
+            new AppendChatPartCommand(new AppendChatPartRequest(
+                sessionId, deviceId, "assistant", "question", questionBody, "form:f-abort-race", Complete: true)), ct);
+        Assert.True(question.Success, question.Error);
+
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
+        var enqueue = new EnqueueCommandHandler(factory);
+        var aborted = await new AbortChatHandler(factory, enqueue, new ChatEventSignal())
+            .HandleAsync(new AbortChatCommand(new AbortChatRequest(sessionId, userId)), ct);
+        Assert.True(aborted.Success, aborted.Error);
+
+        var lateReply = await new ReplyChatFormHandler(factory, enqueue, new ChatEventSignal())
+            .HandleAsync(new ReplyChatFormCommand(new ReplyChatFormRequest(
+                sessionId, userId, "f-abort-race", JsonSerializer.Serialize(new { choice = "continue" }))), ct);
+        Assert.False(lateReply.Success);
+        Assert.Equal(ErrorKind.Conflict, lateReply.Kind);
+        Assert.Contains("no longer waiting for input", lateReply.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
+        using var body = JsonDocument.Parse(persisted.Body);
+        Assert.False(body.RootElement.TryGetProperty("answer", out _));
+        var commands = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId)
+            .OrderBy(item => item.CreatedAt)
+            .ToListAsync(ct);
+        Assert.Equal(new[] { WorkstationCommandKind.ChatAbort }, commands.Select(item => item.Kind));
+        Assert.Equal(ChatSessionStatus.Aborted,
+            (await check.ChatSessions.AsNoTracking().SingleAsync(item => item.Id == sessionId, ct)).Status);
     }
 
     [Fact]
@@ -432,6 +529,13 @@ public sealed class ChatHandlerTests : IDisposable
                 questionBody, "form:f-offline", Complete: true)), ct);
         Assert.True(question.Success, question.Error);
 
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var activeSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            activeSession.SetStreaming();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
         var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
         var replied = await handler.HandleAsync(
             new ReplyChatFormCommand(new ReplyChatFormRequest(
@@ -444,6 +548,51 @@ public sealed class ChatHandlerTests : IDisposable
         var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
         using var body = JsonDocument.Parse(persisted.Body);
         Assert.False(body.RootElement.TryGetProperty("answer", out _));
+    }
+
+    [Fact]
+    public async Task ReplyChatForm_RejectsLateAnswerWhenSessionIsNoLongerStreaming()
+    {
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var ct = TestContext.Current.CancellationToken;
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var questionBody = JsonSerializer.Serialize(new
+        {
+            id = "f-late",
+            title = "The turn has already ended",
+            fields = new[] { new { key = "choice", type = "string" } }
+        });
+        var question = await new AppendChatPartHandler(factory, new ChatEventSignal()).HandleAsync(
+            new AppendChatPartCommand(new AppendChatPartRequest(sessionId, deviceId, "assistant", "question",
+                questionBody, "form:f-late", Complete: true)), ct);
+        Assert.True(question.Success, question.Error);
+        // The form was already surfaced, but the chat turn ended before the user answered.
+        await using (var stateDb = factory.CreateDbContext())
+        {
+            var completedSession = await stateDb.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            completedSession.SetIdle();
+            await stateDb.SaveChangesAsync(ct);
+        }
+
+        var handler = new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal());
+        var replied = await handler.HandleAsync(
+            new ReplyChatFormCommand(new ReplyChatFormRequest(
+                sessionId, userId, "f-late", JsonSerializer.Serialize(new { choice = "late" }))), ct);
+
+        Assert.False(replied.Success);
+        Assert.Equal(ErrorKind.Conflict, replied.Kind);
+        Assert.Contains("no longer waiting for input", replied.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persisted = await check.ChatParts.SingleAsync(part => part.Id == question.Value!.Id, ct);
+        using var body = JsonDocument.Parse(persisted.Body);
+        Assert.False(body.RootElement.TryGetProperty("answer", out _));
+        Assert.Empty(await check.WorkstationCommands
+            .Where(command => command.ProjectId == projectId && command.Kind == WorkstationCommandKind.ChatReplyForm)
+            .ToListAsync(ct));
     }
 
     [Fact]
@@ -550,6 +699,93 @@ public sealed class ChatHandlerTests : IDisposable
             new ArchiveChatSessionCommand(new ArchiveChatSessionRequest(sessionId, userId)), ct);
         Assert.True(archived.Success, archived.Error);
         Assert.Equal(0, signal.ActiveSessions);
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_UsesPersistedTaskBindingAndRejectsAttemptToSwitchTasks()
+    {
+        var (projectId, userId, _, deviceId, _) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        Guid taskId;
+        Guid sessionId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var task = TaskItem.Create("Bound task", projectId);
+            _db.Tasks.Add(task);
+            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\work", task.Id);
+            session.SetExternalSessionId("oc_task_bound");
+            _db.ChatSessions.Add(session);
+            await _db.SaveChangesAsync(ct);
+            taskId = task.Id;
+            sessionId = session.Id;
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var handler = new SendChatPromptHandler(factory, new ChatEventSignal());
+
+        var switched = await handler.HandleAsync(new SendChatPromptCommand(
+            new SendChatPromptRequest(sessionId, userId, "try another task", null, TaskId: Guid.NewGuid())), ct);
+        Assert.False(switched.Success);
+        Assert.Equal(ErrorKind.Conflict, switched.Kind);
+
+        // A client which omits TaskId cannot clear or override the persisted session binding.
+        var sent = await handler.HandleAsync(new SendChatPromptCommand(
+            new SendChatPromptRequest(sessionId, userId, "continue this task", null)), ct);
+        Assert.True(sent.Success, sent.Error);
+        Assert.Equal(taskId, sent.Value!.TaskId);
+
+        await using var check = factory.CreateDbContext();
+        var command = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId && item.Kind == WorkstationCommandKind.ChatPrompt)
+            .SingleAsync(ct);
+        using var payload = JsonDocument.Parse(command.PayloadJson);
+        Assert.Equal(taskId.ToString("D"), payload.RootElement.GetProperty("taskId").GetString());
+    }
+
+    [Fact]
+    public async Task SendChatPrompt_KeepsHistoricalTaskBindingAndRejectsDeletedTask()
+    {
+        var (projectId, userId, _, deviceId, _) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+        Guid taskId;
+        Guid sessionId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var task = TaskItem.Create("Deleted bound task", projectId);
+            _db.Tasks.Add(task);
+            var session = ChatSession.Create(projectId, deviceId, "Task discussion", @"A:\work", task.Id);
+            session.SetExternalSessionId("oc_deleted_bound_task");
+            _db.ChatSessions.Add(session);
+            await _db.SaveChangesAsync(ct);
+            taskId = task.Id;
+            sessionId = session.Id;
+
+            _db.Tasks.Remove(task);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(sessionId, userId, "continue after task deletion", null)), ct);
+
+        Assert.False(sent.Success);
+        Assert.Equal(ErrorKind.NotFound, sent.Kind);
+        Assert.Contains("task bound to this chat is no longer available", sent.Error, StringComparison.OrdinalIgnoreCase);
+
+        await using var check = factory.CreateDbContext();
+        var persistedTaskId = await check.ChatSessions
+            .Where(session => session.Id == sessionId)
+            .Select(session => session.TaskId)
+            .SingleAsync(ct);
+        Assert.Equal(taskId, persistedTaskId);
+        Assert.Empty(await check.WorkstationCommands
+            .Where(command => command.ProjectId == projectId && command.Kind == WorkstationCommandKind.ChatPrompt)
+            .ToListAsync(ct));
     }
 
     [Fact]

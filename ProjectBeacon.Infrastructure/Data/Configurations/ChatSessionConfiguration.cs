@@ -18,6 +18,7 @@ public class ChatSessionConfiguration : IEntityTypeConfiguration<ChatSession>
         entity.Property(e => e.Status).HasConversion<string>().IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
         entity.HasIndex(e => new { e.ProjectId, e.CreatedAt });
+        entity.HasIndex(e => e.TaskId);
         entity.HasMany(e => e.Parts)
             .WithOne(e => e.Session)
             .HasForeignKey(e => e.SessionId)

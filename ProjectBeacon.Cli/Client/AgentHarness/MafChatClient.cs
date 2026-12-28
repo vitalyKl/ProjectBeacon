@@ -32,8 +32,9 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessContextBudget? _contextBudget;
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
+    private readonly Func<int?>? _chatTurnRemainingSecondsProvider;
+    private readonly CancellationToken _turnCancellationToken;
     private readonly CancellationTokenSource _turnCancellationSource = new();
-    private readonly CancellationTokenRegistration _turnCancellationRegistration;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
@@ -58,32 +59,23 @@ internal sealed class MafChatClient : IChatClient
         HarnessContextBudget? contextBudget,
         HarnessTokenEstimator? tokenEstimator = null,
         Action<string>? diagnosticLog = null,
-        CancellationToken turnCancellationToken = default)
+        CancellationToken turnCancellationToken = default,
+        Func<int?>? chatTurnRemainingSecondsProvider = null)
     {
         _providerSession = providerSession;
         _contextBudget = contextBudget;
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
-        // Bridge the runtime turn token for the full lifetime of this chat client, not only
-        // while an individual async iterator is executing. MAF may stop enumerating a response
-        // without forwarding the runtime token to IChatClient.
-        _turnCancellationRegistration = turnCancellationToken.Register(
-            static state =>
-            {
-                var source = (CancellationTokenSource)state!;
-                try
-                {
-                    source.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Client disposal may race turn cancellation.
-                }
-            },
-            _turnCancellationSource);
+        _chatTurnRemainingSecondsProvider = chatTurnRemainingSecondsProvider;
+        // Link the runtime turn token directly into every provider request. MAF may stop
+        // enumerating an IChatClient response without forwarding that token to the provider.
+        // A direct link avoids a callback hop and remains effective if the iterator starts later.
+        _turnCancellationToken = turnCancellationToken;
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+    internal bool TurnCancellationRequested =>
+        _turnCancellationToken.IsCancellationRequested || _turnCancellationSource.IsCancellationRequested;
 
     /// <summary>Requests shrunk by the preflight context guard before their first send.</summary>
     internal int PreflightCompactionCount => Volatile.Read(ref _preflightCompactionCount);
@@ -225,10 +217,12 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        // Each provider request observes both consumer disposal and the client-lifetime
-        // runtime cancellation bridge.
+        // Each provider request observes consumer disposal, the owning runtime turn,
+        // and client disposal. The runtime token is linked directly rather than bridged via
+        // a cancellation registration so provider cancellation cannot be lost in a callback.
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
+            _turnCancellationToken,
             _turnCancellationSource.Token);
 
         var initialRequest = request;
@@ -511,32 +505,53 @@ internal sealed class MafChatClient : IChatClient
         return serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
     }
 
+    /// <summary>
+    /// Stops provider requests owned by this client even when the MAF consumer does not
+    /// forward the runtime's cancellation token to its active response enumerator.
+    /// </summary>
+    internal void CancelActiveRequests()
+    {
+        try
+        {
+            _turnCancellationSource.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Request cleanup can race client disposal.
+        }
+        catch (AggregateException ex)
+        {
+            // Cancellation callbacks are best-effort; one faulty callback must not prevent
+            // the remaining callbacks from stopping their provider requests.
+            _diagnosticLog?.Invoke($"MAF provider cancellation callback failed: {ex.GetBaseException().Message}");
+        }
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        // Stop any provider request still owned by this client before releasing the bridge.
-        _turnCancellationRegistration.Dispose();
-        try
-        {
-            _turnCancellationSource.Cancel();
-        }
-        catch (AggregateException)
-        {
-            // Provider cancellation callbacks must not make client disposal fail.
-        }
-        finally
-        {
-            _turnCancellationSource.Dispose();
-        }
+        // Stop any provider request still owned by this client.
+        CancelActiveRequests();
+        _turnCancellationSource.Dispose();
     }
 
     private ChatProviderRequest BuildRequest(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         var requestMessages = new JsonArray();
         var inputMessages = messages.ToList();
-        if (!string.IsNullOrWhiteSpace(options?.Instructions))
+        var instructions = options?.Instructions;
+        if (_chatTurnRemainingSecondsProvider?.Invoke() is { } remainingSeconds)
+        {
+            var budgetInstruction = remainingSeconds <= 45
+                ? $"CHAT TURN DEADLINE: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Do not start new broad work. Finish the most important current action, preserve any partial result, and give the user a concise status plus the next concrete step now."
+                : $"CHAT TURN BUDGET: about {remainingSeconds} seconds remain before the workstation forcibly stops this turn. Plan the remaining work to finish within this budget and leave time for a concise user-facing summary. User-input form waits are excluded from this budget.";
+            instructions = string.IsNullOrWhiteSpace(instructions)
+                ? budgetInstruction
+                : instructions + Environment.NewLine + Environment.NewLine + budgetInstruction;
+        }
+        if (!string.IsNullOrWhiteSpace(instructions))
         {
             var systemMessage = inputMessages.FirstOrDefault(message => message.Role == ChatRole.System);
             if (systemMessage is null)
@@ -544,18 +559,18 @@ internal sealed class MafChatClient : IChatClient
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = options.Instructions
+                    ["content"] = instructions
                 });
             }
             else
             {
-                var instructions = new StringBuilder(options.Instructions);
+                var mergedInstructions = new StringBuilder(instructions);
                 if (!string.IsNullOrWhiteSpace(systemMessage.Text))
-                    instructions.AppendLine().AppendLine().Append(systemMessage.Text);
+                    mergedInstructions.AppendLine().AppendLine().Append(systemMessage.Text);
                 requestMessages.Add(new JsonObject
                 {
                     ["role"] = "system",
-                    ["content"] = instructions.ToString()
+                    ["content"] = mergedInstructions.ToString()
                 });
                 inputMessages.Remove(systemMessage);
             }

@@ -13,7 +13,17 @@ public static partial class McpStdioServer
         if (string.Equals(role, "Eval", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, EvalAllowedTools) });
 
-        if (api is null || !Guid.TryParse(env.Get("BEACON_TASK_ID"), out var taskId) || taskId == Guid.Empty)
+        var hasBoundTask = Guid.TryParse(env.Get("BEACON_TASK_ID"), out var taskId) && taskId != Guid.Empty;
+        var isInteractiveChat = string.Equals(
+            env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(role) && hasBoundTask && !isInteractiveChat)
+            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        // A task-bound interactive chat must verify its subtask grants before advertising
+        // either local workspace or API-backed tools. Call-time enforcement already fails
+        // closed; keep tools/list consistent when the API client is unavailable.
+        if (hasBoundTask && isInteractiveChat && api is null)
+            return Result(id, new JsonObject { ["tools"] = new JsonArray() });
+        if (api is null || !hasBoundTask)
         {
             if (IsPipelineRole(role))
                 return Result(id, new JsonObject { ["tools"] = new JsonArray() });
@@ -22,10 +32,23 @@ public static partial class McpStdioServer
 
         var (ok, _, body) = await api.SendAsync(
             HttpMethod.Get, $"v1/tasks/{taskId:D}/pipeline", null, CancellationToken.None);
-        if (!ok || !HasSubtasksArray(body))
+        if (!ok
+            || (string.IsNullOrWhiteSpace(role) && isInteractiveChat
+                ? !SubtaskScopeGuard.HasValidPipelineScope(body)
+                : !HasSubtasksArray(body)))
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
 
         var allowlists = SubtaskScopeGuard.ParsePipeline(body);
+        if (string.IsNullOrWhiteSpace(role) && isInteractiveChat)
+        {
+            // Apply the same active-subtask grant resolution used at call time. A single
+            // restricted InProgress subtask narrows both the advertised tools and paths;
+            // multiple restricted subtasks fail closed until the request names an explicit
+            // subtask, which a human chat session intentionally does not do implicitly.
+            var taskTools = FilterToolsByName(tools, TaskBoundChatTools);
+            var guardedTaskTools = SubtaskScopeGuard.FilterTools(taskTools, allowlists, explicitSubtaskId: null);
+            return Result(id, new JsonObject { ["tools"] = guardedTaskTools });
+        }
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase))
             return Result(id, new JsonObject { ["tools"] = FilterToolsByName(tools, PipelineToolPolicy.ToolsForRole("Planner")) });
         if (string.Equals(role, "Review", StringComparison.OrdinalIgnoreCase))
@@ -33,8 +56,7 @@ public static partial class McpStdioServer
 
         if (allowlists.Count == 0)
         {
-            // Planner and Reviewer were handled by their explicit role allowlists above.
-            // With no valid subtask scope and no supervisor role, fail closed.
+            // Pipeline roles must have a readable server-authorized task/subtask scope.
             return Result(id, new JsonObject { ["tools"] = new JsonArray() });
         }
 
@@ -74,6 +96,25 @@ public static partial class McpStdioServer
 
         return Result(id, new JsonObject { ["tools"] = filtered });
     }
+
+    private static readonly IReadOnlyList<string> TaskBoundChatTools = Array.AsReadOnly(new[]
+    {
+        McpToolNames.GetProject, McpToolNames.GetTask, McpToolNames.ListTaskSteps,
+        McpToolNames.UpdateTask, McpToolNames.SetTaskStatus, McpToolNames.SetTaskSubstage,
+        McpToolNames.ClaimTask, McpToolNames.TaskAttachFile,
+        McpToolNames.TaskListAttachments, McpToolNames.TaskReadAttachment, McpToolNames.SetTaskDependencies,
+        McpToolNames.AddReviewNotes, McpToolNames.AddTaskStep,
+        McpToolNames.FinishWork, McpToolNames.VersionCheck,
+        McpToolNames.VersionImpact, McpToolNames.ReleaseContext, McpToolNames.GetTaskVersionImpact,
+        McpToolNames.ContextCompile, McpToolNames.ListContextNodes,
+        McpToolNames.GetContextNode, McpToolNames.ExportAgentsMd, McpToolNames.ListConstraints,
+        McpToolNames.GetConstraint, McpToolNames.ListDecisions, McpToolNames.GetDecision,
+        McpToolNames.TaskPipelineStatus, McpToolNames.WorkspaceIndex, McpToolNames.WorkspaceRead,
+        McpToolNames.WorkspaceCreateNote, McpToolNames.WorkspaceAppendNote, McpToolNames.WorkspaceReplaceNote,
+        McpToolNames.ReadFile, McpToolNames.WriteFile, McpToolNames.ApplyPatch, McpToolNames.GetTree,
+        McpToolNames.SearchCode, McpToolNames.GetChangedScope, McpToolNames.GetSignatures,
+        McpToolNames.GetCallers, McpToolNames.HashRange, McpToolNames.HashFile, McpToolNames.HashText
+    });
 
     private static readonly IReadOnlyList<string> ReadOnlyWorkspaceTools = PipelineToolPolicy.ReadOnlyWorkspaceTools;
     private static readonly IReadOnlyList<string> PlannerSupervisorTools = PipelineToolPolicy.PlannerSupervisorTools;
@@ -191,6 +232,15 @@ public static partial class McpStdioServer
     private static string? ValidatePipelineRoleTool(string tool, McpEnvironment env)
     {
         var role = env.Get("BEACON_PIPELINE_ROLE");
+        if (string.IsNullOrWhiteSpace(role)
+            && Guid.TryParse(env.Get("BEACON_TASK_ID"), out var boundTaskId)
+            && boundTaskId != Guid.Empty)
+        {
+            if (!string.Equals(env.Get("BEACON_INTERACTIVE_CHAT"), "true", StringComparison.OrdinalIgnoreCase))
+                return "Task-scoped MCP tools require an explicitly authorized interactive chat.";
+            if (!TaskBoundChatTools.Contains(tool, StringComparer.OrdinalIgnoreCase))
+                return $"Tool '{tool}' is not available in a task-bound interactive chat.";
+        }
         if (string.Equals(role, "Planner", StringComparison.OrdinalIgnoreCase))
             return PipelineToolPolicy.ToolsForRole("Planner").Contains(tool, StringComparer.OrdinalIgnoreCase)
                 ? null

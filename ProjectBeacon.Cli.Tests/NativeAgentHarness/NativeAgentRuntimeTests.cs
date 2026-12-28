@@ -57,7 +57,8 @@ public sealed class NativeAgentRuntimeTests
             var session = await runtime.CreateSessionAsync("terminal approval", CancellationToken.None);
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test", "ephemeral-token", Guid.NewGuid(), null, Guid.NewGuid(),
-                1, project, DateTime.UtcNow.AddMinutes(2), ProjectRoot: project, IsolatedWorkspace: true);
+                1, project, DateTime.UtcNow.AddMinutes(2), ProjectRoot: project,
+                IsolatedWorkspace: true, IsInteractiveChat: true);
             await runtime.SendPromptAsync(session, "Run the diagnostic.", "beacon-local/test-model",
                 CancellationToken.None, new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
 
@@ -114,11 +115,235 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
+    public async Task NativeRuntimeAsksUserMidTurnAndResumesTheSameTurnAfterReply()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-ask-user-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(temp, "project");
+        Directory.CreateDirectory(project);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new AskUserProvider();
+        var mcp = new StubMcpToolClient();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider,
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
+        try
+        {
+            var session = await runtime.CreateSessionAsync("ask user round trip", CancellationToken.None);
+            var waitTransitions = new List<bool>();
+            var remainingSeconds = 600;
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test",
+                "ephemeral-token",
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                1,
+                project,
+                DateTime.UtcNow.AddMinutes(2),
+                ProjectRoot: project,
+                IsolatedWorkspace: true,
+                IsInteractiveChat: true);
+
+            await runtime.SendPromptAsync(
+                session,
+                "Ask me which target to implement, then continue.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization,
+                    ChatTurnRemainingSecondsProvider = () => remainingSeconds,
+                    ChatTurnUserWaitStateChanged = waiting => waitTransitions.Add(waiting)
+                });
+
+            var capabilities = (IAgentRuntimeCapabilities)runtime;
+            IReadOnlyList<AgentRuntimeForm> forms = [];
+            for (var attempt = 0; attempt < 250 && forms.Count == 0; attempt++)
+            {
+                forms = await capabilities.ListPendingFormsAsync(session, CancellationToken.None);
+                if (forms.Count == 0)
+                    await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            var question = Assert.Single(forms);
+            Assert.Equal("The agent needs your input", question.Title);
+            Assert.Equal("Which target should I implement first?", question.Metadata);
+            Assert.Equal(0, provider.FinalRequests);
+            Assert.Contains("about 600 seconds remain", provider.SystemInstructions[0], StringComparison.Ordinal);
+            remainingSeconds = 45;
+            Assert.True(await capabilities.ReplyFormAsync(
+                session, question.Id, """{"target":"api"}""", CancellationToken.None));
+
+            AgentTurnStatus? status = null;
+            for (var attempt = 0; attempt < 1000; attempt++)
+            {
+                status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+                if (status?.Ended == true)
+                    break;
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(status?.Ended, status?.Error ?? "The chat turn did not resume after ask_user.");
+            Assert.Equal("stop", status!.Finish);
+            Assert.Equal(1, provider.FinalRequests);
+            Assert.Contains("\"target\":\"api\"", provider.LastToolResult, StringComparison.Ordinal);
+            Assert.Empty(await capabilities.ListPendingFormsAsync(session, CancellationToken.None));
+            Assert.Equal(new[] { true, false }, waitTransitions);
+            Assert.Equal(2, provider.SystemInstructions.Count);
+            Assert.Contains("about 45 seconds remain", provider.SystemInstructions[1], StringComparison.Ordinal);
+            Assert.Contains("CHAT TURN DEADLINE", provider.SystemInstructions[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("about 600 seconds remain", provider.SystemInstructions[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeSupportsSequentialAskUserQuestionsInOneTurn()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-ask-user-sequence-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(temp, "project");
+        Directory.CreateDirectory(project);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new SequentialAskUserProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider,
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()));
+        try
+        {
+            var session = await runtime.CreateSessionAsync("sequential ask user", CancellationToken.None);
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test", "ephemeral-token", Guid.NewGuid(), Guid.NewGuid(),
+                Guid.NewGuid(), 1, project, DateTime.UtcNow.AddMinutes(2),
+                ProjectRoot: project, IsolatedWorkspace: true, IsInteractiveChat: true);
+            await runtime.SendPromptAsync(
+                session, "Ask two clarifying questions, then continue.", "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+
+            var capabilities = (IAgentRuntimeCapabilities)runtime;
+            var first = await WaitForSingleFormAsync(capabilities, session, 250);
+            Assert.Equal("Which API contract should I preserve?", first.Metadata);
+            Assert.True(await capabilities.ReplyFormAsync(
+                session, first.Id, """{"contract":"v1"}""", CancellationToken.None));
+
+            var second = await WaitForSingleFormAsync(capabilities, session, 250, first.Id);
+            Assert.NotEqual(first.Id, second.Id);
+            Assert.Equal("Anything else I should know?", second.Metadata);
+            using (var fields = JsonDocument.Parse(second.FieldsJson))
+                Assert.Equal("textarea", Assert.Single(fields.RootElement.EnumerateArray()).GetProperty("type").GetString());
+            Assert.True(await capabilities.ReplyFormAsync(
+                session, second.Id, """{"answer":"Keep the error response shape unchanged."}""", CancellationToken.None));
+
+            AgentTurnStatus? status = null;
+            for (var attempt = 0; attempt < 1000; attempt++)
+            {
+                status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+                if (status?.Ended == true)
+                    break;
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(status?.Ended, status?.Error ?? "The turn did not continue after sequential ask_user forms.");
+            Assert.Equal("stop", status!.Finish);
+            Assert.Equal(1, provider.FinalRequests);
+            Assert.Contains("\"contract\":\"v1\"", provider.ToolResults[0], StringComparison.Ordinal);
+            Assert.Contains("\"answer\":\"Keep the error response shape unchanged.\"", provider.ToolResults[1], StringComparison.Ordinal);
+            Assert.Empty(await capabilities.ListPendingFormsAsync(session, CancellationToken.None));
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeCancellationRemovesPendingAskUserAndRejectsLateReply()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-ask-user-cancel-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(temp, "project");
+        Directory.CreateDirectory(project);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new AskUserProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider,
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()));
+        try
+        {
+            var session = await runtime.CreateSessionAsync("cancel ask user", CancellationToken.None);
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test", "ephemeral-token", Guid.NewGuid(), Guid.NewGuid(),
+                Guid.NewGuid(), 1, project, DateTime.UtcNow.AddMinutes(2),
+                ProjectRoot: project, IsolatedWorkspace: true, IsInteractiveChat: true);
+            await runtime.SendPromptAsync(
+                session, "Ask a question and wait.", "beacon-local/test-model", CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+
+            var capabilities = (IAgentRuntimeCapabilities)runtime;
+            var question = await WaitForSingleFormAsync(capabilities, session, 250);
+            Assert.Equal(0, provider.FinalRequests);
+
+            await runtime.AbortAsync(session, CancellationToken.None);
+
+            var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+            Assert.True(status?.Ended);
+            Assert.Equal("aborted", status!.Finish);
+            Assert.Empty(await capabilities.ListPendingFormsAsync(session, CancellationToken.None));
+            Assert.False(await capabilities.ReplyFormAsync(
+                session, question.Id, """{"target":"api"}""", CancellationToken.None));
+            Assert.Equal(0, provider.FinalRequests);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    private static async Task<AgentRuntimeForm> WaitForSingleFormAsync(
+        IAgentRuntimeCapabilities capabilities,
+        string session,
+        int attempts,
+        string? excludedFormId = null)
+    {
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            var forms = await capabilities.ListPendingFormsAsync(session, CancellationToken.None);
+            var expected = forms.Where(form => !string.Equals(
+                form.Id, excludedFormId, StringComparison.Ordinal)).ToArray();
+            if (expected.Length > 0)
+                return Assert.Single(expected);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+        throw new Xunit.Sdk.XunitException("The expected ask_user form was not registered.");
+    }
+
+    [Fact]
     public void TerminalApprovalIsRestrictedToInteractiveChatNotEvalOrPipeline()
     {
         AgentHarnessAuthorization Auth(string? role, Guid? taskId)
             => new("https://beacon.test", "token", Guid.NewGuid(), taskId, Guid.NewGuid(),
-                1, Path.GetTempPath(), DateTime.UtcNow.AddMinutes(2), PipelineRole: role);
+                1, Path.GetTempPath(), DateTime.UtcNow.AddMinutes(2),
+                PipelineRole: role, IsInteractiveChat: role is null);
         Assert.True(NativeAgentRuntime.IsInteractiveChatAuthorization(Auth(null, null)));
         Assert.False(NativeAgentRuntime.IsInteractiveChatAuthorization(Auth("Eval", Guid.NewGuid())));
         Assert.False(NativeAgentRuntime.IsInteractiveChatAuthorization(Auth("Actor", Guid.NewGuid())));
@@ -206,7 +431,8 @@ public sealed class NativeAgentRuntimeTests
                 {
                     TaskId = null,
                     SubtaskId = null,
-                    PipelineRole = null
+                    PipelineRole = null,
+                    IsInteractiveChat = true
                 }
             };
             var chatTools = catalog.Build("build", interactiveChat, null).Tools;
@@ -223,7 +449,7 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
-    public void RunCommandRequiresTasklessChatOrFullyScopedActorAuthorization()
+    public void RunCommandAllowsExplicitInteractiveChatsAndFullyScopedActors()
     {
         AgentHarnessAuthorization Authorization(
             string? role,
@@ -242,10 +468,11 @@ public sealed class NativeAgentRuntimeTests
                 role,
                 AllowedMcpTools: [],
                 ProjectRoot: Path.GetTempPath(),
-                IsolatedWorkspace: true);
+                IsolatedWorkspace: true,
+                IsInteractiveChat: role is null);
 
         Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, null, null)));
-        Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, Guid.NewGuid(), null)));
+        Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, Guid.NewGuid(), null)));
         Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization(null, null, Guid.NewGuid())));
         Assert.True(NativeAgentRuntime.IsRunCommandAuthorized(Authorization("Actor", Guid.NewGuid(), Guid.NewGuid())));
         Assert.False(NativeAgentRuntime.IsRunCommandAuthorized(Authorization("Actor", null, Guid.NewGuid())));
@@ -307,6 +534,27 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal(subtaskId.ToString("D"), start.Environment["BEACON_SUBTASK_ID"]);
             Assert.Equal("Actor", start.Environment["BEACON_PIPELINE_ROLE"]);
             Assert.Equal("ephemeral-token", start.Environment["BEACON_API_TOKEN"]);
+            Assert.Equal("false", start.Environment["BEACON_INTERACTIVE_CHAT"]);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void McpChildReceivesExplicitInteractiveChatMarker()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-native-chat-scope-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test", "ephemeral-token", Guid.NewGuid(), Guid.NewGuid(),
+                Guid.NewGuid(), 1, root, DateTime.UtcNow.AddMinutes(2),
+                ProjectRoot: root, IsolatedWorkspace: true, IsInteractiveChat: true);
+            var start = McpStdioClient.CreateStartInfo(root, authorization);
+            Assert.Equal("true", start.Environment["BEACON_INTERACTIVE_CHAT"]);
         }
         finally
         {
@@ -3153,6 +3401,118 @@ public sealed class NativeAgentRuntimeTests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class SequentialAskUserProvider : IChatProvider
+    {
+        private int _requests;
+        public int FinalRequests { get; private set; }
+        public List<string> ToolResults { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var number = Interlocked.Increment(ref _requests);
+            if (number == 1)
+            {
+                Assert.Contains(request.Tools, tool =>
+                    tool?["function"]?["name"]?.GetValue<string>() == "ask_user");
+                yield return AskCall(
+                    "ask-user-sequence-1",
+                    """
+                    {"question":"Which API contract should I preserve?","fields":[
+                      {"key":"contract","title":"Contract","type":"string","options":[
+                        {"value":"v1","label":"Version 1"},
+                        {"value":"v2","label":"Version 2"}
+                      ]}
+                    ]}
+                    """);
+            }
+            else if (number == 2)
+            {
+                ToolResults.Add(request.Messages
+                    .Where(message => message?["role"]?.GetValue<string>() == "tool")
+                    .Select(message => message!["content"]!.GetValue<string>())
+                    .Last());
+                yield return AskCall("ask-user-sequence-2", """{"question":"Anything else I should know?"}""");
+            }
+            else
+            {
+                FinalRequests++;
+                ToolResults.Add(request.Messages
+                    .Where(message => message?["role"]?.GetValue<string>() == "tool")
+                    .Select(message => message!["content"]!.GetValue<string>())
+                    .Last());
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.TextDelta,
+                    Text: "Both clarifications were received; I will preserve the requested contract.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+
+        private static ChatProviderEvent AskCall(string id, string arguments)
+            => new(
+                ChatProviderEventKind.ToolCallDelta,
+                ToolIndex: 0,
+                ToolCallId: id,
+                ToolName: "ask_user",
+                ToolArguments: arguments);
+    }
+
+    private sealed class AskUserProvider : IChatProvider
+    {
+        private int _requests;
+        public int FinalRequests { get; private set; }
+        public string LastToolResult { get; private set; } = "";
+        public List<string> SystemInstructions { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var system = request.Messages.FirstOrDefault(message =>
+                string.Equals(message?["role"]?.GetValue<string>(), "system", StringComparison.OrdinalIgnoreCase));
+            SystemInstructions.Add(system?["content"]?.GetValue<string>() ?? string.Empty);
+            if (Interlocked.Increment(ref _requests) == 1)
+            {
+                Assert.Contains(request.Tools,
+                    tool => tool?["function"]?["name"]?.GetValue<string>() == "ask_user");
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "ask-user-1",
+                    ToolName: "ask_user",
+                    ToolArguments: """
+                    {"question":"Which target should I implement first?","fields":[
+                      {"key":"target","title":"Target","type":"string","options":[
+                        {"value":"api","label":"API"},
+                        {"value":"web","label":"Web"}
+                      ]}
+                    ]}
+                    """);
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            FinalRequests++;
+            var toolMessage = Assert.Single(
+                request.Messages,
+                message => message?["role"]?.GetValue<string>() == "tool");
+            LastToolResult = toolMessage!["content"]!.GetValue<string>();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "I will implement the API first.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            await Task.CompletedTask;
+        }
     }
 
     private sealed class CommandApprovalProvider : IChatProvider

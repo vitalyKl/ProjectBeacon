@@ -1,6 +1,7 @@
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Common
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
 @using ProjectBeacon.Web.Features.Chat
@@ -31,7 +32,7 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2">
                 <MudText Typo="Typo.subtitle2">@L["Chat"]</MudText>
                 <MudStack Row="true" Spacing="1">
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat">@L["ChatNew"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat" Disabled="@(_busy || IsTaskContextUnavailable)">@L["ChatNew"]</MudButton>
                     <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OpenFullChat">@L["ChatOpenFull"]</MudButton>
                     <MudIconButton
                         Size="Size.Small"
@@ -101,6 +102,12 @@
                 }
                 else
                 {
+                @if (_session.TaskId is { } linkedTaskId)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/task/{linkedTaskId:D}")">
+                        @L["TaskDetail"]
+                    </MudButton>
+                }
                 <ChatPane
                     QuickAccess
                     Session="_session"
@@ -113,7 +120,7 @@
                     PhaseColor="Color.Info"
                     @bind-Draft="_draft"
                     Busy="_busy"
-                    CanQuickSend="@(_session.Status != ChatSessionStatus.Streaming)"
+                    CanQuickSend="@(_session.Status != ChatSessionStatus.Streaming && !IsTaskContextUnavailable)"
                     Send="Send" />
                 }
             }
@@ -140,6 +147,10 @@
     private string? _routeContextErrorMessage;
     private readonly UiBackgroundFailureTracker _waitingTasksFailures = new();
     private Guid? _contextTaskId;
+    private bool _routeTaskContextRequested;
+    private Guid? _requestedRouteTaskId;
+    private int _routeContextGeneration;
+    private bool IsTaskContextUnavailable => _routeTaskContextRequested && _contextTaskId is null;
     private string? _contextTaskTitle;
     private string _contextPageLabel = string.Empty;
     private string _contextRoute = string.Empty;
@@ -235,9 +246,23 @@
         {
             var query = new List<string>();
             if (_session is { } session)
+            {
                 query.Add($"sessionId={session.Id:D}");
-            if (_contextTaskId is { } taskId)
+                if (session.TaskId is { } sessionTaskId)
+                    query.Add($"taskId={sessionTaskId:D}");
+                else if (_contextTaskId is { } contextTaskId)
+                    query.Add($"taskId={contextTaskId:D}");
+            }
+            else if (_contextTaskId is { } taskId)
+            {
                 query.Add($"taskId={taskId:D}");
+            }
+            else if (_routeTaskContextRequested && _requestedRouteTaskId is { } requestedTaskId)
+            {
+                // Preserve the attempted task context across the full-page transition so
+                // Chat.razor also fails closed instead of silently opening a free chat.
+                query.Add($"taskId={requestedTaskId:D}");
+            }
             return query.Count == 0 ? "/chat" : $"/chat?{string.Join("&", query)}";
         }
     }
@@ -330,9 +355,12 @@
 
     private async Task ReloadRouteContext()
     {
+        var generation = ++_routeContextGeneration;
         _contextTaskId = null;
         _contextTaskTitle = null;
         _routeContextErrorMessage = null;
+        _routeTaskContextRequested = false;
+        _requestedRouteTaskId = null;
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var pageSegments = segments.Where(segment => !Guid.TryParse(segment, out _)).ToArray();
@@ -342,28 +370,54 @@
         if (segments.Length < 2 || !string.Equals(segments[0], "task", StringComparison.OrdinalIgnoreCase)
             || !Guid.TryParse(segments[1], out var taskId))
             return;
+        _routeTaskContextRequested = true;
+        _requestedRouteTaskId = taskId;
+        // A task-bound session from the previous route must never be shown under a
+        // different task. A free chat can remain selected as explicit transient context.
+        if (_session?.TaskId is { } selectedTaskId && selectedTaskId != taskId)
+        {
+            _session = null;
+            _parts = [];
+        }
         try
         {
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
+            // Navigation can change while the task read is in flight. Only the newest route
+            // request may update the Dock context or clear/restore its selected session.
+            if (generation != _routeContextGeneration)
+                return;
             if (!task.Success)
             {
-                _routeContextErrorMessage = Notifications.FormatFailure(
-                    task, L["Tasks"].Value, L["Load"].Value, new { TaskId = taskId, Resource = "chat context" });
+                _routeContextErrorMessage = task.Kind is ErrorKind.NotFound or ErrorKind.Forbidden
+                    ? L["ChatTaskContextUnavailable"].Value
+                    : Notifications.FormatFailure(
+                        task, L["Tasks"].Value, L["Load"].Value, new { TaskId = taskId, Resource = "chat context" });
+                _session = null;
+                _parts = [];
                 return;
             }
 
             if (task.Value is null)
             {
                 _routeContextErrorMessage = L["ChatTaskContextUnavailable"].Value;
+                _session = null;
+                _parts = [];
                 return;
             }
 
             _contextTaskId = task.Value.Id;
             _contextTaskTitle = task.Value.Title;
             _contextPageLabel = $"{L["TaskDetail"].Value}: {task.Value.Title}";
+            if (_session?.TaskId is { } verifiedSelectedTaskId && verifiedSelectedTaskId != task.Value.Id)
+            {
+                _session = null;
+                _parts = [];
+            }
         }
         catch (Exception exception)
         {
+            if (generation != _routeContextGeneration)
+                return;
             var diagnosticId = Notifications.LogException(
                 exception,
                 "load task context for chat",
@@ -371,6 +425,8 @@
             _routeContextErrorMessage = Notifications.FormatDiagnosticMessage(
                 "ChatTaskContextUnavailable",
                 diagnosticId);
+            _session = null;
+            _parts = [];
         }
 
         return;
@@ -392,13 +448,13 @@
 
     private async Task CreateNewChat()
     {
-        if (_userId == Guid.Empty)
+        if (_userId == Guid.Empty || IsTaskContextUnavailable)
             return;
         var contextTitle = _contextTaskTitle ?? _contextPageLabel;
         var title = string.IsNullOrWhiteSpace(contextTitle)
             ? L["Chat"].Value
             : $"{L["Chat"].Value} · {contextTitle}";
-        var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title)));
+        var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title, _contextTaskId)));
         if (!created.Success)
         {
             _block = created.Error switch
@@ -426,17 +482,33 @@
     private async Task Open()
     {
         _open = true;
+        if (IsTaskContextUnavailable)
+        {
+            _session = null;
+            _parts = [];
+            return;
+        }
+
         await ReloadSessions();
-        // Quick access follows the most recently active conversation. Full session history
-        // and switching remain in /chat; the dock never creates a session implicitly.
-        _session = _sessions.FirstOrDefault();
+        if (_contextTaskId is { } taskId)
+        {
+            // Prefer a conversation permanently bound to this task. A free project chat
+            // remains available as transient page context, but another task's chat is not.
+            _session = _sessions.FirstOrDefault(session => session.TaskId == taskId)
+                ?? _sessions.FirstOrDefault(session => session.TaskId is null);
+        }
+        else
+        {
+            _session = _sessions.FirstOrDefault();
+        }
+
         if (_session is not null)
             await ReloadParts();
     }
 
     private async Task Send()
     {
-        if (_session is null || string.IsNullOrWhiteSpace(_draft))
+        if (IsTaskContextUnavailable || _session is null || string.IsNullOrWhiteSpace(_draft))
             return;
         _busy = true;
         _failed = false;
@@ -446,7 +518,7 @@
                 ? _draft
                 : $"Automatic ProjectBeacon workspace context (location only):\nPage: {_contextPageLabel}\nRoute: /{_contextRoute}\n\nUser message:\n{_draft}";
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
-                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, null, _contextTaskId)));
+                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, null, _session.TaskId)));
             if (!sent.Success)
             {
                 _failed = true;

@@ -2092,7 +2092,10 @@
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>已回答</value>
   </data>
-<data name="ChatAnswer" xml:space="preserve">
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>提交前请先填写答案。</value>
+  </data>
+  <data name="ChatAnswer" xml:space="preserve">
     <value>发送回答</value>
   </data>
 <data name="ChatAnswered" xml:space="preserve">

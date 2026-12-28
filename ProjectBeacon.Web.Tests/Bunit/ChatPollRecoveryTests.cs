@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using MudBlazor;
 using Application.Chat;
 using Application.Common;
 using Application.Persistence;
 using Application.Tasks;
 using Domain.Entities.Chat;
+using Domain.Entities.Tasks;
 using ProjectBeacon.Web.Features.Chat;
 
 
@@ -67,6 +69,92 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         Assert.Equal(sessionId.ToString("D"), query["sessionId"].ToString());
         Assert.Equal(task.Id.ToString("D"), query["taskId"].ToString());
+    }
+
+    [Fact]
+    public async Task ChatDock_DoesNotFallbackToFreeSessionWhenTaskContextIsUnavailable()
+    {
+        await SeedSessionAsync("Free project conversation", "free-chat-marker");
+        AuthAsSeededUser();
+        var missingTaskId = Guid.NewGuid();
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/dashboard");
+
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("free-chat-marker", cut.Find(".beacon-chat-quick-preview").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        navigation.NavigateTo($"/task/{missingTaskId:D}");
+
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        cut.WaitForAssertion(
+            () =>
+            {
+                var dock = cut.Find(".beacon-chat-dock");
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, dock.TextContent);
+                Assert.DoesNotContain("Free project conversation", dock.TextContent);
+                Assert.Contains(localizer["ChatTaskContextUnavailable"].Value, dock.TextContent);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick"));
+                Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
+                var create = cut.FindAll(".beacon-chat-dock button").Single(button =>
+                    button.TextContent.Contains(localizer["ChatNew"].Value, StringComparison.Ordinal));
+                Assert.True(create.HasAttribute("disabled"));
+                Assert.NotEmpty(cut.FindAll(".mud-alert"));
+            },
+            TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() => cut.FindAll(".beacon-chat-dock button").Single(button =>
+            button.TextContent.Contains(localizer["ChatOpenFull"].Value, StringComparison.Ordinal))
+            .Click(new MouseEventArgs()));
+        var fullChatUri = navigation.ToAbsoluteUri(navigation.Uri);
+        Assert.Equal("/chat", fullChatUri.AbsolutePath);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(fullChatUri.Query);
+        Assert.Equal(missingTaskId.ToString("D"), query["taskId"].ToString());
+    }
+
+    [Fact]
+    public async Task ChatDock_DropsTaskBoundSessionWhenNavigatingToAnotherTask()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var secondTask = DbContext.Tasks.Single(item => item.Title == "Task Two");
+        await SeedSessionAsync("Task One conversation", "task-one-dock-marker", firstTask.Id);
+        AuthAsSeededUser();
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/dashboard");
+
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick-preview").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        navigation.NavigateTo($"/task/{firstTask.Id:D}");
+        cut.WaitForAssertion(
+            () => Assert.Contains(firstTask.Title, cut.Markup),
+            TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("task-one-dock-marker", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        navigation.NavigateTo($"/task/{secondTask.Id:D}");
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        cut.WaitForAssertion(
+            () =>
+            {
+                var dock = cut.Find(".beacon-chat-dock").TextContent;
+                Assert.DoesNotContain("Task One conversation", dock);
+                Assert.DoesNotContain("task-one-dock-marker", dock);
+                Assert.Contains(localizer["ChatSelectOrCreate"].Value, dock);
+                Assert.Empty(cut.FindAll(".beacon-chat-quick"));
+                Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
+            },
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -163,6 +251,82 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             () => Assert.Contains(task.Title, cut.Markup),
             TimeSpan.FromSeconds(10));
         Assert.Contains("Task Detail", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='chat-task-context']"));
+        Assert.Empty(cut.FindAll("[data-testid='chat-task-binding']"));
+    }
+
+    [Fact]
+    public async Task ChatPage_PollDoesNotSelectAnotherSessionWhenTaskBoundChatCreationFails()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var targetTask = DbContext.Tasks.Single(item => item.Title == "Task Two");
+        await SeedSessionAsync("Other task conversation", "other-task-marker", firstTask.Id);
+        await SeedSessionAsync("Free project conversation", "free-chat-marker");
+        AuthAsSeededUser();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?taskId={targetTask.Id:D}");
+        var cut = Bunit.Render<Chat>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(100)));
+
+        // No ProjectRuntime is seeded in this fixture, so the automatic bound-session
+        // creation fails. Polling must not silently pick a free or another task's chat.
+        await Task.Delay(500, Xunit.TestContext.Current.CancellationToken);
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Empty(cut.FindAll(".beacon-session-item.beacon-session-active"));
+                var pane = cut.Find(".beacon-chat-pane").TextContent;
+                Assert.DoesNotContain("other-task-marker", pane);
+                Assert.DoesNotContain("free-chat-marker", pane);
+                Assert.Contains(targetTask.Title, cut.Markup);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task ChatPage_UpdatesSelectedTaskBoundSessionWhenQueryChangesOnTheSameRoute()
+    {
+        var firstTask = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var project = DbContext.Projects.Single(item => item.Name == "TestProject");
+        var secondTask = Domain.Entities.Tasks.TaskItem.Create("Task Two", project.Id);
+        DbContext.Tasks.Add(secondTask);
+        await DbContext.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+
+        await SeedSessionAsync("Task One conversation", "task-one-marker", firstTask.Id);
+        await SeedSessionAsync("Task Two conversation", "task-two-marker", secondTask.Id);
+        AuthAsSeededUser();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?taskId={firstTask.Id:D}");
+        var cut = Bunit.Render<Chat>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Contains("task-one-marker", cut.Find(".beacon-chat-pane").TextContent);
+                Assert.Contains("Task One conversation",
+                    cut.Find(".beacon-session-item.beacon-session-active").TextContent);
+                Assert.Single(cut.FindAll("[data-testid='chat-task-binding']"));
+                Assert.Empty(cut.FindAll("[data-testid='chat-task-context']"));
+                Assert.Contains(firstTask.Title, cut.Find("[data-testid='chat-task-binding']").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+
+        // This is the same /chat route and component instance; only the query changes.
+        navigation.NavigateTo($"/chat?taskId={secondTask.Id:D}");
+        cut.WaitForAssertion(
+            () =>
+            {
+                var pane = cut.Find(".beacon-chat-pane").TextContent;
+                Assert.Contains("Task Two", pane);
+                Assert.Contains("Task Two conversation",
+                    cut.Find(".beacon-session-item.beacon-session-active").TextContent);
+                Assert.DoesNotContain("task-one-marker", pane);
+                Assert.Contains("task-two-marker", pane);
+            },
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -302,12 +466,12 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             "TestAuth");
     }
 
-    private async Task<Guid> SeedSessionAsync(string title, string? partBody)
+    private async Task<Guid> SeedSessionAsync(string title, string? partBody, Guid? taskId = null)
     {
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
         var userId = DbContext.Users.Single(user => user.Login == "tester").Id;
         var deviceId = DbContext.DaemonDevices.Single(device => device.UserId == userId).Id;
-        var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp");
+        var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp", taskId);
         DbContext.ChatSessions.Add(session);
         if (partBody is not null)
             DbContext.ChatParts.Add(ChatPart.Create(session.Id, project.Id, "assistant", "text", partBody, 0));

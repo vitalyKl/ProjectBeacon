@@ -72,6 +72,31 @@ public sealed class ChatRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void QuestionPart_RendersFreeFormTextareaForAskUser()
+    {
+        var body = """
+            {"id":"ask-user-1","title":"The agent needs your input","description":"Which part should I implement first?","fields":[{"key":"answer","title":"Your answer","placeholder":"Write your answer...","type":"textarea"}]}
+            """;
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        Assert.Contains("beacon-chat-question", cut.Markup);
+        Assert.Contains("The agent needs your input", cut.Markup);
+        Assert.Contains("Which part should I implement first?", cut.Markup);
+        Assert.Contains("Write your answer...", cut.Markup);
+        Assert.Single(cut.FindAll("textarea"));
+    }
+
+    [Fact]
+    public void QuestionPart_RendersIntegerFieldAsNumericInput()
+    {
+        var body = """
+            {"id":"ask-user-integer","title":"Choose a count","fields":[{"key":"count","title":"Count","type":"integer"}]}
+            """;
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        var numericInput = Assert.Single(cut.FindAll("input[inputmode=numeric]"));
+        Assert.Equal("numeric", numericInput.GetAttribute("inputmode"));
+    }
+
+    [Fact]
     public void QuestionPart_Answered_RendersReadOnlyView()
     {
         var body = """

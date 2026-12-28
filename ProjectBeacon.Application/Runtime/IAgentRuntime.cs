@@ -41,7 +41,8 @@ public sealed record AgentHarnessAuthorization(
     Action<string>? RepositoryBaseSynced = null,
     bool AllowAgentGitPublish = false,
     bool AllowProjectMcpServers = false,
-    IReadOnlyList<string>? McpServersWithheldSecrets = null);
+    IReadOnlyList<string>? McpServersWithheldSecrets = null,
+    bool IsInteractiveChat = false);
 
 /// <summary>Daemon-derived identity for the task branch workspace. Never supplied by an agent.</summary>
 public sealed record AgentGitWorkspaceAuthorization(
@@ -62,6 +63,13 @@ public sealed record AgentPromptControls(double? Temperature, string? ReasoningE
     /// It is not an authorization credential and must never influence tool permissions.
     /// </summary>
     public Guid? MetricsCorrelationId { get; init; }
+    /// <summary>Returns the current chat-turn time budget in seconds; null when no chat deadline is active.</summary>
+    public Func<int>? ChatTurnRemainingSecondsProvider { get; init; }
+    /// <summary>
+    /// Directly pauses/resumes the active chat-turn budget while a native interactive form
+    /// waits for a human. Polling remains the fallback for runtimes that do not report this.
+    /// </summary>
+    public Action<bool>? ChatTurnUserWaitStateChanged { get; init; }
     /// <summary>Additional system-level execution context, such as the isolated worktree environment contract.</summary>
     public string? SystemPromptAddition { get; init; }
 }

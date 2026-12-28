@@ -2092,7 +2092,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>Beantwortet</value>
   </data>
-<data name="ChatAnswer" xml:space="preserve">
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>Bitte geben Sie mindestens eine Antwort ein.</value>
+  </data>
+  <data name="ChatAnswer" xml:space="preserve">
     <value>Antwort senden</value>
   </data>
 <data name="ChatAnswered" xml:space="preserve">

@@ -48,6 +48,13 @@ else
 
     <TaskDetailPrelude RenderVersion="@State.RenderVersion" />
 
+    <div class="d-flex justify-end mb-2">
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Chat" Href="@($"/chat?taskId={TaskId:D}")">
+            @L["Chat"]
+        </MudButton>
+    </div>
+
     @if (State.Pipeline is { } pipeline)
     {
         <section class="beacon-task-pipeline-summary" aria-label="@L["Pipeline"]">

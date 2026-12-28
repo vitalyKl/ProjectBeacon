@@ -35,7 +35,8 @@ public sealed record HarnessTokenDto(
     IReadOnlyList<string>? AllowedPaths = null,
     string? ProfileKey = null,
     string ApplyPolicy = "Review",
-    IReadOnlyList<string>? McpServersWithheldSecrets = null);
+    IReadOnlyList<string>? McpServersWithheldSecrets = null,
+    Guid? TaskId = null);
 
 public sealed class IssueHarnessTokenHandler(
     IBeaconDbFactory dbFactory,
@@ -105,6 +106,7 @@ public sealed class IssueHarnessTokenHandler(
         IReadOnlyList<string>? allowedPaths = null;
         string? profileKey = null;
         var applyPolicy = "Review";
+        Guid? chatTaskId = null;
         if (work.Kind == WorkstationCommandKind.ChatPrompt)
         {
             if (!WorkstationCommandPayloads.TryReadChatPrompt(work.PayloadJson, out var chatPayload))
@@ -116,9 +118,17 @@ public sealed class IssueHarnessTokenHandler(
                     && s.DeviceId == deviceId
                     && s.ArchivedAt == null
                     && s.Status == ChatSessionStatus.Streaming
-                    && s.ExternalSessionId == chatPayload.ExternalSessionId, ct);
+                    && s.ExternalSessionId == chatPayload.ExternalSessionId
+                    && s.TaskId == chatPayload.TaskId, ct);
             if (chat is null)
-                return Result.Failure<HarnessTokenDto>("The chat command does not match an active database session.", ErrorKind.Forbidden);
+                return Result.Failure<HarnessTokenDto>("The chat command does not match an active database session and its persisted task binding.", ErrorKind.Forbidden);
+            if (chat.TaskId is { } boundTaskId)
+            {
+                if (!await db.Tasks.IgnoreQueryFilters()
+                    .AnyAsync(task => task.Id == boundTaskId && task.ProjectId == projectId, ct))
+                    return Result.Failure<HarnessTokenDto>("The task bound to this chat is no longer available.", ErrorKind.Forbidden);
+                chatTaskId = boundTaskId;
+            }
         }
         else if (work.Kind == WorkstationCommandKind.RunPipelineSession)
         {
@@ -391,7 +401,7 @@ public sealed class IssueHarnessTokenHandler(
 
         return Result.Ok(new HarnessTokenDto(
             rawToken, projectId, work.Id, command.Generation, leaseExpiresAt,
-            allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy, mcpServersWithheldSecrets));
+            allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy, mcpServersWithheldSecrets, chatTaskId));
     }
 
 

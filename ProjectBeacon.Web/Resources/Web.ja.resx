@@ -2092,7 +2092,10 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="ChatQuestionAnswered" xml:space="preserve">
     <value>回答済み</value>
   </data>
-<data name="ChatAnswer" xml:space="preserve">
+<data name="ChatAnswerRequired" xml:space="preserve">
+    <value>送信する前に回答を入力してください。</value>
+  </data>
+  <data name="ChatAnswer" xml:space="preserve">
     <value>回答を送信</value>
   </data>
 <data name="ChatAnswered" xml:space="preserve">

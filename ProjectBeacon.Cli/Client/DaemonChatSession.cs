@@ -267,13 +267,34 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var normalizedEffort = string.IsNullOrWhiteSpace(effort) || string.Equals(effort, "default", StringComparison.OrdinalIgnoreCase)
             ? null
             : effort;
-        var controls = normalizedEffort is null && configuredContextLimit is not > 0 && harnessAuthorization is null
-            ? null
-            : new AgentPromptControls(null, normalizedEffort, null)
+        var turnBudget = new ChatTurnTimeBudget(_timing.ChatMaxDuration, _timing.TimeProvider);
+        var waitStateSync = new object();
+        var runtimeReportedWaitState = false;
+        void ReportRuntimeWaitState(bool waiting)
+        {
+            lock (waitStateSync)
             {
-                ContextLimit = configuredContextLimit,
-                HarnessAuthorization = harnessAuthorization
-            };
+                runtimeReportedWaitState = true;
+                turnBudget.SetPaused(waiting);
+            }
+        }
+        void ReportPolledWaitState(bool waiting)
+        {
+            lock (waitStateSync)
+            {
+                // Native/MAF report exact form registration and settlement. Once that
+                // source is active, polling must not override its precise transitions.
+                if (!runtimeReportedWaitState)
+                    turnBudget.SetPaused(waiting);
+            }
+        }
+        var controls = new AgentPromptControls(null, normalizedEffort, null)
+        {
+            ContextLimit = configuredContextLimit,
+            HarnessAuthorization = harnessAuthorization,
+            ChatTurnRemainingSecondsProvider = turnBudget.GetRemainingSeconds,
+            ChatTurnUserWaitStateChanged = ReportRuntimeWaitState
+        };
         var normalizedAgentMode = agentMode?.Trim().ToLowerInvariant();
         if (normalizedAgentMode is "build" or "plan")
         {
@@ -288,14 +309,18 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var publishedSnapshots = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenForms = new HashSet<string>(StringComparer.Ordinal);
         var maxQuiet = Math.Max(1, (int)Math.Ceiling(_timing.ChatIdleTimeout / _timing.ChatPollInterval));
-        var maxIterations = Math.Max(1, (int)Math.Ceiling(_timing.ChatMaxDuration / _timing.ChatPollInterval));
         var quiet = 0;
         var assistantParts = 0;
+        var pendingUserInput = false;
+        var awaitingFormContinuation = false;
+        var assistantPartsAtFormResolution = 0;
         var idle = false;
         AgentTurnStatus? lastTurn = null;
         try
         {
-            for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
+            // The same active-time budget supplied to Native/MAF is the daemon's hard stop.
+            // Poll duration and tool/API work count as active time; pending human forms pause it.
+            while (!ct.IsCancellationRequested && turnBudget.HasRemaining)
             {
                 var parts = await CollectPartsAsync(runtime, externalId, ct);
                 var added = 0;
@@ -344,10 +369,24 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 // Surface model questions: v2 forms live outside the message list, so poll them
                 // while the turn runs instead of waiting for the durable parts.
                 var waitingForUser = await SurfacePendingFormsAsync(capabilities, externalId, chatId, projectId, seenForms, ct);
+                ReportPolledWaitState(waitingForUser);
+                if (waitingForUser)
+                {
+                    pendingUserInput = true;
+                    awaitingFormContinuation = false;
+                }
+                else if (pendingUserInput)
+                {
+                    // The form was answered or cancelled. A previously observed Ended=true
+                    // may still describe the provider's pre-answer tool-call response; wait
+                    // until the runtime resumes or emits a new assistant part before accepting
+                    // another terminal status.
+                    pendingUserInput = false;
+                    awaitingFormContinuation = true;
+                    assistantPartsAtFormResolution = assistantParts;
+                }
                 if (harnessAuthorization is { } chatAuthorization)
                     await ReportPromptProgressAsync(chatAuthorization, waitingForUser, ct);
-                if (waitingForUser)
-                    i--; // Human wait is not part of the normal chat turn duration.
                 quiet = waitingForUser || added > 0 ? 0 : quiet + 1;
                 // The turn ends only when the last assistant message finishes without pending tool calls;
                 // a tool-calls finish means the agent keeps working, so quiet polls are not idle.
@@ -355,13 +394,18 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 lastTurn = turn;
                 // Fresh means a new assistant message appeared after the baseline.
                 var fresh = turn is not null && turn.MessageId is not null && turn.MessageId != baselineMessageId;
-                // A pending form suspends the duration-based idle cutoff, but it must not
-                // suppress a terminal assistant turn. Some runtimes mark an ask-user tool
-                // request as ended while keeping the form pending for the UI to answer; return
-                // control to the caller so the user can submit that answer.
-                if (turn is { Ended: true } && fresh)
+                if (awaitingFormContinuation
+                    && (turn is { Ended: false } || assistantParts > assistantPartsAtFormResolution))
+                    awaitingFormContinuation = false;
+
+                // A pending form is still an active tool continuation. Some runtimes report
+                // the provider's tool-call response as ended while the human answer is pending.
+                // After a reply, wait for evidence that the tool continuation resumed before
+                // accepting a possibly stale Ended=true from the pre-answer provider response.
+                if (turn is { Ended: true } && fresh && !waitingForUser && !awaitingFormContinuation)
                     idle = true;
-                else if (!waitingForUser && turn is null && quiet >= maxQuiet && assistantParts > 0)
+                else if (!waitingForUser && !awaitingFormContinuation
+                    && turn is null && quiet >= maxQuiet && assistantParts > 0)
                     // The quiet path must not end a turn before the first assistant part: a slow
                     // first token (model swap, context compaction) can outlast ChatIdleTimeout.
                     idle = true;
@@ -483,6 +527,9 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 {
                     id = form.Id,
                     title = form.Title,
+                    description = form.Id.StartsWith("ask-user:", StringComparison.Ordinal)
+                        ? form.Metadata
+                        : null,
                     metadata = form.Metadata,
                     fields = JsonNode.Parse(form.FieldsJson)
                 });

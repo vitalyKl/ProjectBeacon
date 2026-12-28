@@ -332,6 +332,15 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                         "A Pipeline agent command is still running on the workstation. Wait for its stop acknowledgement or command recovery before deleting the task.",
                         ErrorKind.Conflict);
 
+                if (await db.ChatSessions.AnyAsync(
+                    chat => chat.ProjectId == task.ProjectId
+                        && chat.TaskId == task.Id
+                        && chat.Status == ChatSessionStatus.Streaming,
+                    token))
+                    return Result.Failure<bool>(
+                        "An interactive chat bound to this task is still running. Wait for it to finish or abort it before deleting the task.",
+                        ErrorKind.Conflict);
+
                 // Deleting a dependency target also removes dependency rows from other tasks.
                 // Those referencing tasks may be inside a frozen Candidate even when the
                 // deleted task itself is not assigned to a release milestone.

@@ -47,7 +47,7 @@ else
     <div class="beacon-chat-page">
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-sessions">
             <MudText Typo="Typo.caption" Class="beacon-chat-project">@_project.Name</MudText>
-            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="NewChat" Disabled="_busy" Class="beacon-new-chat">@L["NewChat"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="NewChat" Disabled="@(_busy || IsTaskContextUnavailable)" Class="beacon-new-chat">@L["NewChat"]</MudButton>
             @if (_sessions.Count == 0)
             {
                 <MudDivider/>
@@ -90,7 +90,7 @@ else
             </select>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                        StartIcon="@Icons.Material.Filled.Add" Class="beacon-chat-mobile-new"
-                       OnClick="NewChat" Disabled="_busy">
+                       OnClick="NewChat" Disabled="@(_busy || IsTaskContextUnavailable)">
                 @L["NewChat"]
             </MudButton>
             @if (_selected is not null)
@@ -109,10 +109,21 @@ else
             }
         </div>
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-pane">
-            @if (_contextTaskId is not null && _contextTaskTitle is not null)
+            @if (_selected?.TaskId is { } boundTaskId)
             {
-                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
-                    @L["TaskDetail"]: @_contextTaskTitle
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2"
+                          data-testid="chat-task-binding">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudText Typo="Typo.body2">@L["ChatContextTask"]: @BoundTaskLabel(boundTaskId)</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Href="@($"/task/{boundTaskId:D}")">@L["TaskDetail"]</MudButton>
+                    </MudStack>
+                </MudAlert>
+            }
+            else if (_contextTaskId is not null && _contextTaskTitle is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2"
+                          data-testid="chat-task-context">
+                    @L["Context"]: @L["TaskDetail"] · @_contextTaskTitle
                 </MudAlert>
             }
             else if (_taskContextErrorMessage is not null)
@@ -196,6 +207,8 @@ else
     [SupplyParameterFromQuery(Name = "taskId")]
     public Guid? RequestedTaskId { get; set; }
 
+    private bool IsTaskContextUnavailable => RequestedTaskId.HasValue && _contextTaskId is null;
+
     private Guid _userId;
     private string? _block;
     private ProjectDto? _project;
@@ -221,12 +234,18 @@ else
     private readonly UiBackgroundFailureTracker _proxyStatusFailures = new();
     private CancellationTokenSource? _poll;
 
+    private ProjectBeacon.Application.Authorization.ActorContext _actorContext;
+    private Guid? _lastAppliedSessionId;
+    private Guid? _lastAppliedTaskId;
+    private bool _hasAppliedQueryParameters;
+    private int _queryParametersGeneration;
+
     protected override async Task OnInitializedAsync()
     {
-        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
-        if (actor.UserId is not null)
-            _userId = actor.UserId.Value;
-        var current = await CurrentProject.HandleAsync(actor);
+        _actorContext = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        if (_actorContext.UserId is not null)
+            _userId = _actorContext.UserId.Value;
+        var current = await CurrentProject.HandleAsync(_actorContext);
         if (!current.Success)
         {
             _projectLoadErrorMessage = Notifications.FormatFailure(current, L["Projects"].Value, L["Load"].Value);
@@ -235,8 +254,6 @@ else
         _project = current.Value;
         if (_project is null)
             return;
-
-        await LoadTaskContextAsync(actor);
 
         var registry = await GetRegistry.HandleAsync(new GetModelRegistryCommand(_userId));
         if (registry.Success)
@@ -255,27 +272,94 @@ else
         else
             Notifications.Warning(Notifications.FormatFailure(registry, L["Agents"].Value, L["Load"].Value));
         await LoadProxyStatus();
-        await ReloadSessions();
-        var requested = RequestedSessionId is { } requestedSessionId
-            ? _sessions.FirstOrDefault(session => session.Id == requestedSessionId)
-            : null;
-        if (requested is not null)
-            await Select(requested);
-        else if (_sessions.Count > 0)
-            await Select(_sessions[0]);
+        await ApplyRequestedQueryParametersAsync();
         _ = PollAsync();
     }
 
-    private async Task LoadTaskContextAsync(ProjectBeacon.Application.Authorization.ActorContext actor)
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_project is null)
+            return;
+        await ApplyRequestedQueryParametersAsync();
+    }
+
+    private async Task ApplyRequestedQueryParametersAsync()
+    {
+        var requestedSessionId = RequestedSessionId;
+        var requestedTaskId = RequestedTaskId;
+        if (_hasAppliedQueryParameters
+            && requestedSessionId == _lastAppliedSessionId
+            && requestedTaskId == _lastAppliedTaskId)
+            return;
+
+        var generation = ++_queryParametersGeneration;
+        _hasAppliedQueryParameters = false;
+        _selected = null;
+        _parts = [];
+        await LoadTaskContextAsync(_actorContext, requestedTaskId);
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+
+        await ReloadSessions();
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+
+        var requested = requestedSessionId is { } sessionId
+            ? _sessions.FirstOrDefault(session => session.Id == sessionId)
+            : null;
+        if (requestedTaskId.HasValue && _contextTaskId is null)
+        {
+            // Do not silently fall back to an unbound project chat when task access failed.
+            _selected = null;
+            _parts = [];
+        }
+        else if (requested is not null)
+        {
+            // An explicit session link wins over the page context. Keeping a free session
+            // free is intentional; task binding is created only by the explicit NewChat flow.
+            await Select(requested);
+        }
+        else if (_contextTaskId is { } contextTaskId)
+        {
+            var boundSession = _sessions.FirstOrDefault(session => session.TaskId == contextTaskId);
+            if (boundSession is not null)
+                await Select(boundSession);
+            else
+                await NewChatForQueryAsync(generation);
+        }
+        else if (_sessions.Count > 0)
+        {
+            await Select(_sessions[0]);
+        }
+
+        if (!IsCurrentQuery(generation, requestedSessionId, requestedTaskId))
+            return;
+        _lastAppliedSessionId = requestedSessionId;
+        _lastAppliedTaskId = requestedTaskId;
+        _hasAppliedQueryParameters = true;
+    }
+
+    private bool IsCurrentQuery(int generation, Guid? sessionId, Guid? taskId)
+        => generation == _queryParametersGeneration
+            && sessionId == RequestedSessionId
+            && taskId == RequestedTaskId;
+
+    private async Task LoadTaskContextAsync(
+        ProjectBeacon.Application.Authorization.ActorContext actor,
+        Guid? requestedTaskId)
     {
         _contextTaskId = null;
         _contextTaskTitle = null;
         _taskContextErrorMessage = null;
-        if (RequestedTaskId is not { } requestedTaskId)
+        if (requestedTaskId is not { } taskId)
             return;
 
         var task = await GetTask.HandleAsync(
-            new GetTaskCommand(new GetTaskRequest(requestedTaskId, _project!.Id), actor));
+            new GetTaskCommand(new GetTaskRequest(taskId, _project!.Id), actor));
+        // A query change may supersede this request while GetTask is in flight. Do not let
+        // the older response replace the context for the newer URL.
+        if (RequestedTaskId != requestedTaskId)
+            return;
         if (!task.Success || task.Value is null || task.Value.ProjectId != _project.Id)
         {
             _taskContextErrorMessage = L["ChatTaskContextUnavailable"].Value;
@@ -338,15 +422,32 @@ else
             await Select(session);
     }
 
-    private async Task NewChat()
+    private Task NewChat() => NewChatForQueryAsync(expectedQueryGeneration: null);
+
+    private async Task NewChatForQueryAsync(int? expectedQueryGeneration)
     {
+        if (_busy || IsTaskContextUnavailable
+            || (expectedQueryGeneration is { } expected && expected != _queryParametersGeneration))
+            return;
+
+        var taskId = _contextTaskId;
+        var taskTitle = _contextTaskTitle;
         _busy = true;
         try
         {
-            var title = _contextTaskTitle is { Length: > 0 } taskTitle
+            var title = taskTitle is { Length: > 0 }
                 ? $"{L["Chat"].Value} · {taskTitle}"
                 : L["Chat"].Value;
-            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title)));
+            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(
+                new CreateChatSessionRequest(_userId, title, taskId)));
+            if (expectedQueryGeneration is { } generation && generation != _queryParametersGeneration)
+            {
+                // The user navigated to a different task while session creation was in flight.
+                // Keep the new session in history, but never select it under the newer URL.
+                if (created.Success)
+                    await ReloadSessions();
+                return;
+            }
             if (!created.Success)
             {
                 _block = created.Error switch
@@ -362,6 +463,9 @@ else
             }
             _block = null;
             await ReloadSessions();
+            if (expectedQueryGeneration is { } currentGeneration
+                && currentGeneration != _queryParametersGeneration)
+                return;
             await Select(created.Value!);
         }
         finally
@@ -408,7 +512,7 @@ else
         try
         {
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
-                new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort, _contextTaskId)));
+                new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort, _selected.TaskId)));
             if (!sent.Success)
             {
                 _failed = true;
@@ -463,7 +567,15 @@ else
                 if (_sessionsLoadErrorMessage is not null)
                     await ReloadSessions();
 
-                if (_selected is null && _sessions.FirstOrDefault() is { } firstSession)
+                // Do not let the recovery poll auto-select an arbitrary project chat
+                // while a new task/session query is still being resolved, or after a task
+                // context failed verification.
+                if (_hasAppliedQueryParameters
+                    && RequestedTaskId is null
+                    && RequestedSessionId is null
+                    && !IsTaskContextUnavailable
+                    && _selected is null
+                    && _sessions.FirstOrDefault() is { } firstSession)
                     await Select(firstSession);
 
                 if (_proxyStatusErrorMessage is not null)
@@ -547,6 +659,11 @@ else
             _poll.Token,
             onIdleAsync: () => InvokeAsync(StateHasChanged));
     }
+
+    private string BoundTaskLabel(Guid taskId) =>
+        _contextTaskId == taskId && !string.IsNullOrWhiteSpace(_contextTaskTitle)
+            ? _contextTaskTitle!
+            : taskId.ToString("N")[..8];
 
     private string? LastKind => _parts.LastOrDefault()?.Kind;
 

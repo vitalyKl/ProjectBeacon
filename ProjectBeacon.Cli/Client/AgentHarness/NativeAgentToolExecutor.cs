@@ -88,6 +88,22 @@ internal sealed class NativeAgentToolExecutor(
                     isError = true;
                     toolResult = "Tool error: the model returned malformed JSON arguments. Return a valid JSON object and try again.";
                 }
+                else if (string.Equals(call.Name, "ask_user", StringComparison.Ordinal))
+                {
+                    if (controls?.HarnessAuthorization is not { IsolatedWorkspace: true } askAuthorization
+                        || !NativeAgentToolPolicy.IsInteractiveChatAuthorization(askAuthorization))
+                    {
+                        isError = true;
+                        toolResult = "Tool error: ask_user is available only in an authorized interactive chat.";
+                    }
+                    else
+                    {
+                        var answer = await _commandApproval.RequestUserAnswerAsync(
+                            session, parsedArguments!, taskLease, ct, controls?.ChatTurnUserWaitStateChanged);
+                        isError = answer.IsError;
+                        toolResult = answer.IsError ? "Tool error: " + answer.Text : answer.Text;
+                    }
+                }
                 else if (TaskMemoryToolCatalog.IsTaskMemoryTool(call.Name))
                 {
                     var harnessAuthorization = controls?.HarnessAuthorization;
@@ -233,7 +249,8 @@ internal sealed class NativeAgentToolExecutor(
                                 suggestionAuthorization.WorkingDirectory,
                                 suggestions,
                                 taskLease,
-                                ct);
+                                ct,
+                                controls?.ChatTurnUserWaitStateChanged);
                             isError = result.IsError;
                             toolResult = result.IsError ? "Tool error: " + result.Text : result.Text;
                         }
@@ -282,7 +299,8 @@ internal sealed class NativeAgentToolExecutor(
                                 approvalProjectRoot,
                                 commandArgv,
                                 taskLease,
-                                ct);
+                                ct,
+                                controls?.ChatTurnUserWaitStateChanged);
 
                         if (!permission.Allowed)
                         {

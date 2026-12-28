@@ -21,7 +21,7 @@ internal static partial class McpApiTools
         new(McpToolNames.TaskReadAttachment, "Read a small task attachment as untrusted model input. Text is returned in a structured untrusted-data envelope; verified PNG/JPEG/GIF/WebP images are returned as image content. Default limit 256 KiB, hard maximum 1 MiB. PDF and other binary formats are not returned.",
             () => Props(("attachmentId", "string", true), ("taskId", "string", false),
                 ("projectId", "string", false), ("maxBytes", "integer", false)), TaskReadAttachment),
-        new(McpToolNames.CreateTask, "Create a task in the current project. The new task becomes the active task context for this chat, so task_pipeline_status and pipeline_start can be called next without a task ID. priority: Low, Medium, High, Critical. type: Feature, Bug, Improvement, Task. labelId and milestoneId must be existing project ids. path is an optional repository-relative file path used to auto-match a label when labelId is absent.",
+        new(McpToolNames.CreateTask, "Create a task in the current project. The new task becomes the active task context for this chat, so task_pipeline_status can be called next without a task ID. Pipeline lifecycle actions remain in the task page or their separately authorized workflow. priority: Low, Medium, High, Critical. type: Feature, Bug, Improvement, Task. labelId and milestoneId must be existing project ids. path is an optional repository-relative file path used to auto-match a label when labelId is absent.",
             () => Props(("title", "string", true), ("description", "string", false), ("priority", "string", false),
                 ("type", "string", false), ("labelId", "string", false), ("milestoneId", "string", false),
                 ("path", "string", false), ("projectId", "string", false)), TaskCreate),
@@ -239,8 +239,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskUpdate(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var body = new JsonObject { ["taskId"] = taskId.ToString("D") };
         Put(body, "title", Text(args, "title"));
         var description = Text(args, "description");
@@ -261,8 +261,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskStatus(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var status = Text(args, "status");
         if (string.IsNullOrWhiteSpace(status))
             return new McpToolText(true, "missing 'status'");
@@ -274,8 +274,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskSubStage(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var subStage = Text(args, "subStage");
         if (string.IsNullOrWhiteSpace(subStage))
             return new McpToolText(true, "missing 'subStage'");
@@ -310,8 +310,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskDependencies(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         if (!TryGuidList(args, "dependentTaskIds", out var ids, out var error))
             return new McpToolText(true, error);
         var body = new JsonObject
@@ -326,8 +326,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> TaskReviewNotes(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var notes = Text(args, "reviewNotes");
         if (string.IsNullOrWhiteSpace(notes))
             return new McpToolText(true, "missing 'reviewNotes'");
@@ -341,15 +341,15 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> StepsList(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         return await SendAsync(api, HttpMethod.Get, $"v1/tasks/{taskId:D}/steps", null, ct);
     }
 
     private static async Task<McpToolText> StepAdd(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        if (!TryGuid(args, "taskId", out var taskId))
-            return new McpToolText(true, "missing or invalid 'taskId'");
+        if (!TryTask(env, args, out var taskId, out var taskError))
+            return new McpToolText(true, taskError);
         var title = Text(args, "title");
         if (string.IsNullOrWhiteSpace(title))
             return new McpToolText(true, "missing 'title'");
@@ -435,17 +435,14 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> Finish(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
-        var taskId = Text(args, "taskId");
-        if (string.IsNullOrWhiteSpace(taskId))
-            taskId = env.Get("BEACON_TASK_ID");
-        if (string.IsNullOrWhiteSpace(taskId))
-            return new McpToolText(true, "missing 'taskId' (or set BEACON_TASK_ID)");
+        if (!TryTask(env, args, out var taskId, out var error))
+            return new McpToolText(true, error);
         var result = Text(args, "result");
         if (string.IsNullOrWhiteSpace(result))
             return new McpToolText(true, "missing 'result'");
         var body = new JsonObject
         {
-            ["taskId"] = taskId,
+            ["taskId"] = taskId.ToString("D"),
             ["result"] = result
         };
         Put(body, "output", Text(args, "output"));
