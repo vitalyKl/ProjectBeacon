@@ -170,9 +170,10 @@ public sealed class MafChatClientTests
 
             turnCancellation.Cancel();
 
-            await provider.CancellationObserved.WaitAsync(
-                TimeSpan.FromSeconds(5),
-                TestContext.Current.CancellationToken);
+            Assert.True(client.TurnCancellationRequested,
+                "The runtime turn token was not bridged to the MAF client lifetime.");
+            Assert.True(provider.CancellationObserved.IsCompleted,
+                "The active provider request did not observe cancellation synchronously.");
         }
         finally
         {
