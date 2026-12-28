@@ -26,13 +26,13 @@ internal static class ChatSessionInteractionLock
         if (sessionId == Guid.Empty)
             throw new ArgumentException("A chat session id is required.", nameof(sessionId));
 
-        if (!string.Equals(
-                dbFactory.CreateDbContext().Database.ProviderName,
-                NpgsqlProvider,
-                StringComparison.Ordinal))
-            return await AcquireLocalAsync(sessionId, ct);
-
         var lockDb = dbFactory.CreateDbContext();
+        if (!string.Equals(lockDb.Database.ProviderName, NpgsqlProvider, StringComparison.Ordinal))
+        {
+            await lockDb.DisposeAsync();
+            return await AcquireLocalAsync(sessionId, ct);
+        }
+
         IDbContextTransaction? transaction = null;
         try
         {
