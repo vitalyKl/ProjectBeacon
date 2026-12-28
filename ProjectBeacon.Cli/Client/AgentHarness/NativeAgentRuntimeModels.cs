@@ -42,6 +42,7 @@ internal sealed class NativeAgentSessionState
     public AgentTurnStatus? TurnStatus { get; set; }
     public List<NativeToolJournalEntry> ToolJournal { get; set; } = [];
     public CancellationTokenSource? ActiveTurn { get; set; }
+    public MafChatClient? ActiveChatClient { get; set; }
     public Task? ActiveTask { get; set; }
 
     // Transient runtime telemetry (context compaction, overflow recovery) for the control-plane
