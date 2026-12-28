@@ -443,6 +443,19 @@ public sealed class ChatHandlerTests : IDisposable
                 JsonSerializer.Serialize(new { choice = "a" }))), ct);
         Assert.False(again.Success);
         Assert.Equal("Question already answered.", again.Error);
+
+        var aborted = await new AbortChatHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal())
+            .HandleAsync(new AbortChatCommand(new AbortChatRequest(sessionId, userId)), ct);
+        Assert.True(aborted.Success, aborted.Error);
+
+        var queuedKinds = await check.WorkstationCommands
+            .Where(item => item.ProjectId == projectId)
+            .OrderBy(item => item.CreatedAt)
+            .Select(item => item.Kind)
+            .ToListAsync(ct);
+        Assert.Equal(
+            new[] { WorkstationCommandKind.ChatReplyForm, WorkstationCommandKind.ChatAbort },
+            queuedKinds);
     }
 
     [Fact]
