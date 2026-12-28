@@ -61,8 +61,20 @@ public static class EndpointExtensions
                 if (string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') || returnUrl.StartsWith("//") || returnUrl.Contains('\\'))
                     returnUrl = "/dashboard";
 
-                var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
-                    db, result.Value!.UserId, result.Value!.IsAdmin);
+                // Login is platform-global: no tenant is bound yet, so RLS would mask every
+                // membership row and the cookie would ship without project/org claims.
+                // Resolve the initial tenant unscoped, like LoginHandler resolves the account.
+                // The request connection may already be open with fail-closed GUCs (the
+                // interceptor only re-applies them on open), so re-apply the unscoped
+                // session config on it before querying.
+                Guid? projectId;
+                Guid? orgId;
+                using (TenantScope.EnterUnscoped())
+                {
+                    TenantRlsSession.Apply(db, null, null, unscoped: true);
+                    (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+                        db, result.Value!.UserId, result.Value!.IsAdmin);
+                }
 
                 var claims = new List<Claim>
                 {

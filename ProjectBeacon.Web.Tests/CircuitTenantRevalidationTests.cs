@@ -377,6 +377,23 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     }
 
     [Fact]
+    public async Task CircuitOpenWithRevokedMembershipClaim_SignsOutBeforeShellBinds()
+    {
+        // Mirrors P1.5 S3b: a fresh circuit opens before MainLayout binds the tenant, so
+        // the scoped context is empty while the handshake claims still assert the revoked
+        // project. The claim fallback must keep the open-time flip working.
+        var (_, user, project) = await SeedUserInProjectAsync();
+        _db.ProjectMembers.RemoveRange(_db.ProjectMembers.Where(m => m.UserId == user.Id));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var circuit = OpenScope(null, null);
+        var ok = await CircuitTenantRevalidation.RevalidateAsync(
+            circuit.Scope, Principal(user.Id, isAdmin: false, projectId: project.Id), null, TestContext.Current.CancellationToken);
+
+        Assert.False(ok);
+    }
+
+    [Fact]
     public async Task DbFailure_KeepsSession_FailClosedScopeUnchanged()
     {
         var (org, user, project) = await SeedUserInProjectAsync();

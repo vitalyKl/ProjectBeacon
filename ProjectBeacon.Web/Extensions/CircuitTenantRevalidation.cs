@@ -43,6 +43,23 @@ public static class CircuitTenantRevalidation
         if (currentOrgId == Guid.Empty)
             currentOrgId = null;
 
+        // A circuit opens before the shell binds the tenant (MainLayout.BindShell), so the
+        // scoped context is empty at OnConnectionUpAsync even when the handshake claims
+        // assert a tenant. Fall back to the principal's claims so a membership revoked
+        // between login and circuit open still signs out instead of passing through the
+        // never-had-a-tenant branch below.
+        if (!tenant.Unscoped)
+        {
+            if (currentProjectId is null
+                && Guid.TryParse(user?.FindFirst("project_id")?.Value, out var claimedProjectId)
+                && claimedProjectId != Guid.Empty)
+                currentProjectId = claimedProjectId;
+            if (currentOrgId is null
+                && Guid.TryParse(user?.FindFirst("org_id")?.Value, out var claimedOrgId)
+                && claimedOrgId != Guid.Empty)
+                currentOrgId = claimedOrgId;
+        }
+
         try
         {
             // Revalidate disable state and SessionVersion as well as membership. The shared

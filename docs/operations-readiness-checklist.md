@@ -68,6 +68,18 @@ audit item B1). Each handler now wraps its whole unit in
 regression test `ExecutionStrategyPostgresTests.RemoveProjectMember_TransactionPath_Succeeds_UnderRetryOptions`
 pins the revoke path against real Postgres.
 
+Defect found and fixed by the same P1.5 re-run (second part): cookie-login issued the auth
+cookie without project/org claims. The login-time tenant lookup ran on a request connection
+that was already open with fail-closed RLS GUCs (the connection interceptor only re-applies
+them on open), so RLS masked every membership row. Circuit revalidation could then not
+distinguish a revoked user from a tenant-less onboarding user at circuit open — the shell
+binds the scoped tenant later — and the open-time sign-out flip never fired: a revoked
+user's fresh /board load rendered instead of redirecting to /login (S3b). cookie-login now
+re-applies the unscoped RLS session before the lookup, and CircuitTenantRevalidation falls
+back to the principal's project_id/org_id claims while the scoped tenant is unbound, so an
+open-time revalidation still signs out a circuit whose claimed membership no longer exists.
+P1.5 is green 4/4 again.
+
 Provisioning note: an organization needs an active operator entitlement grant
 containing the `core` feature to create projects (`EvaluateAsync` reports
 `entitlement_missing` otherwise). The drill seeds the grant via SQL as a simulation
