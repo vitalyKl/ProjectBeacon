@@ -826,10 +826,10 @@ public sealed partial class DeviceHandlerTests
         Assert.True(issued.Success, issued.Error);
         Assert.Equal(task.Id, issued.Value!.TaskId);
 
-        var mismatched = await handler.HandleAsync(
+        var mismatchedResult = await handler.HandleAsync(
             new IssueHarnessTokenCommand(mismatchedCommandId, 1, actor), TestContext.Current.CancellationToken);
-        Assert.False(mismatched.Success);
-        Assert.Equal(ErrorKind.Forbidden, mismatched.Kind);
+        Assert.False(mismatchedResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, mismatchedResult.Kind);
 
         // Hard-delete the task to model a stale persisted chat binding. A new command
         // cannot receive task capabilities even though the chat still retains its TaskId.
@@ -839,10 +839,10 @@ public sealed partial class DeviceHandlerTests
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var deleted = await handler.HandleAsync(
+        var deletedResult = await handler.HandleAsync(
             new IssueHarnessTokenCommand(deletedTaskCommandId, 1, actor), TestContext.Current.CancellationToken);
-        Assert.False(deleted.Success);
-        Assert.Equal(ErrorKind.Forbidden, deleted.Kind);
+        Assert.False(deletedResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, deletedResult.Kind);
     }
 
     [Fact]
