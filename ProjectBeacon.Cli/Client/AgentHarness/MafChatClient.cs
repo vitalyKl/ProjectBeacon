@@ -33,8 +33,8 @@ internal sealed class MafChatClient : IChatClient
     private readonly HarnessTokenEstimator _tokenEstimator;
     private readonly Action<string>? _diagnosticLog;
     private readonly Func<int?>? _chatTurnRemainingSecondsProvider;
+    private readonly CancellationToken _turnCancellationToken;
     private readonly CancellationTokenSource _turnCancellationSource = new();
-    private readonly CancellationTokenRegistration _turnCancellationRegistration;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
@@ -67,23 +67,10 @@ internal sealed class MafChatClient : IChatClient
         _tokenEstimator = tokenEstimator ?? new HarnessTokenEstimator();
         _diagnosticLog = diagnosticLog;
         _chatTurnRemainingSecondsProvider = chatTurnRemainingSecondsProvider;
-        // Bridge the runtime turn token for the full lifetime of this chat client, not only
-        // while an individual async iterator is executing. MAF may stop enumerating a response
-        // without forwarding the runtime token to IChatClient.
-        _turnCancellationRegistration = turnCancellationToken.Register(
-            static state =>
-            {
-                var source = (CancellationTokenSource)state!;
-                try
-                {
-                    source.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Client disposal may race turn cancellation.
-                }
-            },
-            _turnCancellationSource);
+        // Link the runtime turn token directly into every provider request. MAF may stop
+        // enumerating an IChatClient response without forwarding that token to the provider.
+        // A direct link avoids a callback hop and remains effective if the iterator starts later.
+        _turnCancellationToken = turnCancellationToken;
     }
 
     internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
@@ -228,10 +215,12 @@ internal sealed class MafChatClient : IChatClient
                 SingleReader = true,
                 SingleWriter = true
             });
-        // Each provider request observes both consumer disposal and the client-lifetime
-        // runtime cancellation bridge.
+        // Each provider request observes consumer disposal, the owning runtime turn,
+        // and client disposal. The runtime token is linked directly rather than bridged via
+        // a cancellation registration so provider cancellation cannot be lost in a callback.
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
+            _turnCancellationToken,
             _turnCancellationSource.Token);
 
         var initialRequest = request;
@@ -519,8 +508,7 @@ internal sealed class MafChatClient : IChatClient
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        // Stop any provider request still owned by this client before releasing the bridge.
-        _turnCancellationRegistration.Dispose();
+        // Stop any provider request still owned by this client.
         try
         {
             _turnCancellationSource.Cancel();
