@@ -155,7 +155,12 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         Assert.Single(cut.FindComponents<RenameChatSessionDialog>());
 
         gate.Release();
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
+        // Gated saves hold pool threads: under thread-pool starvation the sync wait timed out
+        // before the dispatcher ran a single check (CI: Check count 0). The async overload with
+        // a generous timeout is bUnit's recommended remedy for this failure mode.
+        await cut.WaitForAssertionAsync(
+            () => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()),
+            TimeSpan.FromSeconds(15));
         var dialogResult = await reference.Result;
         Assert.False(dialogResult!.Canceled);
     }
@@ -179,7 +184,12 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         Assert.Single(cut.FindComponents<RenameChatSessionDialog>()); // the guard kept it open
 
         gate.Release();
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
+        // Gated saves hold pool threads: under thread-pool starvation the sync wait timed out
+        // before the dispatcher ran a single check (CI: Check count 0). The async overload with
+        // a generous timeout is bUnit's recommended remedy for this failure mode.
+        await cut.WaitForAssertionAsync(
+            () => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()),
+            TimeSpan.FromSeconds(15));
         var dialogResult = await reference.Result;
         Assert.False(dialogResult!.Canceled);
     }
