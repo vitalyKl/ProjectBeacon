@@ -373,16 +373,13 @@ public sealed class ChatHandlerTests : IDisposable
         var (_, _, _, _, sessionId) = await SeedSessionAsync();
         var factory = HandlerSqlite.Factory(_connection);
         var ct = TestContext.Current.CancellationToken;
-        await using var firstDb = factory.CreateDbContext();
-        await using var secondDb = factory.CreateDbContext();
-
-        var firstLock = await ChatSessionInteractionLock.AcquireAsync(firstDb, sessionId, ct);
+        var firstLock = await ChatSessionInteractionLock.AcquireAsync(factory, sessionId, ct);
         var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondAcquired = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondTask = Task.Run(async () =>
         {
             secondStarted.TrySetResult(true);
-            await using var secondLock = await ChatSessionInteractionLock.AcquireAsync(secondDb, sessionId, ct);
+            await using var secondLock = await ChatSessionInteractionLock.AcquireAsync(factory, sessionId, ct);
             secondAcquired.TrySetResult(true);
         }, ct);
 
