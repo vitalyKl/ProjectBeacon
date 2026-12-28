@@ -135,6 +135,7 @@ public sealed class NativeAgentRuntimeTests
         {
             var session = await runtime.CreateSessionAsync("ask user round trip", CancellationToken.None);
             var waitTransitions = new List<bool>();
+            var remainingSeconds = 600;
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test",
                 "ephemeral-token",
@@ -156,6 +157,7 @@ public sealed class NativeAgentRuntimeTests
                 new AgentPromptControls(null, "medium", null)
                 {
                     HarnessAuthorization = authorization,
+                    ChatTurnRemainingSecondsProvider = () => remainingSeconds,
                     ChatTurnUserWaitStateChanged = waiting => waitTransitions.Add(waiting)
                 });
 
@@ -172,6 +174,9 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("The agent needs your input", question.Title);
             Assert.Equal("Which target should I implement first?", question.Metadata);
             Assert.Equal(0, provider.FinalRequests);
+            Assert.Contains(provider.SystemInstructions[0], instruction =>
+                instruction.Contains("about 600 seconds remain", StringComparison.Ordinal));
+            remainingSeconds = 45;
             Assert.True(await capabilities.ReplyFormAsync(
                 session, question.Id, """{"target":"api"}""", CancellationToken.None));
 
@@ -190,6 +195,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("\"target\":\"api\"", provider.LastToolResult, StringComparison.Ordinal);
             Assert.Empty(await capabilities.ListPendingFormsAsync(session, CancellationToken.None));
             Assert.Equal(new[] { true, false }, waitTransitions);
+            Assert.Equal(2, provider.SystemInstructions.Count);
+            Assert.Contains("about 45 seconds remain", provider.SystemInstructions[1], StringComparison.Ordinal);
+            Assert.Contains("CHAT TURN DEADLINE", provider.SystemInstructions[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("about 600 seconds remain", provider.SystemInstructions[1], StringComparison.Ordinal);
         }
         finally
         {
@@ -3464,12 +3473,16 @@ public sealed class NativeAgentRuntimeTests
         private int _requests;
         public int FinalRequests { get; private set; }
         public string LastToolResult { get; private set; } = "";
+        public List<string> SystemInstructions { get; } = [];
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            var system = request.Messages.FirstOrDefault(message =>
+                string.Equals(message?["role"]?.GetValue<string>(), "system", StringComparison.OrdinalIgnoreCase));
+            SystemInstructions.Add(system?["content"]?.GetValue<string>() ?? string.Empty);
             if (Interlocked.Increment(ref _requests) == 1)
             {
                 Assert.Contains(request.Tools,
