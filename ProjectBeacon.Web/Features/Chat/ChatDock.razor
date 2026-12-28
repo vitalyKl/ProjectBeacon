@@ -399,7 +399,7 @@
             _contextTaskId = task.Value.Id;
             _contextTaskTitle = task.Value.Title;
             _contextPageLabel = $"{L["TaskDetail"].Value}: {task.Value.Title}";
-            if (_session?.TaskId is { } selectedTaskId && selectedTaskId != task.Value.Id)
+            if (_session?.TaskId is { } verifiedSelectedTaskId && verifiedSelectedTaskId != task.Value.Id)
             {
                 _session = null;
                 _parts = [];
