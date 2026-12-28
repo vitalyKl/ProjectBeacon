@@ -363,6 +363,13 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 chatTurnRemainingSecondsProvider: controls?.ChatTurnRemainingSecondsProvider is { } remainingProvider
                     ? () => remainingProvider()
                     : null);
+            // Keep a direct abort handle for the active provider request. MAF can stop
+            // consuming a response without forwarding the turn token to IChatClient.
+            lock (session.Sync)
+                session.ActiveChatClient = chatClient;
+            if (ct.IsCancellationRequested)
+                chatClient.CancelActiveRequests();
+
             // Capture the definitely-assigned client: nullable flow analysis treats
             // chatClient as maybe-null inside the streaming loop's catch/continue cycle.
             var turnChatClient = chatClient;
@@ -556,6 +563,16 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         }
         finally
         {
+            if (chatClient is not null)
+            {
+                lock (session.Sync)
+                {
+                    if (ReferenceEquals(session.ActiveChatClient, chatClient))
+                        session.ActiveChatClient = null;
+                }
+                chatClient.Dispose();
+            }
+
             foreach (var completedMessageId in messageIds)
             {
                 try
@@ -882,13 +899,19 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
     {
         var session = await _sessionStore.GetAsync(sessionId, ct);
         CancellationTokenSource? active;
+        MafChatClient? activeChatClient;
         Task? activeTask;
         lock (session.Sync)
         {
             active = session.ActiveTurn;
+            activeChatClient = session.ActiveChatClient;
             activeTask = session.ActiveTask;
         }
 
+        // Cancel the provider request directly as well as the turn token. This closes the
+        // MAF consumer-disposal gap: the provider must stop even if the framework does not
+        // propagate cancellation through its active IChatClient enumeration.
+        activeChatClient?.CancelActiveRequests();
         active?.Cancel();
 
         Exception? turnFailure = null;
@@ -1052,12 +1075,15 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
         foreach (var session in states)
         {
+            MafChatClient? activeChatClient;
             lock (session.Sync)
             {
+                activeChatClient = session.ActiveChatClient;
                 session.ActiveTurn?.Cancel();
                 if (session.ActiveTask is not null)
                     tasks.Add(session.ActiveTask);
             }
+            activeChatClient?.CancelActiveRequests();
         }
 
         try { await Task.WhenAll(tasks); } catch { }
