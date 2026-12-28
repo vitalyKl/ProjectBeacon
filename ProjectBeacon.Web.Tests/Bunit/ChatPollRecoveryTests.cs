@@ -91,6 +91,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 var quick = cut.Find(".beacon-chat-quick").TextContent;
                 Assert.Contains(localizer["ChatSelectOrCreate"].Value, quick);
                 Assert.DoesNotContain("Free project conversation", quick);
+                Assert.Contains(localizer["ChatTaskContextUnavailable"].Value, cut.Markup);
                 Assert.Empty(cut.FindAll(".beacon-chat-quick-compose"));
                 var fullChatLink = cut.FindAll("a").Single(link =>
                     link.TextContent.Contains("Open full chat", StringComparison.Ordinal));
