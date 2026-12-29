@@ -304,10 +304,14 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                 return (false, null, $"The selected agent runtime cannot switch to {normalizedAgentMode} mode.");
         }
 
+        // Captured before the prompt starts so runtime telemetry recorded during this turn
+        // (compaction, overflow recovery) is surfaced, while earlier turns' events stay put.
+        var turnStartedAt = DateTimeOffset.UtcNow;
         await runtime.SendPromptAsync(externalId, text, model, ct, controls);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var publishedSnapshots = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenForms = new HashSet<string>(StringComparer.Ordinal);
+        var postedHarnessEvents = new HashSet<string>(StringComparer.Ordinal);
         var maxQuiet = Math.Max(1, (int)Math.Ceiling(_timing.ChatIdleTimeout / _timing.ChatPollInterval));
         var quiet = 0;
         var assistantParts = 0;
@@ -366,6 +370,9 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
                             assistantParts++;
                     }
                 }
+                // Surface runtime context telemetry (compaction, overflow recovery) the same way
+                // tool calls are shown, so a paused turn is explainable without daemon logs.
+                await SurfaceHarnessEventsAsync(runtime, externalId, chatId, projectId, turnStartedAt, postedHarnessEvents, ct);
                 // Surface model questions: v2 forms live outside the message list, so poll them
                 // while the turn runs instead of waiting for the durable parts.
                 var waitingForUser = await SurfacePendingFormsAsync(capabilities, externalId, chatId, projectId, seenForms, ct);
@@ -506,6 +513,46 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         var body = ClipError(turn.Error!);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))[..16];
         await PostChatAsync(ApiRoutes.ChatSessionParts(chatId), new ChatPartRequest("assistant", "error", body, $"error:{hash}"), projectId, ct);
+    }
+
+    private async Task SurfaceHarnessEventsAsync(
+        IAgentRuntime runtime, string externalId, Guid chatId, Guid projectId,
+        DateTimeOffset turnStartedAt, HashSet<string> postedEvents, CancellationToken ct)
+    {
+        if (runtime is not IAgentHarnessTelemetry telemetry)
+            return;
+
+        IReadOnlyList<AgentHarnessTelemetryEvent> events;
+        try
+        {
+            events = await telemetry.ReadHarnessEventsAsync(externalId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _state.Log($"chat harness telemetry poll failed: {ex.Message}");
+            return;
+        }
+
+        foreach (var harnessEvent in events)
+        {
+            if (harnessEvent.RecordedAt < turnStartedAt)
+                continue;
+            // Stable id from the event identity: a repeated read of the same event dedupes
+            // on the API exactly like the streamed-part snapshots do.
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{harnessEvent.Kind}|{harnessEvent.Message}|{harnessEvent.RecordedAt:O}")))[..16];
+            if (!postedEvents.Add(hash))
+                continue;
+            await PostChatAsync(ApiRoutes.ChatSessionParts(chatId), new ChatPartRequest(
+                "assistant", "tool", harnessEvent.Message, $"harness:{hash}",
+                Tool: harnessEvent.Kind,
+                ToolStatus: "completed",
+                Complete: true), projectId, ct);
+        }
     }
 
     private async Task<bool> SurfacePendingFormsAsync(

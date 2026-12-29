@@ -180,6 +180,41 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.DoesNotContain(included, message => message.Text?.Contains("history-00", StringComparison.Ordinal) == true);
     }
 
+    [Fact]
+    public async Task CompactionRecordsEventWhenTheFrameworkCompacts()
+    {
+        const string taskPrompt = "Implement the assigned change and verify it with tests.";
+        var index = CreateLongHistory(taskPrompt, taskPrompt, includeOriginalTask: true);
+        var events = new List<string>();
+        var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt, onCompaction: events.Add);
+
+        var compacted = await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(compacted);
+        Assert.Contains(events, message => message.Contains("context-window compaction", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CompactionWithoutWorkRecordsNoEvent()
+    {
+        const string taskPrompt = "A short prompt that fits the window.";
+        var index = new CompactionMessageIndex(new List<CompactionMessageGroup>());
+        index.AddGroup(
+            CompactionGroupKind.System,
+            [new ChatMessage(ChatRole.System, "Stable Beacon system instructions.")]);
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, taskPrompt)],
+            turnIndex: 1);
+        var events = new List<string>();
+        var strategy = new PipelineTaskPreservingCompactionStrategy(
+            1_048_576, 128, taskPrompt, onCompaction: events.Add);
+
+        await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Empty(events);
+    }
+
     private static CompactionMessageIndex CreateLongHistory(
         string taskPrompt,
         string followUpPrompt,

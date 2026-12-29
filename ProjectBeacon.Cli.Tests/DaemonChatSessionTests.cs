@@ -505,6 +505,49 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         Assert.Equal("externalSessionId, formId, and answerJson are required.", error);
     }
 
+    [Fact]
+    public async Task Prompt_SurfacesHarnessEventsAsToolParts()
+    {
+        var chatId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var runtime = new HarnessTelemetryRuntime();
+        var chat = BuildSession(runtime);
+
+        var (ok, _, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
+        {
+            chatSessionId = chatId,
+            externalSessionId = "native-session-1",
+            projectId,
+            text = "hello",
+            model = (string?)null
+        }), CancellationToken.None);
+        Assert.True(ok, error);
+
+        var harnessPosts = 0;
+        string? tool = null;
+        string? body = null;
+        string? externalId = null;
+        string? projectHeader = null;
+        foreach (var post in _posts.Where(p => p.Path == $"/v1/chat/sessions/{chatId}/parts"))
+        {
+            using var doc = JsonDocument.Parse(post.Body!);
+            var root = doc.RootElement;
+            if (!string.Equals(root.GetProperty("kind").GetString(), "tool", StringComparison.Ordinal))
+                continue;
+            harnessPosts++;
+            tool = root.GetProperty("tool").GetString();
+            body = root.GetProperty("body").GetString();
+            externalId = root.GetProperty("externalId").GetString();
+            projectHeader = post.ProjectHeader;
+        }
+
+        Assert.Equal(1, harnessPosts);
+        Assert.Equal("compaction", tool);
+        Assert.Contains("summarized 6 messages", body);
+        Assert.StartsWith("harness:", externalId);
+        Assert.Equal(projectId.ToString(), projectHeader);
+    }
+
     private DaemonDependencies NewDependencies(IAgentRuntime runtime)
         => new(_http, _modelRuntime, () => new WorkstationSettings(), _ => runtime);
 
@@ -586,6 +629,30 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             => Task.FromResult(new AgentSessionUsage(1, 1, 1, 0, 2.5));
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class HarnessTelemetryRuntime : StubRuntime, IAgentHarnessTelemetry
+    {
+        private IReadOnlyList<AgentHarnessTelemetryEvent> _events = [];
+
+        public override async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(
+            string sessionId, [EnumeratorCancellation] CancellationToken ct)
+        {
+            // The runtime records context telemetry while the turn streams; the daemon must
+            // surface it as a tool part instead of leaving the pause unexplained.
+            _events =
+            [
+                new AgentHarnessTelemetryEvent(
+                    "compaction",
+                    "about 3000 of 8192 tokens used; summarized 6 messages and kept 2",
+                    DateTimeOffset.UtcNow)
+            ];
+            await Task.CompletedTask;
+            yield return new AgentMessagePart("assistant", "text", "hello", "p1");
+        }
+
+        public Task<IReadOnlyList<AgentHarnessTelemetryEvent>> ReadHarnessEventsAsync(string sessionId, CancellationToken ct)
+            => Task.FromResult(_events);
     }
 
     private sealed class AgentSwitchRuntime : StubRuntime, IAgentRuntimeCapabilities

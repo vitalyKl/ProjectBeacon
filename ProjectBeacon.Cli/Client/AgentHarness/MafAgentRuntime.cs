@@ -826,7 +826,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     contextLimit.Value,
                     maxOutputTokens.Value,
                     originalTaskPrompt,
-                    forcedCompaction);
+                    forcedCompaction,
+                    message => session.RecordHarnessEvent("compaction", message));
             }
         }
 #pragma warning restore MAAI001

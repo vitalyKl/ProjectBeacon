@@ -20,12 +20,14 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
     private readonly int _maxOutputTokens;
     private readonly string? _originalTaskPrompt;
     private readonly bool _forced;
+    private readonly Action<string>? _onCompaction;
 
     public PipelineTaskPreservingCompactionStrategy(
         int maxContextWindowTokens,
         int maxOutputTokens,
         string? originalTaskPrompt = null,
-        bool forced = false)
+        bool forced = false,
+        Action<string>? onCompaction = null)
         : base(CompactionTriggers.Always)
     {
         if (maxContextWindowTokens <= 0)
@@ -39,6 +41,7 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
         _maxOutputTokens = maxOutputTokens;
         _originalTaskPrompt = originalTaskPrompt;
         _forced = forced;
+        _onCompaction = onCompaction;
     }
 
     protected override async ValueTask<bool> CompactCoreAsync(
@@ -102,6 +105,10 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
             var compacted = await CreateContextWindowPipeline(userPlacements.Length)
                 .CompactAsync(index, logger, cancellationToken)
                 .ConfigureAwait(false);
+            if (compacted)
+                _onCompaction?.Invoke(_forced
+                    ? $"forced context-window compaction applied after the provider rejected the prompt (window {_maxContextWindowTokens} tokens)"
+                    : $"context-window compaction applied to the transcript (window {_maxContextWindowTokens} tokens)");
             return insertedTaskAnchor || compacted;
         }
         finally
