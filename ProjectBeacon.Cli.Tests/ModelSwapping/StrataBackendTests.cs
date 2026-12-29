@@ -65,11 +65,17 @@ public sealed class StrataBackendTests : IDisposable
     }
 
     [Fact]
-    public void TryBuild_MergesExtraFlags_BeforeOwnedControlForm()
+    public void TryBuild_PrebuiltCommandFlags_RidePassThroughWithoutDuplication()
     {
-        // Stage-6 design §7 Q6: expert/PLE flags ride the generic pass-through via ExtraFlags;
-        // control tokens inside them are still stripped so Beacon's own form wins.
-        var spec = new RuntimeModelSpec("test", "strata launch --family qwen", 32768, 0, ["--ctx", "4096", "--yes", "--port", "1"]);
+        // Stage-6 design §7 Q6: expert/PLE flags ride the generic pass-through. The wire's built
+        // command already carries them and the raw row flags mirror them, so they must not be
+        // appended a second time; control tokens inside are still stripped so Beacon's form wins.
+        var spec = new RuntimeModelSpec(
+            "test",
+            "strata launch --family qwen --ctx 4096 --yes --port 1",
+            32768,
+            0,
+            ["--ctx", "4096", "--yes", "--port", "1"]);
 
         var plan = StrataLaunchPlan.TryBuild(spec, 8123);
 

@@ -350,8 +350,9 @@ public sealed class StrataBackend : IModelBackend
 /// The parsed Strata launch invocation. Beacon must control the machine-readable, non-interactive
 /// form, so <c>--yes</c>, <c>--no-tui</c>, <c>--output</c>, <c>--port</c>, and the control verbs
 /// (<c>--plan</c>, <c>--status</c>, <c>--stop</c>, <c>--show-key</c>) are stripped from the user's
-/// arguments and re-added by the adapter; model selection flags and the catalog row's extra flags
-/// ride the same pass-through (TZ §7.5; stage-6 design §7 Q6).
+/// arguments and re-added by the adapter; model selection flags ride the same pass-through
+/// (TZ §7.5; stage-6 design §7 Q6). The prebuilt command line already carries the catalog row's
+/// extra flags, so they are not appended a second time.
 /// </summary>
 internal sealed record StrataLaunchPlan(string Exe, IReadOnlyList<string> Args)
 {
@@ -361,12 +362,9 @@ internal sealed record StrataLaunchPlan(string Exe, IReadOnlyList<string> Args)
         if (string.IsNullOrWhiteSpace(exe))
             return null;
 
-        // Extra flags ride the pass-through like command args; control tokens are stripped from
-        // the merged list so Beacon's own machine-readable form always wins.
-        var passThrough = args
-            .Concat(spec.ExtraFlags.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()))
-            .ToList();
-        var kept = StripControlArgs(passThrough);
+        // Control tokens in the prebuilt command are stripped so Beacon's own machine-readable
+        // form always wins; the row's extra flags already ride inside that command line.
+        var kept = StripControlArgs(args);
         kept.Add("--yes");
         kept.Add("--no-tui");
         kept.Add("--output");

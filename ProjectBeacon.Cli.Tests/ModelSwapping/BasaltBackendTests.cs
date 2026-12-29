@@ -38,15 +38,32 @@ public sealed class BasaltBackendTests : IDisposable
     }
 
     [Fact]
-    public void TryBuild_PackFromExtraFlags_ResolvesAndStrips()
+    public void TryBuild_PackFromCommandWithMirroredExtraFlags_ResolvesAndStrips()
     {
-        var spec = Spec(command: "basalt serve", extraFlags: ["--model", "p.basalt"]);
+        // Wire shape: the built command already carries the row's flags; the raw list mirrors them.
+        var spec = Spec(command: "basalt serve --model p.basalt", extraFlags: ["--model", "p.basalt"]);
 
         var plan = BasaltLaunchPlan.TryBuild(spec);
 
         Assert.NotNull(plan);
         Assert.Equal("p.basalt", plan!.PackPath);
         Assert.Equal(["serve"], plan.ServeArgs);
+    }
+
+    [Fact]
+    public void TryBuild_SpacedExtraFlagEntries_RidePrebuiltCommandTokensOnly()
+    {
+        // A spaced entry appended again becomes one argv element the Basalt engine rejects
+        // ("--gpu 0 is not an engine flag"); the prebuilt command already splits it into words.
+        var spec = Spec(
+            command: "basalt serve --model p.basalt --gpu 0 --grammar on",
+            extraFlags: ["--gpu 0", "--grammar on"]);
+
+        var plan = BasaltLaunchPlan.TryBuild(spec);
+
+        Assert.NotNull(plan);
+        Assert.Equal("p.basalt", plan!.PackPath);
+        Assert.Equal(["serve", "--gpu", "0", "--grammar", "on"], plan.ServeArgs);
     }
 
     [Fact]
