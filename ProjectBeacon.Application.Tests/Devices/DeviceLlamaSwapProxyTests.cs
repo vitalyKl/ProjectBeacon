@@ -400,11 +400,16 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
             .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
-        Assert.Contains("qwen", result.Value!.Yaml);
-        Assert.Contains("llama-server", result.Value.Yaml);
-        Assert.Contains("groups:", result.Value.Yaml);
-        Assert.Contains("resident:", result.Value.Yaml);
-        Assert.Equal(8080, result.Value.Port);
+        Assert.Equal(8080, result.Value!.Port);
+        var models = result.Value.Models;
+        Assert.NotNull(models);
+        var model = Assert.Single(models);
+        Assert.Equal("qwen", model.Name);
+        Assert.Equal("llama-server --jinja -m q.gguf --ctx-size 4096", model.LaunchCommand);
+        Assert.Equal(4096, model.ContextSize);
+        Assert.Equal(30, model.Ttl);
+        Assert.True(model.Concurrent);
+        Assert.Equal("llama.cpp", model.Engine);
     }
 
     [Fact]
@@ -444,7 +449,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSwapConfig_LocalEngines_CarryEngineKey_AndStayOutOfYaml()
+    public async Task LlamaSwapConfig_LocalEngines_CarryEngineKey()
     {
         Guid deviceId;
         using (TenantScope.EnterUnscoped())
@@ -476,9 +481,5 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         Assert.Equal("llama-server --jinja -m a.gguf --ctx-size 2048", models[0].LaunchCommand);
         Assert.Equal("basalt serve --config b.json", models[1].LaunchCommand);
         Assert.Equal("strata launch --family qwen --model q2_0", models[2].LaunchCommand);
-        // The legacy YAML keeps carrying only the llama.cpp rows (TZ stage-5 wire rules).
-        Assert.Contains("llama-server", result.Value.Yaml);
-        Assert.DoesNotContain("rock", result.Value.Yaml);
-        Assert.DoesNotContain("strat", result.Value.Yaml);
     }
 }

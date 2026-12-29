@@ -167,8 +167,8 @@ public sealed class CrossProviderE2ETests
             throw new InvalidOperationException($"The turn did not complete: finish={status.Finish}, error={status.Error}.");
     }
 
-    private static string LocalModelYaml() => LlamaSwapConfigGenerator.Generate([
-        new LlamaSwapModelSpec("model-a", "llama-server -m a.gguf", 0, 300, [])]);
+    private static IReadOnlyList<RuntimeModelSpec> LocalModelSpecs() =>
+        [RuntimeModelSpec.FromLegacy(new LlamaSwapModelSpec("model-a", "llama-server -m a.gguf", 0, 300, []))];
 
     private sealed record RecordedRequest(
         string Path,
@@ -358,7 +358,7 @@ public sealed class CrossProviderE2ETests
             var harness = new Harness(useMaf, server, llamaSync);
             // The local slot lives on the wire server's port so the production local-model
             // dispatch (exclusive residency, loopback base URL) resolves to the test endpoint.
-            await harness._llama.TickAsync(LocalModelYaml(), server.Port, CancellationToken.None);
+            await harness._llama.TickAsync(LocalModelSpecs(), server.Port, CancellationToken.None);
             return harness;
         }
 

@@ -2,7 +2,7 @@ namespace ProjectBeacon.Infrastructure.LlamaSwap;
 
 using Application.Runtime;
 /// <summary>
-/// Turns model backends into a llama-swap launch command and config.yaml. Default port is 8080.
+/// Turns model backends into a local-runtime launch command. Default port is 8080.
 /// </summary>
 public sealed class LlamaSwapCatalog : ILlamaSwapCatalog
 {
@@ -14,9 +14,4 @@ public sealed class LlamaSwapCatalog : ILlamaSwapCatalog
         => engine == "llama.cpp"
             ? LlamaSwapConfigGenerator.BuildCommand(new LlamaSwapModelSpec(name, launchCommand, contextSize, ttl, extraFlags))
             : (launchCommand ?? string.Empty).Trim();
-
-    public string GenerateYaml(IReadOnlyList<LlamaSwapModelBinding> models)
-        => LlamaSwapConfigGenerator.Generate(models
-            .Select(m => new LlamaSwapModelSpec(m.Name, m.LaunchCommand, m.ContextSize, m.Ttl, m.ExtraFlags, m.Concurrent))
-            .ToList());
 }

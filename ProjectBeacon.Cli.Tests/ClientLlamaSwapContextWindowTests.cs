@@ -2,6 +2,7 @@ namespace ProjectBeacon.Cli.Tests;
 
 using System.Net;
 using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 
 public sealed class ClientLlamaSwapContextWindowTests
 {
@@ -31,7 +32,7 @@ public sealed class ClientLlamaSwapContextWindowTests
         });
         await using var llama = new ClientLlamaSwap(handler) { SkipRealProcess = true };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
         var baseUrl = "http://127.0.0.1:8080/v1";
 
         Assert.Equal(4096, await llama.ProbeContextWindowAsync("qwen", baseUrl, CancellationToken.None));
@@ -39,7 +40,7 @@ public sealed class ClientLlamaSwapContextWindowTests
         Assert.Equal(1, hits);
 
         llama.PreferSwapModel("embed");
-        await llama.TickAsync("models:\n  embed:\n    cmd: \"llama-server -m e.gguf\"\n", 8080, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("embed", "llama-server -m e.gguf", 0, 0, [])], 8080, CancellationToken.None);
         Assert.Equal("embed", llama.Status.LoadedModel);
 
         Assert.Equal(4096, await llama.ProbeContextWindowAsync("qwen", baseUrl, CancellationToken.None));

@@ -6,6 +6,9 @@ using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class ClientLlamaSwapOwnSwapperTests
 {
+    private static IReadOnlyList<RuntimeModelSpec> Specs(params LlamaSwapModelSpec[] models)
+        => models.Select(m => RuntimeModelSpec.FromLegacy(m)).ToList();
+
     [Fact]
     public async Task TickOwn_NoModels_StatusNotAvailable()
     {
@@ -13,7 +16,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
         {
             SkipRealProcess = true
         };
-        await ll.TickAsync("models: {}", 8080, CancellationToken.None);
+        await ll.TickAsync(Specs(), 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -22,15 +25,14 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SingleSwapModel_StatusAvailable()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
         var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.True(ll.Status.Available);
         Assert.True(ll.Status.Healthy);
@@ -42,9 +44,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_ConcurrentModel_AssignedBasePortPlusIndex()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs(
             new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
         var ll = new ClientLlamaSwap
         {
@@ -52,7 +54,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             ConcurrentPortBase = 9000
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.True(ll.Status.Available);
         Assert.True(ll.Status.Healthy);
@@ -84,48 +86,33 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_ModelRemoved_StopsAndRemoves()
     {
-        var yamlWith = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
-        var yamlWithout = "models: {}";
+        var withModels = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+        var withoutModels = Specs();
 
         var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yamlWith, 8080, CancellationToken.None);
+        await ll.TickAsync(withModels, 8080, CancellationToken.None);
         Assert.Equal("qwen", ll.Status.LoadedModel);
 
-        await ll.TickAsync(yamlWithout, 8080, CancellationToken.None);
+        await ll.TickAsync(withoutModels, 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
     }
 
     [Fact]
-    public async Task TickOwn_InvalidYaml_StatusShowsParseError()
-    {
-        var ll = new ClientLlamaSwap
-        {
-            SkipRealProcess = true
-        };
-        await ll.TickAsync("models:\n  bad: not_yaml", 8080, CancellationToken.None);
-
-        Assert.False(ll.Status.Available);
-        Assert.False(ll.Status.Healthy);
-    }
-
-    [Fact]
     public async Task TickOwn_MemoryReportedForRunningBackends()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
         var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal("est 0 MiB", ll.Status.Memory);
     }
@@ -133,15 +120,14 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_MemoryUsesEstimateNotWorkingSet()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal("est 4 MiB", ll.Status.Memory);
     }
@@ -149,8 +135,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SkipsSwapModelWhenFreeVramBelowEstimate()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var ll = new ClientLlamaSwap
         {
@@ -158,7 +143,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             VramChecker = new FixedVram(1)
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -167,8 +152,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_VramAdmissionRefusal_LogsDeferral()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var logs = new List<string>();
         var ll = new ClientLlamaSwap
@@ -178,7 +162,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             Log = logs.Add
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Contains(logs, line => line.Contains("qwen") && line.Contains("start deferred"));
     }
@@ -186,10 +170,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_ModelResidencyFlagSelectsSharedQueueOrResidentPort()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs(
             new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
             new LlamaSwapModelSpec("embed-fast", "llama-server -m ef.gguf", 0, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
         var ll = new ClientLlamaSwap
         {
@@ -197,7 +181,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             ConcurrentPortBase = 9000
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.True(ll.IsModelConcurrent("embed"));
         Assert.True(ll.IsModelConcurrent("embed-fast"));
@@ -222,9 +206,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SkipsConcurrentModelWhenFreeVramBelowEstimate()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs(
             new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
         var ll = new ClientLlamaSwap
         {
@@ -232,7 +216,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             VramChecker = new FixedVram(1)
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal("qwen", ll.Status.LoadedModel);
         Assert.DoesNotContain(ll.Status.LoadedModels!, m => m.Name == "embed");
@@ -241,9 +225,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_DemandedModel_EvictsResidentHoldingItsVram()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs(
             new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var logs = new List<string>();
         var ll = new ClientLlamaSwap
@@ -253,7 +237,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             Log = logs.Add
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         // The resident is admitted first (4 of 6 MiB), then the demanded model's reservation
         // counts that hold (4 + 4 > 6): demand outranks the idle resident, so it is evicted.
@@ -265,11 +249,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_AdmissionUsesActualVramOfResidentBackend()
     {
-        var qwen = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
-        var both = LlamaSwapConfigGenerator.Generate([
+        var qwen = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var both = Specs(
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []),
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true)]);
+            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true));
 
         var ll = new ClientLlamaSwap
         {
@@ -289,8 +272,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_CheckerFailureWithEstimateDoesNotStart()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var ll = new ClientLlamaSwap
         {
@@ -298,7 +280,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             VramChecker = new FailedVram()
         };
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -307,14 +289,16 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task NativeToolCallingWarning_AutoJinjaCommandDoesNotWarn()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m qwen.gguf", 0, 300, [])]);
+        // The server delivers the generator-processed command (jinja auto-added), as in production.
+        var processed = LlamaSwapConfigGenerator.BuildCommand(
+            new LlamaSwapModelSpec("qwen", "llama-server -m qwen.gguf", 0, 300, []));
+        var specs = Specs(new LlamaSwapModelSpec("qwen", processed, 0, 300, []));
         await using var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
 
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Null(ll.NativeToolCallingWarning());
     }
@@ -322,28 +306,27 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task NativeToolCallingWarning_ExplicitNoJinjaIsReported()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server --no-jinja -m qwen.gguf", 0, 300, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server --no-jinja -m qwen.gguf", 0, 300, []));
         await using var ll = new ClientLlamaSwap
         {
             SkipRealProcess = true
         };
 
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Contains("qwen", ll.NativeToolCallingWarning());
     }
 
-    private static string TwoModelYaml() => LlamaSwapConfigGenerator.Generate([
+    private static IReadOnlyList<RuntimeModelSpec> TwoModelSpecs() => Specs(
         new LlamaSwapModelSpec("alpha", "llama-server -m a.gguf", 0, 300, []),
-        new LlamaSwapModelSpec("beta", "llama-server -m b.gguf", 0, 300, [])]);
+        new LlamaSwapModelSpec("beta", "llama-server -m b.gguf", 0, 300, []));
 
     [Fact]
     public async Task TickOwn_NoDemand_LoadsNothing()
     {
         // No work, no memory: an idle machine holds no model until a request names one.
         var ll = new ClientLlamaSwap { SkipRealProcess = true };
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
     }
@@ -353,7 +336,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("beta");
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
     }
 
@@ -362,11 +345,11 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("alpha");
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
 
         ll.PreferSwapModel("beta");
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
         Assert.DoesNotContain(ll.Status.LoadedModels!, m => m.Name == "alpha");
     }
@@ -376,7 +359,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         var ll = new ClientLlamaSwap { SkipRealProcess = true };
         ll.PreferSwapModel("zzz");
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
     }
@@ -392,15 +375,14 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             UtcNow = () => clock,
             Log = logs.Add
         };
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 60, [])]);
+        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 60, []));
 
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal("qwen", ll.Status.LoadedModel);
 
         clock = clock.AddSeconds(61);
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Null(ll.Status.LoadedModel);
         Assert.Contains(logs, line => line.Contains("qwen") && line.Contains("idle"));
 
@@ -418,22 +400,21 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             SkipRealProcess = true,
             UtcNow = () => clock
         };
-        var yaml = LlamaSwapConfigGenerator.Generate([
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 60, [], Concurrent: true)]);
+        var specs = Specs(new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 60, [], Concurrent: true));
 
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal("embed", ll.Status.LoadedModel);
 
         clock = clock.AddSeconds(61);
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Null(ll.Status.LoadedModel);
 
         // Sticky: further ticks without a use keep the evicted resident unloaded.
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Null(ll.Status.LoadedModel);
 
         ll.TouchModel("embed");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal("embed", ll.Status.LoadedModel);
     }
 
@@ -441,7 +422,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task EnsureSwapModelAsync_SetsPreferenceAndTicks()
     {
         var ll = new ClientLlamaSwap { SkipRealProcess = true };
-        await ll.TickAsync(TwoModelYaml(), 8080, CancellationToken.None);
+        await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Null(ll.Status.LoadedModel);
 
         await ll.EnsureSwapModelAsync("beta", CancellationToken.None);

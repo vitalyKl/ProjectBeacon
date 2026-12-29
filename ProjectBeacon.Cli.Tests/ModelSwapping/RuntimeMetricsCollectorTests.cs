@@ -7,6 +7,9 @@ using ProjectBeacon.Infrastructure.LlamaSwap;
 
 public sealed class RuntimeMetricsCollectorTests
 {
+    private static IReadOnlyList<RuntimeModelSpec> Specs(IReadOnlyList<LlamaSwapModelSpec> models)
+        => models.Select(m => RuntimeModelSpec.FromLegacy(m)).ToList();
+
     private static readonly string[] MetricKeys =
     [
         "model_switch_duration_ms",
@@ -49,13 +52,13 @@ public sealed class RuntimeMetricsCollectorTests
     [Fact]
     public async Task TickOwn_RuntimeStartAndSwitchEvent_AreRecorded()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs([
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
 
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal("qwen", ll.Status.LoadedModel);
         Assert.Equal(1L, metrics.Wire()["runtime_resident_models"]);
@@ -68,9 +71,9 @@ public sealed class RuntimeMetricsCollectorTests
     [Fact]
     public async Task TickOwn_ModelSwap_RecordsSwitchWithPreviousModel()
     {
-        var first = LlamaSwapConfigGenerator.Generate([
+        var first = Specs([
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
-        var second = LlamaSwapConfigGenerator.Generate([
+        var second = Specs([
             new LlamaSwapModelSpec("llama", "llama-server -m l.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
@@ -89,7 +92,7 @@ public sealed class RuntimeMetricsCollectorTests
     [Fact]
     public async Task TickOwn_VramShort_RecordsAdmissionRejection()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs([
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap
@@ -100,7 +103,7 @@ public sealed class RuntimeMetricsCollectorTests
         };
 
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.False(ll.Status.Available);
         Assert.Equal(1L, metrics.Wire()["runtime_resource_admission_rejected_total"]);
@@ -110,7 +113,7 @@ public sealed class RuntimeMetricsCollectorTests
     [Fact]
     public async Task TickOwn_FaultedSwapModel_RecordsStartFailureAndFailedSwitch()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs([
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var ll = new ClientLlamaSwap
@@ -122,7 +125,7 @@ public sealed class RuntimeMetricsCollectorTests
         };
 
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal(1L, metrics.Wire()["runtime_start_failures_total"]);
         var failed = Assert.Single(metrics.RecentSwitches);
@@ -134,7 +137,7 @@ public sealed class RuntimeMetricsCollectorTests
     [Fact]
     public async Task TickOwn_FaultThenRecovery_RecordsRecoveryAndBothSwitchOutcomes()
     {
-        var yaml = LlamaSwapConfigGenerator.Generate([
+        var specs = Specs([
             new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var stub = new FaultThenReadyBackend();
@@ -145,10 +148,10 @@ public sealed class RuntimeMetricsCollectorTests
         };
 
         ll.PreferSwapModel("qwen");
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal("failed", Assert.Single(metrics.RecentSwitches).Outcome);
 
-        await ll.TickAsync(yaml, 8080, CancellationToken.None);
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal(1L, metrics.Wire()["runtime_recovery_total"]);
         Assert.Equal(2, metrics.RecentSwitches.Count);

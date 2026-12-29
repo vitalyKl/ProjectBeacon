@@ -82,8 +82,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     }
 
     /// <summary>
-    /// Drives the in-process runtime from structured model configuration. The YAML shape is
-    /// never parsed on this path; the legacy string overload remains for pre-structured servers.
+    /// Drives the in-process runtime from structured model configuration.
     /// </summary>
     internal Task TickAsync(IReadOnlyList<RuntimeModelSpec> models, int port, CancellationToken ct)
     {
@@ -91,12 +90,6 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         _ownLastSpecs = models;
         return TickCoreAsync(models, port, ct);
     }
-
-    /// <summary>
-    /// Drives the in-process runtime from the legacy YAML shape. Kept as a fallback for control
-    /// planes that predate structured model delivery.
-    /// </summary>
-    public Task TickAsync(string yaml, int port, CancellationToken ct) => TickOwnAsync(yaml, port, ct);
 
     public async Task ReloadAsync(CancellationToken ct)
     {

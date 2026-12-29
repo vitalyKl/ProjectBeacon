@@ -7,7 +7,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Infrastructure.LlamaSwap;
 using ModelSwapping;
 
 public sealed partial class ClientLlamaSwap
@@ -243,26 +242,8 @@ public sealed partial class ClientLlamaSwap
         return Task.CompletedTask;
     }
 
-    private async Task TickOwnAsync(string yaml, int port, CancellationToken ct)
-    {
-        IReadOnlyList<LlamaSwapModelSpec> legacy;
-        try
-        {
-            legacy = LlamaSwapConfigParser.Parse(yaml);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Status = new LlamaSwapStatusDto(false, false, null, null, null, $"config parse failed: {ex.Message}");
-            return;
-        }
-
-        // The YAML shape stops here: everything downstream consumes the unified runtime spec.
-        _ownLastSpecs = legacy.Select(s => RuntimeModelSpec.FromLegacy(s)).ToList();
-        await TickCoreAsync(_ownLastSpecs, port, ct);
-    }
-
     /// <summary>
-    /// Mirrors llama-swap's template semantics: ${PORT} in a launch command becomes the port
+    /// Mirrors the launch-template semantics: ${PORT} in a launch command becomes the port
     /// this device assigned to the model.
     /// </summary>
     internal static RuntimeModelSpec AssignPort(RuntimeModelSpec spec, int port) =>

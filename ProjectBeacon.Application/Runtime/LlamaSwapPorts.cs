@@ -70,16 +70,7 @@ public sealed class UnavailableLlamaSwapProxy : ILlamaSwapProxy
     public Task<bool> UnloadAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
-/// <summary>One model entry used to build the model catalog.</summary>
-public sealed record LlamaSwapModelBinding(
-    string Name,
-    string LaunchCommand,
-    int ContextSize,
-    int Ttl,
-    IReadOnlyList<string> ExtraFlags,
-    bool Concurrent = false);
-
-/// <summary>Listening port plus builders for a model launch spec and catalog YAML.</summary>
+/// <summary>Listening port plus the builder for one model's launch spec.</summary>
 public interface ILlamaSwapCatalog
 {
     int Port { get; }
@@ -90,6 +81,4 @@ public interface ILlamaSwapCatalog
     /// command through untouched because the client-side adapter interprets it (TZ §7.4, §7.5).
     /// </summary>
     string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags, string engine = "llama.cpp");
-
-    string GenerateYaml(IReadOnlyList<LlamaSwapModelBinding> models);
 }

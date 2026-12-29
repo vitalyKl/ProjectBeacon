@@ -572,7 +572,7 @@ public sealed class NativeAgentRuntimeTests
 
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m qwen.gguf --ctx-size 8192\"\n", 8080, TestContext.Current.CancellationToken);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m qwen.gguf --ctx-size 8192", 0, 0, [])], 8080, TestContext.Current.CancellationToken);
         var runtime = new NativeAgentRuntime(control, llama, new StubLlamaSync(), () => new WorkstationSettings());
         try
         {

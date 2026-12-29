@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Application.Devices;
 using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 using ProjectBeacon.Domain.Common;
 
 public sealed class WorkstationProbeTests
@@ -33,7 +34,7 @@ public sealed class WorkstationProbeTests
     {
         await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
 
         var probeJson = WorkstationProbe.ProbeJson(llama.StatusWire(), null, null);
         var status = DeviceLlamaSwapProxy.ParseProbe(probeJson);

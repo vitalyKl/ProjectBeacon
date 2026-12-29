@@ -395,10 +395,6 @@ public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigComma
                     || b.BackendType == ModelBackendType.Strata))
             .OrderBy(b => b.Name)
             .ToListAsync(ct);
-        var specs = backends
-            .Where(b => b.BackendType == ModelBackendType.LlamaCpp)
-            .Select(b => new LlamaSwapModelBinding(b.Name, b.LaunchCommand, b.ContextSize, b.Ttl, b.ExtraFlags, b.Concurrent))
-            .ToList();
         var models = backends
             .Select(b => new DeviceModelConfigDto(
                 b.Name,
@@ -409,7 +405,7 @@ public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigComma
                 b.Concurrent,
                 b.BackendType.EngineKey()))
             .ToList();
-        return Result.Ok(new LlamaSwapConfigDto(_catalog.GenerateYaml(specs), _catalog.Port, models));
+        return Result.Ok(new LlamaSwapConfigDto(_catalog.Port, models));
     }
 }
 /// <summary>

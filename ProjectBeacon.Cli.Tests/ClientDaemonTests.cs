@@ -113,11 +113,11 @@ public sealed class ClientDaemonTests : IDisposable
         {
             SkipRealProcess = true,
         };
-        var yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n";
+        var specs = new[] { new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, []) };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync(yaml, 8080, CancellationToken.None);
+        await llama.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal(1, llama.StartCount);
-        await llama.TickAsync(yaml, 8080, CancellationToken.None);
+        await llama.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal(1, llama.StartCount);
         await llama.ReloadAsync(CancellationToken.None);
         Assert.Equal(2, llama.StartCount);
@@ -131,7 +131,7 @@ public sealed class ClientDaemonTests : IDisposable
             PortHolderProbe = _ => 4242,
         };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 9999, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 9999, CancellationToken.None);
         Assert.False(llama.Status.Healthy);
         Assert.Contains("4242", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("in use", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
@@ -145,12 +145,12 @@ public sealed class ClientDaemonTests : IDisposable
         {
             PortHolderProbe = _ => Interlocked.Increment(ref probes) == 1 ? 4242 : 0
         };
-        var yaml = "models:\n  qwen:\n    cmd: \"beacon-test-missing-exe -m x.gguf\"\n";
+        var specs = new[] { new RuntimeModelSpec("qwen", "beacon-test-missing-exe -m x.gguf", 0, 0, []) };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync(yaml, 9999, CancellationToken.None);
+        await llama.TickAsync(specs, 9999, CancellationToken.None);
         Assert.Contains("4242", llama.Status.Error ?? string.Empty);
 
-        await llama.TickAsync(yaml, 9999, CancellationToken.None);
+        await llama.TickAsync(specs, 9999, CancellationToken.None);
         Assert.DoesNotContain("in use", llama.Status.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -365,7 +365,7 @@ public sealed class ClientDaemonTests : IDisposable
             SkipRealProcess = true,
         };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
             new WorkstationDaemon.CommandWire
@@ -390,7 +390,7 @@ public sealed class ClientDaemonTests : IDisposable
             SkipRealProcess = true,
         };
         llama.PreferSwapModel("qwen");
-        await llama.TickAsync("models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", 8080, CancellationToken.None);
+        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
             new WorkstationDaemon.CommandWire
@@ -522,7 +522,7 @@ public sealed class ClientDaemonTests : IDisposable
             {
                 var path = req.RequestUri!.AbsolutePath;
                 if (path.Contains("llamaswap-config", StringComparison.Ordinal))
-                    return Json(new { yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", port = 8080 });
+                    return Json(new { port = 8080, models = new[] { new { name = "qwen", launchCommand = "llama-server -m q.gguf", contextSize = 0, ttl = 0, extraFlags = new string[0], concurrent = false } } });
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
         };
@@ -554,7 +554,7 @@ public sealed class ClientDaemonTests : IDisposable
             {
                 var path = req.RequestUri!.AbsolutePath;
                 if (path.Contains("llamaswap-config", StringComparison.Ordinal))
-                    return Json(new { yaml = "models:\n  qwen:\n    cmd: \"llama-server -m q.gguf\"\n", port = 8080 });
+                    return Json(new { port = 8080, models = new[] { new { name = "qwen", launchCommand = "llama-server -m q.gguf", contextSize = 0, ttl = 0, extraFlags = new string[0], concurrent = false } } });
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
         };
