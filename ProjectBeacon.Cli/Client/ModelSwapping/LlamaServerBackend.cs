@@ -25,6 +25,7 @@ public sealed class LlamaServerBackend : IModelBackend
     private int _restartCount;
     private int _stopRequested;
     private bool _readersOpen;
+    private OutputTail _outputTail = new();
     private DateTimeOffset _readySince;
     private CancellationTokenSource? _superviseCts;
     private Task? _superviseTask;
@@ -148,7 +149,8 @@ public sealed class LlamaServerBackend : IModelBackend
         foreach (var a in args)
             psi.ArgumentList.Add(a);
 
-        var launched = ProcessRunner.TryStart(psi);
+        var tail = new OutputTail();
+        var launched = ProcessRunner.TryStart(psi, tail.Append, tail.Append);
         if (launched.Error == ProcessLaunchError.NotStarted)
         {
             _fsm.TryTransition(BackendState.Faulted, $"{Name}: failed to start.");
@@ -170,6 +172,7 @@ public sealed class LlamaServerBackend : IModelBackend
         await KillProcessAsync();
         _process = process;
         _readersOpen = true;
+        _outputTail = tail;
 
         try
         {
@@ -177,8 +180,8 @@ public sealed class LlamaServerBackend : IModelBackend
             {
                 if (process.HasExited)
                 {
-                    _fsm.TryTransition(BackendState.Faulted, $"{Name}: exited early (code {process.ExitCode}).");
-                    Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — exited early (code {process.ExitCode})");
+                    _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: exited early (code {process.ExitCode})."));
+                    Log?.Invoke(_outputTail.Annotate($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — exited early (code {process.ExitCode})"));
                     return;
                 }
                 if (await IsHealthyAsync(ct))
@@ -207,8 +210,8 @@ public sealed class LlamaServerBackend : IModelBackend
         }
 
         await KillProcessAsync();
-        _fsm.TryTransition(BackendState.Faulted, $"{Name}: did not become healthy.");
-        Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — health timeout");
+        _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: did not become healthy."));
+        Log?.Invoke(_outputTail.Annotate($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — health timeout"));
     }
 
     private bool HasLiveProcess() => _process is { HasExited: false };
@@ -274,7 +277,7 @@ public sealed class LlamaServerBackend : IModelBackend
             _fsm.TryTransition(BackendState.Ready);
         else if (!healthy && _process is { HasExited: true } && _fsm.Current != BackendState.Idle)
         {
-            _fsm.TryTransition(BackendState.Faulted, $"{Name}: process exited.");
+            _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: process exited."));
         }
         return healthy;
     }
@@ -366,13 +369,13 @@ public sealed class LlamaServerBackend : IModelBackend
                     }
                     if (_restartCount >= MaxRestarts)
                     {
-                        _fsm.TryTransition(BackendState.Faulted, $"{Name}: restart limit reached ({MaxRestarts}).");
-                        Log?.Invoke($"{Name}: crash — restart limit ({MaxRestarts}) reached, giving up");
+                        _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: restart limit reached ({MaxRestarts})."));
+                        Log?.Invoke(_outputTail.Annotate($"{Name}: crash — restart limit ({MaxRestarts}) reached, giving up"));
                         return;
                     }
                     delay = Backoff[_restartCount];
                     _restartCount++;
-                    Log?.Invoke($"{Name}: crash detected, restart {_restartCount}/{MaxRestarts} (backoff {delay.TotalSeconds:0}s)");
+                    Log?.Invoke(_outputTail.Annotate($"{Name}: crash detected, restart {_restartCount}/{MaxRestarts} (backoff {delay.TotalSeconds:0}s)"));
                 }
 
                 await KillProcessAsync().ConfigureAwait(false);

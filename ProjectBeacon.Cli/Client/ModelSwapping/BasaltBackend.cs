@@ -32,6 +32,7 @@ public sealed class BasaltBackend : IModelBackend
     private int _restartCount;
     private int _stopRequested;
     private bool _readersOpen;
+    private OutputTail _outputTail = new();
     private DateTimeOffset _readySince;
     private CancellationTokenSource? _superviseCts;
     private Task? _superviseTask;
@@ -147,7 +148,8 @@ public sealed class BasaltBackend : IModelBackend
         psi.ArgumentList.Add("--config");
         psi.ArgumentList.Add(configPath);
 
-        var launched = ProcessRunner.TryStart(psi);
+        var tail = new OutputTail();
+        var launched = ProcessRunner.TryStart(psi, tail.Append, tail.Append);
         if (launched.Error != ProcessLaunchError.None || launched.Process is null)
         {
             _fsm.TryTransition(BackendState.Faulted,
@@ -164,6 +166,7 @@ public sealed class BasaltBackend : IModelBackend
         await KillProcessAsync();
         _process = process;
         _readersOpen = true;
+        _outputTail = tail;
 
         try
         {
@@ -178,13 +181,13 @@ public sealed class BasaltBackend : IModelBackend
                     {
                         _permanentFault = true;
                         _fsm.TryTransition(BackendState.Faulted,
-                            $"{Name}: Basalt refused the configuration (exit {code}); fix the settings and reload.");
-                        Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — refused config (exit {code})");
+                            _outputTail.Annotate($"{Name}: Basalt refused the configuration (exit {code}); fix the settings and reload."));
+                        Log?.Invoke(_outputTail.Annotate($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — refused config (exit {code})"));
                     }
                     else
                     {
-                        _fsm.TryTransition(BackendState.Faulted, $"{Name}: exited early (code {code}).");
-                        Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — exited early (code {code})");
+                        _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: exited early (code {code})."));
+                        Log?.Invoke(_outputTail.Annotate($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — exited early (code {code})"));
                     }
                     return;
                 }
@@ -214,8 +217,8 @@ public sealed class BasaltBackend : IModelBackend
         }
 
         await KillProcessAsync();
-        _fsm.TryTransition(BackendState.Faulted, $"{Name}: did not become healthy.");
-        Log?.Invoke($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — health timeout");
+        _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: did not become healthy."));
+        Log?.Invoke(_outputTail.Annotate($"{Name}: start FAILED {sw.ElapsedMilliseconds}ms — health timeout"));
     }
 
     public async Task StopAsync(CancellationToken ct)
@@ -278,7 +281,7 @@ public sealed class BasaltBackend : IModelBackend
             var code = SafeExitCode(_process);
             if (code == RefusedConfigExitCode)
                 _permanentFault = true;
-            _fsm.TryTransition(BackendState.Faulted, $"{Name}: process exited.");
+            _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: process exited."));
         }
         return healthy;
     }
@@ -552,8 +555,8 @@ public sealed class BasaltBackend : IModelBackend
                 {
                     _permanentFault = true;
                     _fsm.TryTransition(BackendState.Faulted,
-                        $"{Name}: Basalt refused the configuration (exit {exitCode}); fix the settings and reload.");
-                    Log?.Invoke($"{Name}: refused config (exit {exitCode}) — not restarting");
+                        _outputTail.Annotate($"{Name}: Basalt refused the configuration (exit {exitCode}); fix the settings and reload."));
+                    Log?.Invoke(_outputTail.Annotate($"{Name}: refused config (exit {exitCode}) — not restarting"));
                     return;
                 }
 
@@ -562,13 +565,13 @@ public sealed class BasaltBackend : IModelBackend
                 {
                     if (_restartCount >= MaxRestarts)
                     {
-                        _fsm.TryTransition(BackendState.Faulted, $"{Name}: restart limit reached ({MaxRestarts}).");
-                        Log?.Invoke($"{Name}: crash — restart limit ({MaxRestarts}) reached, giving up");
+                        _fsm.TryTransition(BackendState.Faulted, _outputTail.Annotate($"{Name}: restart limit reached ({MaxRestarts})."));
+                        Log?.Invoke(_outputTail.Annotate($"{Name}: crash — restart limit ({MaxRestarts}) reached, giving up"));
                         return;
                     }
                     delay = Backoff[_restartCount];
                     _restartCount++;
-                    Log?.Invoke($"{Name}: crash detected, restart {_restartCount}/{MaxRestarts} (backoff {delay.TotalSeconds:0}s)");
+                    Log?.Invoke(_outputTail.Annotate($"{Name}: crash detected, restart {_restartCount}/{MaxRestarts} (backoff {delay.TotalSeconds:0}s)"));
                 }
 
                 try
