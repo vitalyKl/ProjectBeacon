@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <Version>0.8.1.4</Version>
-    <InformationalVersion>0.8.1.4</InformationalVersion>
+    <Version>0.8.1.5</Version>
+    <InformationalVersion>0.8.1.5</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
