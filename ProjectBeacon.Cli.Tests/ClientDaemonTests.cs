@@ -514,7 +514,7 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSync_ConcurrentSyncs_Serialize()
+    public async Task ModelSync_ConcurrentSyncs_Serialize()
     {
         var handler = new RouteHandler
         {
@@ -530,7 +530,7 @@ public sealed class ClientDaemonTests : IDisposable
         await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
-            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused model-sync test runtime"));
         var sync = new DaemonModelSync(deps, state);
         try
         {
@@ -546,7 +546,7 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSync_SyncNow_UsesSameLock()
+    public async Task ModelSync_SyncNow_UsesSameLock()
     {
         var handler = new RouteHandler
         {
@@ -562,7 +562,7 @@ public sealed class ClientDaemonTests : IDisposable
         await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
-            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused model-sync test runtime"));
         var sync = new DaemonModelSync(deps, state);
         try
         {
@@ -579,7 +579,7 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSync_StructuredModels_DriveInProcessRuntime()
+    public async Task ModelSync_StructuredModels_DriveInProcessRuntime()
     {
         var handler = new RouteHandler
         {
@@ -589,7 +589,6 @@ public sealed class ClientDaemonTests : IDisposable
                 if (path.Contains("llamaswap-config", StringComparison.Ordinal))
                     return Json(new
                     {
-                        yaml = "models: {}\n",
                         port = 8080,
                         models = new[]
                         {
@@ -609,7 +608,7 @@ public sealed class ClientDaemonTests : IDisposable
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, modelRuntime,
             () => new WorkstationSettings { ConcurrentPortBase = 9000 },
-            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused model-sync test runtime"));
         var sync = new DaemonModelSync(deps, state);
         try
         {
@@ -662,7 +661,7 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSync_ServerOutage_KeepsTheLastSyncedConfigAndServes()
+    public async Task ModelSync_ServerOutage_KeepsTheLastSyncedConfigAndServes()
     {
         var mode = 0;
         var handler = new RouteHandler
@@ -676,7 +675,6 @@ public sealed class ClientDaemonTests : IDisposable
                     {
                         0 => Json(new
                         {
-                            yaml = "models: {}\n",
                             port = 8080,
                             models = new[]
                             {
@@ -694,7 +692,7 @@ public sealed class ClientDaemonTests : IDisposable
         await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true, ConcurrentPortBase = 9000 };
         var state = new DaemonRuntimeState("http://localhost", null);
         var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
-            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused model-sync test runtime"));
         var sync = new DaemonModelSync(deps, state);
         try
         {

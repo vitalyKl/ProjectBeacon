@@ -34,9 +34,8 @@ public enum RuntimeEngine
 }
 
 /// <summary>
-/// The internal unified model specification for the local runtime lifecycle (TZ §7.3). The
-/// llama-swap YAML shape stops at the parser boundary; backends and the scheduler consume
-/// this contract only.
+/// The internal unified model specification for the local runtime lifecycle (TZ §7.3). Backends
+/// and the scheduler consume this contract only.
 /// </summary>
 /// <param name="Name">Model identity used by the swapper and status surfaces.</param>
 /// <param name="LaunchCommand">Prebuilt server command line for this model.</param>
