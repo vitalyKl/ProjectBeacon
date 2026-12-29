@@ -620,7 +620,8 @@ public sealed class BasaltBackend : IModelBackend
 /// The parsed serve invocation for one Basalt model. Beacon owns the config file and the API
 /// port, so <c>--model</c> (the pack-path convention token), <c>--config</c>, and <c>--port</c>
 /// are removed from the user's arguments; everything else passes through (TZ §7.4, stage-6
-/// design §3.3).
+/// design §3.3). The prebuilt command line already carries the catalog row's extra flags, so
+/// they are not appended a second time.
 /// </summary>
 internal sealed record BasaltLaunchPlan(string Exe, IReadOnlyList<string> ServeArgs, string? PackPath)
 {
@@ -630,22 +631,22 @@ internal sealed record BasaltLaunchPlan(string Exe, IReadOnlyList<string> ServeA
         if (string.IsNullOrWhiteSpace(exe))
             return null;
 
-        var tokens = new List<string>(args);
-        tokens.AddRange(spec.ExtraFlags.Where(f => !string.IsNullOrWhiteSpace(f)));
-
+        // LaunchCommand is the prebuilt catalog line and already carries the row's extra flags.
+        // Appending ExtraFlags again duplicates them, and a spaced entry ("--gpu 0") would become
+        // one argv element the engine rejects as an unknown flag.
         string? packPath = null;
         var kept = new List<string>();
-        for (var i = 0; i < tokens.Count; i++)
+        for (var i = 0; i < args.Length; i++)
         {
-            var token = tokens[i];
+            var token = args[i];
             if (token.StartsWith("--model=", StringComparison.Ordinal))
             {
                 packPath = token["--model=".Length..];
                 continue;
             }
-            if (token == "--model" && i + 1 < tokens.Count)
+            if (token == "--model" && i + 1 < args.Length)
             {
-                packPath = tokens[++i];
+                packPath = args[++i];
                 continue;
             }
             if (token == "--config")
@@ -657,7 +658,7 @@ internal sealed record BasaltLaunchPlan(string Exe, IReadOnlyList<string> ServeA
                 || token == "--port"
                 || token.StartsWith("--port=", StringComparison.Ordinal))
             {
-                if (token == "--port" && i + 1 < tokens.Count)
+                if (token == "--port" && i + 1 < args.Length)
                     i++;
                 continue;
             }
