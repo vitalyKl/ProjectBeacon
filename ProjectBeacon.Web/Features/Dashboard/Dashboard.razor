@@ -296,7 +296,7 @@ else
     private sealed record AttentionItem(string Title, string Detail, string Href, string Tone);
 
     private ProjectPulseDto? _pulse;
-    private LlamaSwapStatusDto? _status;
+    private ModelRuntimeStatusDto? _status;
     private List<TaskItemDto> _running = [];
     private List<DaemonDeviceDto> _devices = [];
     private bool _allDevices;
@@ -350,7 +350,7 @@ else
             : $"{role} · {session.ModelName}";
     }
 
-    private LlamaSwapStatusDto? ShownLoad
+    private ModelRuntimeStatusDto? ShownLoad
     {
         get
         {
@@ -363,7 +363,7 @@ else
                 ? new GpuLoadDto(sample.GpuName, sample.GpuUtilizationPercent, sample.GpuMemoryUsedBytes, sample.GpuMemoryTotalBytes)
                 : null;
             var name = _devices.FirstOrDefault(d => d.Id == sample.DeviceId)?.Name;
-            return new LlamaSwapStatusDto(false, false, _status?.LoadedModel, null, null, null, _status?.LoadedModels,
+            return new ModelRuntimeStatusDto(false, false, _status?.LoadedModel, null, null, null, _status?.LoadedModels,
                 new HostLoadDto(sample.CpuPercent, sample.RamUsedBytes, sample.RamTotalBytes, gpu, sample.SampledAt),
                 name);
         }

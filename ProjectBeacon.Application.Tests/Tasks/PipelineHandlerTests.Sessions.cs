@@ -13,7 +13,7 @@ using Domain.Entities.Agents;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
-using Infrastructure.LlamaSwap;
+using Infrastructure.ModelRuntime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 
@@ -320,7 +320,7 @@ public sealed partial class PipelineHandlerTests
             _db.RoleBindings.Add(RoleBinding.Create(PipelineRole.Actor, backend.Id, projectId));
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-        var spawner = new ManualSessionSpawner(new LlamaSwapCatalog(8123));
+        var spawner = new ManualSessionSpawner(new ModelCatalog(8123));
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         var start = await new StartPipelineHandler(factory, spawner)
@@ -343,7 +343,7 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
-    public async Task LaunchSpec_OpenAiCompatible_DoesNotCreateLlamaSwapLaunchSpec()
+    public async Task LaunchSpec_OpenAiCompatible_DoesNotCreateLaunchSpec()
     {
         var (projectId, task) = await SeedTaskAsync("T");
         Guid runtimeOwnerId;
@@ -365,7 +365,7 @@ public sealed partial class PipelineHandlerTests
             _db.RoleBindings.Add(RoleBinding.Create(PipelineRole.Actor, backend.Id, projectId));
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-        var spawner = new ManualSessionSpawner(new LlamaSwapCatalog(8123));
+        var spawner = new ManualSessionSpawner(new ModelCatalog(8123));
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         await new StartPipelineHandler(factory, spawner)

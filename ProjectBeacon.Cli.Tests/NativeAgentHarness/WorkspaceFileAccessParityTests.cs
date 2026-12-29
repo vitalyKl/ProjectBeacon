@@ -22,13 +22,13 @@ public sealed class WorkspaceFileAccessParityTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new WorktreeWriteProvider();
         var mcp = new RecordingFileToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new InlineLlamaSync(),
+            modelRuntime,
+            new InlineModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -84,7 +84,7 @@ public sealed class WorkspaceFileAccessParityTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
@@ -98,8 +98,8 @@ public sealed class WorkspaceFileAccessParityTests
         var mcp = new RecordingFileToolClient();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new InlineLlamaSync(),
+            modelRuntime,
+            new InlineModelSync(),
             () => settings,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -290,7 +290,7 @@ public sealed class WorkspaceFileAccessParityTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class InlineLlamaSync : IDaemonLlamaSync
+    private sealed class InlineModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

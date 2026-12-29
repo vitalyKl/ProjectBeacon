@@ -270,12 +270,12 @@ public sealed class DaemonCommandLoopTests
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var tempDir = Path.Combine(Path.GetTempPath(), "beacon-hb-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var runtime = new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Heartbeat probe test runtime");
-        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(), _ => runtime);
-        var loop = new DaemonHeartbeatLoop(deps, new DaemonLlamaSync(deps, state), new DaemonAgentRuntimeGate(runtime), state, timing);
+        var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(), _ => runtime);
+        var loop = new DaemonHeartbeatLoop(deps, new DaemonModelSync(deps, state), new DaemonAgentRuntimeGate(runtime), state, timing);
 
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         api.OnHeartbeat = () => done.TrySetResult(true);

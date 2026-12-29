@@ -212,15 +212,15 @@ public record DeviceModelConfigDto(
 /// <summary>
 /// The port the client should use and the structured model list the device runtime consumes.
 /// </summary>
-public record LlamaSwapConfigDto(int Port, IReadOnlyList<DeviceModelConfigDto>? Models = null);
+public record ModelRuntimeConfigDto(int Port, IReadOnlyList<DeviceModelConfigDto>? Models = null);
 /// <summary>
-/// Fields for get llama swap config.
+/// Fields for the device model runtime configuration request.
 /// </summary>
-public record GetLlamaSwapConfigRequest(Guid DeviceId);
+public record GetModelRuntimeConfigRequest(Guid DeviceId);
 /// <summary>
-/// Command for get llama swap config.
+/// Command for the device model runtime configuration.
 /// </summary>
-public record GetLlamaSwapConfigCommand(GetLlamaSwapConfigRequest Request) : ICommand<Result<LlamaSwapConfigDto>>;
+public record GetModelRuntimeConfigCommand(GetModelRuntimeConfigRequest Request) : ICommand<Result<ModelRuntimeConfigDto>>;
 /// <summary>
 /// One CPU, memory, and GPU sample from a device heartbeat.
 /// </summary>

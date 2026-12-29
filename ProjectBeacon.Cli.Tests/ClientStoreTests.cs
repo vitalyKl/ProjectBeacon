@@ -152,7 +152,7 @@ public sealed class ClientStoreTests : IDisposable
 
         Assert.NotNull(error);
         Assert.Contains(file, error);
-        Assert.Equal(8080, settings.LlamaSwapPort);
+        Assert.Equal(8080, settings.ModelRuntimePort);
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public sealed class ClientStoreTests : IDisposable
     public void WorkstationSettings_Save_Atomic_LeavesNoTempFiles()
     {
         var file = Path.Combine(_dir, "workstation.json");
-        new WorkstationSettings { LlamaSwapPort = 9090 }.Save(file);
+        new WorkstationSettings { ModelRuntimePort = 9090 }.Save(file);
 
         Assert.True(File.Exists(file));
         Assert.Empty(Directory.EnumerateFiles(_dir, Path.GetFileName(file) + ".tmp-*"));

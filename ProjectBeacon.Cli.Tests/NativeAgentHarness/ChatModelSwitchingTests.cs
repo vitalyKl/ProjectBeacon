@@ -131,14 +131,14 @@ public sealed class ChatModelSwitchingTests
             Path.GetTempPath(), "beacon-switching-" + Guid.NewGuid().ToString("N"));
         private readonly HttpClient _control = new(new ConnectionStubHandler())
         { BaseAddress = new Uri("https://beacon.test/") };
-        private readonly ClientLlamaSwap _llama = new() { SkipRealProcess = true };
+        private readonly ClientModelRuntime _modelRuntime = new() { SkipRealProcess = true };
 
         internal Harness(bool useMaf, IChatProvider provider)
         {
             Runtime = useMaf
-                ? new MafAgentRuntime(_control, _llama, new CompletingLlamaSync(), LoadSettings,
+                ? new MafAgentRuntime(_control, _modelRuntime, new CompletingModelSync(), LoadSettings,
                     providerFactory: (_, _, _) => provider)
-                : new NativeAgentRuntime(_control, _llama, new CompletingLlamaSync(), LoadSettings,
+                : new NativeAgentRuntime(_control, _modelRuntime, new CompletingModelSync(), LoadSettings,
                     providerFactory: (_, _, _) => provider);
         }
 
@@ -147,14 +147,14 @@ public sealed class ChatModelSwitchingTests
         private WorkstationSettings LoadSettings() => new()
         {
             AgentDataDir = Path.Combine(_temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
 
         public async ValueTask DisposeAsync()
         {
             await Runtime.DisposeAsync();
             _control.Dispose();
-            await _llama.DisposeAsync();
+            await _modelRuntime.DisposeAsync();
             try { Directory.Delete(_temp, true); } catch { }
         }
     }
@@ -172,7 +172,7 @@ public sealed class ChatModelSwitchingTests
         }
     }
 
-    private sealed class CompletingLlamaSync : IDaemonLlamaSync
+    private sealed class CompletingModelSync : IDaemonModelSync
     {
         public Task RunModelTaskAsync(ModelResidencyPolicy residency, ModelWorkPriority priority, Func<IModelTaskLease, Task> action, CancellationToken ct)
             => action(NoopModelTaskLease.Instance);

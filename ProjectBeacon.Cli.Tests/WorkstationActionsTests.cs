@@ -41,7 +41,7 @@ public sealed class WorkstationActionsTests : IDisposable
         WorkstationSetup.SaveWorkstation("""{"modelsRoot":"D:\\models","llamaSwapPort":9090}""", file);
         var loaded = WorkstationSettings.Load(file);
         Assert.Equal(@"D:\models", loaded.ModelsRoot);
-        Assert.Equal(9090, loaded.LlamaSwapPort);
+        Assert.Equal(9090, loaded.ModelRuntimePort);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class WorkstationActionsTests : IDisposable
         Assert.Equal(9091, doc.RootElement.GetProperty("llamaSwapPort").GetInt32());
         var (loaded, error) = WorkstationSettings.TryRead(file);
         Assert.Null(error);
-        Assert.Equal(9091, loaded.LlamaSwapPort);
+        Assert.Equal(9091, loaded.ModelRuntimePort);
     }
 
     [Fact]

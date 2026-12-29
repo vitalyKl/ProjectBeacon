@@ -252,11 +252,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListRuntimesHandler>();
         services.AddTransient<DetachRuntimeHandler>();
         services.AddTransient<GetRuntimeDiagnosticsHandler>();
-        services.AddTransient<GetLlamaSwapConfigHandler>();
+        services.AddTransient<GetModelRuntimeConfigHandler>();
         services.AddTransient<ListHostSamplesHandler>();
         services.AddTransient<ListRuntimeMetricSamplesHandler>();
 
-        services.AddTransient<ILlamaSwapProxy, UnavailableLlamaSwapProxy>();
+        services.AddTransient<IModelProxy, UnavailableModelProxy>();
         services.AddTransient<UpsertLocalModelBackendHandler>();
         services.AddTransient<DeleteLocalModelBackendHandler>();
         services.AddTransient<SetRoleBindingHandler>();

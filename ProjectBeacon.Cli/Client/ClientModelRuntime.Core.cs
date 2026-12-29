@@ -9,7 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using ModelSwapping;
 
-public sealed partial class ClientLlamaSwap
+public sealed partial class ClientModelRuntime
 {
     /// <summary>Workstation runtime metrics sink (TZ §19); null keeps every recording call a no-op.</summary>
     internal RuntimeMetricsCollector? Metrics { get; set; }
@@ -60,7 +60,7 @@ public sealed partial class ClientLlamaSwap
             }
         }
 
-        throw new InvalidOperationException($"Local model '{name}' is not present in the active LlamaSwap configuration.");
+        throw new InvalidOperationException($"Local model '{name}' is not present in the active model runtime configuration.");
     }
 
     /// <summary>
@@ -425,10 +425,10 @@ public sealed partial class ClientLlamaSwap
         };
     }
 
-    private LlamaSwapStatusDto BuildOwnStatus()
+    private ModelRuntimeStatusDto BuildOwnStatus()
     {
         if (_own.Count == 0)
-            return new LlamaSwapStatusDto(false, false, null, null, null, null);
+            return new ModelRuntimeStatusDto(false, false, null, null, null, null);
 
         var backends = _own.Values.ToArray();
         var faulted = backends.Where(b => b.State == BackendState.Faulted).ToArray();
@@ -454,7 +454,7 @@ public sealed partial class ClientLlamaSwap
             .Select(b => new LoadedModelStatus(b.Name, b.State.ToString().ToLowerInvariant()))
             .ToList();
 
-        return new LlamaSwapStatusDto(available, healthy, loadedModel, memory, _lastSwap, error, loadedModels);
+        return new ModelRuntimeStatusDto(available, healthy, loadedModel, memory, _lastSwap, error, loadedModels);
     }
 
 }

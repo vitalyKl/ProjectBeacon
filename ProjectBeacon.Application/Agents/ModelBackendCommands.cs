@@ -155,7 +155,7 @@ public record DeleteAgentTemplateCommand(DeleteAgentTemplateRequest Request) : I
 /// Reads local model runtime status from one project-attached workstation. When DeviceId is omitted,
 /// the proxy selects automatically only if exactly one attached workstation is online.
 /// </summary>
-public record GetProxyStatusCommand(Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
+public record GetProxyStatusCommand(Guid? DeviceId = null) : ICommand<Result<ModelRuntimeStatusDto>>;
 /// <summary>
 /// Asks the selected project-attached workstation to reload the local model runtime. If DeviceId is omitted,
 /// the proxy proceeds only when exactly one attached workstation is online. Requires Project Owner/Admin.
@@ -163,7 +163,7 @@ public record GetProxyStatusCommand(Guid? DeviceId = null) : ICommand<Result<Lla
 public record ReloadProxyCommand(
     ActorContext Actor,
     Guid? RequestedProjectId = null,
-    Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
+    Guid? DeviceId = null) : ICommand<Result<ModelRuntimeStatusDto>>;
 /// <summary>
 /// Asks the selected project-attached workstation to unload the local models. If DeviceId is omitted,
 /// the proxy proceeds only when exactly one attached workstation is online. Requires Project Owner/Admin.
@@ -171,4 +171,4 @@ public record ReloadProxyCommand(
 public record UnloadProxyCommand(
     ActorContext Actor,
     Guid? RequestedProjectId = null,
-    Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
+    Guid? DeviceId = null) : ICommand<Result<ModelRuntimeStatusDto>>;

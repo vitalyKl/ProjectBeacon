@@ -66,7 +66,7 @@ public sealed record DaemonStatus
     public DateTimeOffset? LastCommandAt { get; init; }
     public bool LastCommandOk { get; init; }
     public string? Error { get; init; }
-    public LlamaSwapStatusDto? Llama { get; init; }
+    public ModelRuntimeStatusDto? ModelRuntime { get; init; }
     public HostLoadDto? Host { get; init; }
     public ClientUpdateProgress? UpdateProgress { get; init; }
     public IReadOnlyList<string> Log { get; init; } = [];

@@ -14,12 +14,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task MapsInstructionsFunctionCallsAndFunctionResultsAcrossProviderBoundary()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new RecordingProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession);
 
@@ -93,12 +93,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task RefreshesChatTurnBudgetForEachMafProviderRequest()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new RecordingProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         var remainingSeconds = 600;
         using var client = new MafChatClient(
@@ -145,12 +145,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task RuntimeTurnCancellationStopsProviderEvenWhenResponseEnumerationTokenIsNotCancelled()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new CancellationBlockingProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var turnCancellation = new CancellationTokenSource();
         using var client = new MafChatClient(
@@ -185,11 +185,11 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task RejectsIncompleteProviderStreamBeforeExposingToolCalls()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => new IncompleteToolCallProvider());
         using var client = new MafChatClient(providerSession);
         var options = new ChatOptions { Tools = [new StubFunction()] };
@@ -249,12 +249,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task StreamingResponseBackpressuresProviderWhenTheUpdateBufferIsFull()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new BackpressureProvider(MafChatClient.MaxBufferedUpdates);
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession);
 
@@ -287,11 +287,11 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task RecordsFailedProviderRequestDurationWithoutInventingFirstOutputLatency()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => new FailingProvider());
         using var client = new MafChatClient(providerSession);
 
@@ -432,7 +432,7 @@ public sealed class MafChatClientTests
         }
     }
 
-    private sealed class StubLlamaSync : IDaemonLlamaSync
+    private sealed class StubModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();
@@ -445,12 +445,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task PreflightCompactsOversizedRequestsBeforeTheFirstSend()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new SimpleTextProvider("Done.");
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
 
@@ -477,12 +477,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task RetriesACompactedRequestAfterAContextLengthRejection()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new OverflowOnceProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
 
@@ -503,12 +503,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task LongTaskWithRepeatedCompactionRecoversAndRecordsWhyEachRequestChanged()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new OverflowTwiceProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         var logged = new List<string>();
         using var client = new MafChatClient(
@@ -571,12 +571,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task DoesNotRetryAContextRejectionAfterContentWasEmitted()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new EmitThenOverflowProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
 
@@ -596,12 +596,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task StopsRequestLevelRetriesAtTheConfiguredLimit()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new AlwaysOverflowProvider();
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(1024, null));
 
@@ -624,12 +624,12 @@ public sealed class MafChatClientTests
     [Fact]
     public async Task CalibratesTheEstimatorFromProviderUsage()
     {
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new UsageReportingProvider(4000);
         await using var providerSession = new NativeAgentProviderSession(
             new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             (_, _, _) => provider);
         var estimator = new HarnessTokenEstimator();
         using var client = new MafChatClient(providerSession, HarnessContextBudget.Create(8192, null), estimator);

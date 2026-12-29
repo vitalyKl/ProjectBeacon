@@ -167,10 +167,10 @@ public sealed class CommandEnvelopeTests
         var dir = Path.Combine(Path.GetTempPath(), "beacon-envelope-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        var llama = new ClientLlamaSwap
+        var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        return new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        return new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings());
     }
 }

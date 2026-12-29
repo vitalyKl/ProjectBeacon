@@ -9,12 +9,12 @@ using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// Serves local model runtime status and controls only on an online workstation explicitly attached to the current project.
 /// </summary>
-public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
+public sealed class DeviceModelProxy : IModelProxy
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ICommandDispatcher _dispatcher;
 
-    public DeviceLlamaSwapProxy(
+    public DeviceModelProxy(
         IBeaconDbFactory dbFactory,
         ICommandDispatcher dispatcher)
     {
@@ -22,15 +22,15 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         _dispatcher = dispatcher;
     }
 
-    public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default) =>
+    public Task<ModelRuntimeStatusDto> GetStatusAsync(CancellationToken ct = default) =>
         GetStatusAsync(null, ct);
 
-    public async Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
+    public async Task<ModelRuntimeStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
     {
         var resolution = await FindOnlineRuntimeAsync(deviceId, ct);
         if (resolution.Device is null)
-            return new LlamaSwapStatusDto(false, false, null, null, null, resolution.Error);
-        var parsed = ParseProbe(resolution.Device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
+            return new ModelRuntimeStatusDto(false, false, null, null, null, resolution.Error);
+        var parsed = ParseProbe(resolution.Device.ProbeJson) ?? new ModelRuntimeStatusDto(false, false, null, null, null,
             "Connected project runtime has not reported model runtime status.");
         return parsed with { DeviceName = resolution.Device.Name };
     }
@@ -125,7 +125,7 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         return new RuntimeResolution(projectId, onlineRuntimes[0], null);
     }
 
-    public static LlamaSwapStatusDto? ParseProbe(string probeJson)
+    public static ModelRuntimeStatusDto? ParseProbe(string probeJson)
     {
         try
         {
@@ -134,7 +134,7 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
                 ? ParseHost(hostEl)
                 : null;
             if (!doc.RootElement.TryGetProperty("llamaSwapStatus", out var status))
-                return host is null ? null : new LlamaSwapStatusDto(false, false, null, null, null, null, null, host);
+                return host is null ? null : new ModelRuntimeStatusDto(false, false, null, null, null, null, null, host);
             var available = status.TryGetProperty("available", out var a) && a.GetBoolean();
             var healthy = status.TryGetProperty("healthy", out var h) && h.GetBoolean();
             var loaded = status.TryGetProperty("loadedModel", out var m) ? m.GetString() : null;
@@ -145,7 +145,7 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
                 lastSwap = parsed.ToUniversalTime();
             var error = status.TryGetProperty("error", out var err) ? err.GetString() : null;
             var models = ParseLoadedModels(status, loaded);
-            return new LlamaSwapStatusDto(available, healthy, loaded, memory, lastSwap, error, models, host);
+            return new ModelRuntimeStatusDto(available, healthy, loaded, memory, lastSwap, error, models, host);
         }
         catch (JsonException)
         {

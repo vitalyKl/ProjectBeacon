@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Caching.Memory;
 using ProjectBeacon.Infrastructure.Data;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 using ProjectBeacon.Infrastructure.Mail;
 using ProjectBeacon.Infrastructure.Security;
 using ProjectBeacon.Infrastructure.Attachments;
@@ -65,10 +65,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
         services.AddSingleton<ISecretProtector, AesSecretProtector>();
         services.AddSingleton<ITotp, RfcTotp>();
-        if (services.All(d => d.ServiceType != typeof(ILlamaSwapCatalog)))
+        if (services.All(d => d.ServiceType != typeof(IModelCatalog)))
         {
             var port = int.TryParse(Environment.GetEnvironmentVariable("BEACON_LLAMASWAP_PORT"), out var p) ? p : 8080;
-            services.AddSingleton<ILlamaSwapCatalog>(_ => new LlamaSwapCatalog(port));
+            services.AddSingleton<IModelCatalog>(_ => new ModelCatalog(port));
         }
         return services;
     }

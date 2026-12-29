@@ -18,16 +18,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var provider = new RepeatedLengthProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => provider);
 
@@ -69,16 +69,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => new InterleavedContentProvider());
@@ -140,16 +140,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => new UsageOnlyProvider());
@@ -193,16 +193,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        var scheduler = new CancelFirstModelTaskLlamaSync();
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        var scheduler = new CancelFirstModelTaskSync();
         var providerCalls = 0;
         var runtime = new MafAgentRuntime(
             control,
-            llama,
+            modelRuntime,
             scheduler,
             loadSettings,
             providerFactory: (_, _, _) =>
@@ -253,17 +253,17 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new BlockingProvider();
         var providerCalls = 0;
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
             {
@@ -313,11 +313,11 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
+            await using var restartedModelRuntime = new ClientModelRuntime { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
-                restartedLlama,
-                new StubLlamaSync(),
+                restartedModelRuntime,
+                new StubModelSync(),
                 loadSettings,
                 providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
                 {
@@ -365,17 +365,17 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new BlockingProvider();
         var providerCalls = 0;
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
             {
@@ -427,11 +427,11 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
+            await using var restartedModelRuntime = new ClientModelRuntime { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
-                restartedLlama,
-                new StubLlamaSync(),
+                restartedModelRuntime,
+                new StubModelSync(),
                 loadSettings,
                 providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
                 {
@@ -483,15 +483,15 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => new TextProvider("The first turn completed."));
 
@@ -524,11 +524,11 @@ public sealed class MafAgentRuntimeTests
             await runtime.DisposeAsync();
             runtimeDisposed = true;
 
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
+            await using var restartedModelRuntime = new ClientModelRuntime { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
-                restartedLlama,
-                new StubLlamaSync(),
+                restartedModelRuntime,
+                new StubModelSync(),
                 loadSettings,
                 providerFactory: (_, _, _) => new TextProvider("Never reached."));
 
@@ -572,18 +572,18 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new ToolThenBlockingProvider();
         var providerCalls = 0;
         var mcp = new RecoveryMcpToolClient();
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) == 1
                 ? new TextProvider("The initial turn completed.")
@@ -647,11 +647,11 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
-            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true };
+            await using var restartedModelRuntime = new ClientModelRuntime { SkipRealProcess = true };
             var restartedRuntime = new MafAgentRuntime(
                 control,
-                restartedLlama,
-                new StubLlamaSync(),
+                restartedModelRuntime,
+                new StubModelSync(),
                 loadSettings,
                 providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
                 {
@@ -707,16 +707,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var provider = new OverflowThenTextProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => provider);
 
@@ -754,16 +754,16 @@ public sealed class MafAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var provider = new EmitThenOverflowProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             loadSettings,
             providerFactory: (_, _, _) => provider);
 
@@ -1025,9 +1025,9 @@ public sealed class MafAgentRuntimeTests
         }
     }
 
-    private sealed class CancelFirstModelTaskLlamaSync : IDaemonLlamaSync
+    private sealed class CancelFirstModelTaskSync : IDaemonModelSync
     {
-        private readonly IDaemonLlamaSync _fallback = new StubLlamaSync();
+        private readonly IDaemonModelSync _fallback = new StubModelSync();
         private int _taskCount;
 
         public TaskCompletionSource FirstTaskStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1053,7 +1053,7 @@ public sealed class MafAgentRuntimeTests
         public void Release() => _fallback.Release();
     }
 
-    private sealed class StubLlamaSync : IDaemonLlamaSync
+    private sealed class StubModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

@@ -1,10 +1,10 @@
-namespace ProjectBeacon.Infrastructure.LlamaSwap;
+namespace ProjectBeacon.Infrastructure.ModelRuntime;
 
 using System.Text.RegularExpressions;
 /// <summary>
 /// One model row for the local model catalog: name, launch command, context size, TTL, extra flags, and whether it may stay resident.
 /// </summary>
-public sealed record LlamaSwapModelSpec(
+public sealed record ModelSpec(
     string Name,
     string LaunchCommand,
     int ContextSize,
@@ -16,13 +16,13 @@ public sealed record LlamaSwapModelSpec(
 /// chat-template (jinja) rules. The legacy YAML serialization was removed with the
 /// llama-swap external path; command building is the parity source that remains.
 /// </summary>
-public static class LlamaSwapConfigGenerator
+public static class LaunchCommandBuilder
 {
     private static readonly Regex ExecutableToken = new(@"^\s*(?:""(?<double>[^""]+)""|'(?<single>[^']+)'|(?<bare>\S+))", RegexOptions.Compiled);
     private static readonly Regex JinjaFlag = new(@"(?<!\S)--jinja(?!\S)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex NoJinjaFlag = new(@"(?<!\S)--no-jinja(?!\S)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public static string BuildCommand(LlamaSwapModelSpec model)
+    public static string BuildCommand(ModelSpec model)
     {
         var extraFlags = model.ExtraFlags
             .Where(f => !string.IsNullOrWhiteSpace(f))

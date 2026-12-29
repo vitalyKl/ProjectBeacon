@@ -13,11 +13,11 @@ public sealed class WorkstationDaemon : IAsyncDisposable
 {
     private readonly HttpClient _http;
     private readonly CancellationTokenSource _shutdown = new();
-    private readonly ClientLlamaSwap _llama;
+    private readonly ClientModelRuntime _modelRuntime;
     private readonly DaemonTiming _timing;
     private readonly IDaemonRuntimeState _state;
     private readonly IDaemonAgentRuntimeGate _gate;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly IDaemonModelSync _modelSync;
     private readonly IDaemonCommandExecutor _executor;
     private readonly IReadOnlyList<IDaemonLoop> _loops;
     private readonly ServiceProvider _services;
@@ -26,14 +26,14 @@ public sealed class WorkstationDaemon : IAsyncDisposable
 
     public WorkstationDaemon(
         HttpClient http,
-        ClientLlamaSwap llama,
+        ClientModelRuntime modelRuntime,
         Func<WorkstationSettings>? loadSettings = null,
         Action<string>? log = null,
         TimeProvider? timeProvider = null,
         DaemonConnectionHolder? connection = null)
     {
         _http = http;
-        _llama = llama;
+        _modelRuntime = modelRuntime;
         _timing = new DaemonTiming(timeProvider);
         _state = new DaemonRuntimeState(http.BaseAddress?.ToString().TrimEnd('/') ?? "", log, _shutdown.Cancel);
         // The connection snapshot is the single source of truth for the control plane URL and
@@ -45,9 +45,9 @@ public sealed class WorkstationDaemon : IAsyncDisposable
                 http.BaseAddress ?? new Uri("http://localhost/"),
                 http.DefaultRequestHeaders.Authorization?.Parameter);
         _connectionIsFallback = connection is null;
-        _llama.Log = message => _state.Log(message);
+        _modelRuntime.Log = message => _state.Log(message);
         var metrics = new RuntimeMetricsCollector();
-        _llama.Metrics = metrics;
+        _modelRuntime.Metrics = metrics;
         var settingsLoader = loadSettings ?? (() => WorkstationSettings.Load());
         string selectedRuntime;
         string? settingsError = null;
@@ -65,13 +65,13 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         }
 
         var useMafHarness = string.Equals(selectedRuntime, "maf", StringComparison.Ordinal);
-        Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory = useMafHarness
-            ? llamaSync => new MafAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg), metrics: metrics)
-            : llamaSync => new NativeAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg), metrics: metrics);
-        var deps = new DaemonDependencies(http, llama, settingsLoader, runtimeFactory, metrics);
+        Func<IDaemonModelSync, IAgentRuntime> runtimeFactory = useMafHarness
+            ? modelSync => new MafAgentRuntime(_http, modelRuntime, modelSync, settingsLoader, msg => _state.Log(msg), metrics: metrics)
+            : modelSync => new NativeAgentRuntime(_http, modelRuntime, modelSync, settingsLoader, msg => _state.Log(msg), metrics: metrics);
+        var deps = new DaemonDependencies(http, modelRuntime, settingsLoader, runtimeFactory, metrics);
         _services = DaemonServices.Build(deps, _timing, _state);
         _gate = _services.GetRequiredService<IDaemonAgentRuntimeGate>();
-        _llamaSync = _services.GetRequiredService<IDaemonLlamaSync>();
+        _modelSync = _services.GetRequiredService<IDaemonModelSync>();
         if (settingsError is not null)
         {
             _gate.ReportUnavailable(settingsError);
@@ -141,11 +141,11 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         await Task.WhenAll(_loops.Select(loop => loop.RunAsync(linked.Token)));
     }
 
-    public Task ReloadLlamaAsync(CancellationToken ct) => _llamaSync.ReloadAsync(ct);
+    public Task ReloadModelAsync(CancellationToken ct) => _modelSync.ReloadAsync(ct);
 
-    public Task UnloadLlamaAsync(CancellationToken ct) => _llamaSync.UnloadAsync(ct);
+    public Task UnloadModelAsync(CancellationToken ct) => _modelSync.UnloadAsync(ct);
 
-    public Task SyncLlamaNowAsync(CancellationToken ct) => _llamaSync.SyncNowAsync(ct);
+    public Task SyncModelsNowAsync(CancellationToken ct) => _modelSync.SyncNowAsync(ct);
 
     /// <summary>
     /// Applies a new control plane URL and device token as one atomic snapshot swap. Requests
@@ -193,8 +193,8 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         // still be streaming from a provider or coordinating a local model swap.
         _shutdown.Cancel();
         await _services.DisposeAsync();
-        await _llama.DisposeAsync();
-        _llamaSync.Release();
+        await _modelRuntime.DisposeAsync();
+        _modelSync.Release();
         _gate.Release();
         _shutdown.Dispose();
     }
@@ -217,14 +217,14 @@ public sealed class WorkstationDaemon : IAsyncDisposable
     /// <summary>
     /// Structured model config and port from GET /v1/devices/me/llamaswap-config.
     /// </summary>
-    public sealed class LlamaSwapConfigWire
+    public sealed class ModelRuntimeConfigWire
     {
         public int Port { get; set; }
-        public IReadOnlyList<LlamaSwapConfigModelWire>? Models { get; set; }
+        public IReadOnlyList<DeviceModelConfigWire>? Models { get; set; }
     }
 
     /// <summary>One structured model entry as delivered by the control plane.</summary>
-    public sealed class LlamaSwapConfigModelWire
+    public sealed class DeviceModelConfigWire
     {
         public string Name { get; set; } = "";
         public string LaunchCommand { get; set; } = "";

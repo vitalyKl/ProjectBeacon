@@ -8,7 +8,7 @@ using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.AgentHarness;
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 
 /// <summary>
 /// TZ §9.1/§9.5/§10 cross-provider end-to-end: alternating turns over the real wire shapes
@@ -51,7 +51,7 @@ public sealed class CrossProviderE2ETests
     {
         await using var server = new WireServer();
         server.Start();
-        var recorder = new RecordingLlamaSync();
+        var recorder = new RecordingModelSync();
         await using var harness = await Harness.CreateAsync(useMaf, server, recorder);
         var runtime = harness.Runtime;
         var session = await runtime.CreateSessionAsync("cross-provider", CancellationToken.None);
@@ -123,7 +123,7 @@ public sealed class CrossProviderE2ETests
     {
         await using var server = new WireServer { FailWith = 400 };
         server.Start();
-        var recorder = new RecordingLlamaSync();
+        var recorder = new RecordingModelSync();
         await using var harness = await Harness.CreateAsync(useMaf, server, recorder);
         var runtime = harness.Runtime;
         var session = await runtime.CreateSessionAsync("provider-rejection", CancellationToken.None);
@@ -168,7 +168,7 @@ public sealed class CrossProviderE2ETests
     }
 
     private static IReadOnlyList<RuntimeModelSpec> LocalModelSpecs() =>
-        [RuntimeModelSpec.FromLegacy(new LlamaSwapModelSpec("model-a", "llama-server -m a.gguf", 0, 300, []))];
+        [RuntimeModelSpec.FromLegacy(new ModelSpec("model-a", "llama-server -m a.gguf", 0, 300, []))];
 
     private sealed record RecordedRequest(
         string Path,
@@ -303,7 +303,7 @@ public sealed class CrossProviderE2ETests
         }
     }
 
-    private sealed class RecordingLlamaSync : IDaemonLlamaSync
+    private sealed class RecordingModelSync : IDaemonModelSync
     {
         internal List<(ModelResidencyPolicy Residency, ModelWorkPriority Priority)> Tasks { get; } = [];
         internal List<ModelResidencyPolicy> Requests { get; } = [];
@@ -340,25 +340,25 @@ public sealed class CrossProviderE2ETests
         private readonly string _temp = Path.Combine(
             Path.GetTempPath(), "beacon-cross-provider-" + Guid.NewGuid().ToString("N"));
         private readonly HttpClient _control;
-        private readonly ClientLlamaSwap _llama = new() { SkipRealProcess = true };
+        private readonly ClientModelRuntime _modelRuntime = new() { SkipRealProcess = true };
 
-        private Harness(bool useMaf, WireServer server, IDaemonLlamaSync llamaSync)
+        private Harness(bool useMaf, WireServer server, IDaemonModelSync modelSync)
         {
             _control = new HttpClient(new ConnectionStubHandler(server.Port))
             {
                 BaseAddress = new Uri("https://beacon.test/")
             };
             Runtime = useMaf
-                ? new MafAgentRuntime(_control, _llama, llamaSync, LoadSettings)
-                : new NativeAgentRuntime(_control, _llama, llamaSync, LoadSettings);
+                ? new MafAgentRuntime(_control, _modelRuntime, modelSync, LoadSettings)
+                : new NativeAgentRuntime(_control, _modelRuntime, modelSync, LoadSettings);
         }
 
-        internal static async Task<Harness> CreateAsync(bool useMaf, WireServer server, IDaemonLlamaSync llamaSync)
+        internal static async Task<Harness> CreateAsync(bool useMaf, WireServer server, IDaemonModelSync modelSync)
         {
-            var harness = new Harness(useMaf, server, llamaSync);
+            var harness = new Harness(useMaf, server, modelSync);
             // The local slot lives on the wire server's port so the production local-model
             // dispatch (exclusive residency, loopback base URL) resolves to the test endpoint.
-            await harness._llama.TickAsync(LocalModelSpecs(), server.Port, CancellationToken.None);
+            await harness._modelRuntime.TickAsync(LocalModelSpecs(), server.Port, CancellationToken.None);
             return harness;
         }
 
@@ -367,14 +367,14 @@ public sealed class CrossProviderE2ETests
         private WorkstationSettings LoadSettings() => new()
         {
             AgentDataDir = Path.Combine(_temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
 
         public async ValueTask DisposeAsync()
         {
             await Runtime.DisposeAsync();
             _control.Dispose();
-            await _llama.DisposeAsync();
+            await _modelRuntime.DisposeAsync();
             try { Directory.Delete(_temp, true); } catch { }
         }
     }

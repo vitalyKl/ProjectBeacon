@@ -14,15 +14,15 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// </summary>
 internal sealed class NativeAgentProviderService(
     HttpClient controlPlane,
-    ClientLlamaSwap llama,
-    IDaemonLlamaSync llamaSync,
+    ClientModelRuntime modelRuntime,
+    IDaemonModelSync modelSync,
     Func<WorkstationSettings> loadSettings,
     Func<HttpClient, string, string?, IChatProvider> providerFactory,
     RuntimeMetricsCollector? workstationMetrics = null)
 {
     private readonly HttpClient _controlPlane = controlPlane;
-    private readonly ClientLlamaSwap _llama = llama;
-    private readonly IDaemonLlamaSync _llamaSync = llamaSync;
+    private readonly ClientModelRuntime _modelRuntime = modelRuntime;
+    private readonly IDaemonModelSync _modelSync = modelSync;
     private readonly Func<WorkstationSettings> _loadSettings = loadSettings;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory = providerFactory;
     private readonly RuntimeMetricsCollector? _workstationMetrics = workstationMetrics;
@@ -33,7 +33,7 @@ internal sealed class NativeAgentProviderService(
         NativeAgentProviderMetricsCollector? metrics = null)
     {
         var resolved = await ResolveAsync(model, ct);
-        return new NativeAgentProviderSession(resolved, _llama, _llamaSync, _providerFactory, metrics, _workstationMetrics);
+        return new NativeAgentProviderSession(resolved, _modelRuntime, _modelSync, _providerFactory, metrics, _workstationMetrics);
     }
 
     private async Task<NativeResolvedProvider> ResolveAsync(string model, CancellationToken ct)
@@ -46,7 +46,7 @@ internal sealed class NativeAgentProviderService(
         var modelId = model[(separator + 1)..].Trim();
         if (providerId.Equals("beacon-local", StringComparison.OrdinalIgnoreCase))
         {
-            var port = _llama.Port > 0 ? _llama.Port : _loadSettings().LlamaSwapPort;
+            var port = _modelRuntime.Port > 0 ? _modelRuntime.Port : _loadSettings().ModelRuntimePort;
             return new NativeResolvedProvider(
                 "beacon-local",
                 $"http://127.0.0.1:{port}/v1",
@@ -106,8 +106,8 @@ internal sealed class NativeAgentProviderService(
 internal sealed class NativeAgentProviderSession : IAsyncDisposable
 {
     private readonly NativeResolvedProvider _resolved;
-    private readonly ClientLlamaSwap _llama;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly ClientModelRuntime _modelRuntime;
+    private readonly IDaemonModelSync _modelSync;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory;
     private readonly NativeAgentProviderMetricsCollector _metrics;
     private readonly RuntimeMetricsCollector? _workstationMetrics;
@@ -115,15 +115,15 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
     internal NativeAgentProviderSession(
         NativeResolvedProvider resolved,
-        ClientLlamaSwap llama,
-        IDaemonLlamaSync llamaSync,
+        ClientModelRuntime modelRuntime,
+        IDaemonModelSync modelSync,
         Func<HttpClient, string, string?, IChatProvider> providerFactory,
         NativeAgentProviderMetricsCollector? metrics = null,
         RuntimeMetricsCollector? workstationMetrics = null)
     {
         _resolved = resolved;
-        _llama = llama;
-        _llamaSync = llamaSync;
+        _modelRuntime = modelRuntime;
+        _modelSync = modelSync;
         _providerFactory = providerFactory;
         _metrics = metrics ?? new NativeAgentProviderMetricsCollector();
         _workstationMetrics = workstationMetrics;
@@ -143,8 +143,8 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
         try
         {
-            var baseUrl = _llama.GetLocalModelBaseUrl(_resolved.Model);
-            return await _llama.ProbeContextWindowAsync(_resolved.Model, baseUrl, ct);
+            var baseUrl = _modelRuntime.GetLocalModelBaseUrl(_resolved.Model);
+            return await _modelRuntime.ProbeContextWindowAsync(_resolved.Model, baseUrl, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested
             && ex is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException)
@@ -158,7 +158,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     public IChatProvider CreateProvider()
     {
         var baseUrl = _resolved.IsLocal
-            ? _llama.GetLocalModelBaseUrl(_resolved.Model)
+            ? _modelRuntime.GetLocalModelBaseUrl(_resolved.Model)
             : _resolved.BaseUrl;
         // The connection's stored protocol decides; the provider-name check is only the legacy
         // fallback for rows resolved before connection identity carried the protocol.
@@ -188,16 +188,16 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             {
                 // Every local request refreshes the idle clock: resident models never pass the
                 // swap-slot ensure below, and their TTL eviction must not fire mid-usage.
-                _llama.TouchModel(_resolved.Model);
-                await _llamaSync.RunModelRequestAsync(
-                    () => _llama.GetModelResidency(_resolved.Model),
+                _modelRuntime.TouchModel(_resolved.Model);
+                await _modelSync.RunModelRequestAsync(
+                    () => _modelRuntime.GetModelResidency(_resolved.Model),
                     async () =>
                     {
                         // Read residency after acquiring the lifecycle lease. Models that need the shared
                         // slot may only be selected once they own it.
-                        if (_llama.GetModelResidency(_resolved.Model)
+                        if (_modelRuntime.GetModelResidency(_resolved.Model)
                                 is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
-                            await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
+                            await _modelRuntime.EnsureSwapModelAsync(_resolved.Model, requestCt);
                         await _metrics.RunRequestAsync(request);
                     },
                     requestCt);

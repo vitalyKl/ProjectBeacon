@@ -3,11 +3,11 @@ namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.AgentHarness;
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 
 public sealed class RuntimeMetricsCollectorTests
 {
-    private static IReadOnlyList<RuntimeModelSpec> Specs(IReadOnlyList<LlamaSwapModelSpec> models)
+    private static IReadOnlyList<RuntimeModelSpec> Specs(IReadOnlyList<ModelSpec> models)
         => models.Select(m => RuntimeModelSpec.FromLegacy(m)).ToList();
 
     private static readonly string[] MetricKeys =
@@ -53,9 +53,9 @@ public sealed class RuntimeMetricsCollectorTests
     public async Task TickOwn_RuntimeStartAndSwitchEvent_AreRecorded()
     {
         var specs = Specs([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
-        var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
+        var ll = new ClientModelRuntime { SkipRealProcess = true, Metrics = metrics };
 
         ll.PreferSwapModel("qwen");
         await ll.TickAsync(specs, 8080, CancellationToken.None);
@@ -72,11 +72,11 @@ public sealed class RuntimeMetricsCollectorTests
     public async Task TickOwn_ModelSwap_RecordsSwitchWithPreviousModel()
     {
         var first = Specs([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var second = Specs([
-            new LlamaSwapModelSpec("llama", "llama-server -m l.gguf", 0, 300, [])]);
+            new ModelSpec("llama", "llama-server -m l.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
-        var ll = new ClientLlamaSwap { SkipRealProcess = true, Metrics = metrics };
+        var ll = new ClientModelRuntime { SkipRealProcess = true, Metrics = metrics };
 
         ll.PreferSwapModel("qwen");
         await ll.TickAsync(first, 8080, CancellationToken.None);
@@ -93,9 +93,9 @@ public sealed class RuntimeMetricsCollectorTests
     public async Task TickOwn_VramShort_RecordsAdmissionRejection()
     {
         var specs = Specs([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
+            new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(1),
@@ -114,9 +114,9 @@ public sealed class RuntimeMetricsCollectorTests
     public async Task TickOwn_FaultedSwapModel_RecordsStartFailureAndFailedSwitch()
     {
         var specs = Specs([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             // A foreign port owner faults the backend before any launch (TZ §8.5).
             PortHolderProbe = _ => 4242,
@@ -138,10 +138,10 @@ public sealed class RuntimeMetricsCollectorTests
     public async Task TickOwn_FaultThenRecovery_RecordsRecoveryAndBothSwitchOutcomes()
     {
         var specs = Specs([
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
         var metrics = new RuntimeMetricsCollector();
         var stub = new FaultThenReadyBackend();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             BackendFactory = (_, port, _) => { stub.Endpoint = port; return stub; },
             Metrics = metrics,

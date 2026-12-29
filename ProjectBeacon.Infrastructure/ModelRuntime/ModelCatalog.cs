@@ -1,17 +1,17 @@
-namespace ProjectBeacon.Infrastructure.LlamaSwap;
+namespace ProjectBeacon.Infrastructure.ModelRuntime;
 
 using Application.Runtime;
 /// <summary>
 /// Turns model backends into a local-runtime launch command. Default port is 8080.
 /// </summary>
-public sealed class LlamaSwapCatalog : ILlamaSwapCatalog
+public sealed class ModelCatalog : IModelCatalog
 {
-    public LlamaSwapCatalog(int port = 8080) => Port = port;
+    public ModelCatalog(int port = 8080) => Port = port;
 
     public int Port { get; }
 
     public string BuildLaunchSpec(string name, string launchCommand, int contextSize, int ttl, IReadOnlyList<string> extraFlags, string engine = "llama.cpp")
         => engine == "llama.cpp"
-            ? LlamaSwapConfigGenerator.BuildCommand(new LlamaSwapModelSpec(name, launchCommand, contextSize, ttl, extraFlags))
+            ? LaunchCommandBuilder.BuildCommand(new ModelSpec(name, launchCommand, contextSize, ttl, extraFlags))
             : (launchCommand ?? string.Empty).Trim();
 }

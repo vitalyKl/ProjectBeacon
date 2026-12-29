@@ -83,11 +83,11 @@ public static class ClientHost
             {
                 BaseAddress = connection.Snapshot.BaseAddress
             };
-            await using var llama = new ClientLlamaSwap { VramChecker = new ModelSwapping.NvidiaSmiVramChecker() };
+            await using var modelRuntime = new ClientModelRuntime { VramChecker = new ModelSwapping.NvidiaSmiVramChecker() };
             var fileLog = new ClientFileLog();
             await using var daemon = new WorkstationDaemon(
                 http,
-                llama,
+                modelRuntime,
                 () => WorkstationSettings.Load(),
                 interactive ? fileLog.Write : msg => { fileLog.Write(msg); Console.Error.WriteLine(msg); },
                 connection: connection);

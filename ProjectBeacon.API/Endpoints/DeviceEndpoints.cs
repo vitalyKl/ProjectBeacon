@@ -44,7 +44,7 @@ public static class DeviceEndpoints
             .RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapGet("/v1/devices/me/tasks/{taskId:guid}/workspace-bootstrap", GetTaskWorkspaceBootstrap)
             .RequireAuthorization().DisableAntiforgery().RequireDevice();
-        app.MapGet("/v1/devices/me/llamaswap-config", GetLlamaSwapConfig).RequireAuthorization().DisableAntiforgery().RequireDevice();
+        app.MapGet("/v1/devices/me/llamaswap-config", GetModelRuntimeConfig).RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapGet(ApiRoutes.DeviceProviderConnections, GetAgentProviderConnections).RequireAuthorization().DisableAntiforgery().RequireDevice();
         return app;
     }
@@ -306,11 +306,11 @@ public static class DeviceEndpoints
         return result.Success ? Results.Ok(result.Value) : ProblemResults.Unauthorized();
     }
 
-    private static async Task<IResult> GetLlamaSwapConfig(
-        GetLlamaSwapConfigHandler handler, HttpContext ctx, CancellationToken ct)
+    private static async Task<IResult> GetModelRuntimeConfig(
+        GetModelRuntimeConfigHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(actor.DeviceId!.Value)), ct);
+        var result = await handler.HandleAsync(new GetModelRuntimeConfigCommand(new GetModelRuntimeConfigRequest(actor.DeviceId!.Value)), ct);
         return result.Success ? Results.Ok(result.Value) : ProblemResults.Unauthorized();
     }
 }

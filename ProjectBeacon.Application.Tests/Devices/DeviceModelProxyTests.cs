@@ -9,17 +9,17 @@ using Domain.Entities.Agents;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Infrastructure.Data;
-using Infrastructure.LlamaSwap;
+using Infrastructure.ModelRuntime;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class DeviceLlamaSwapProxyTests : IDisposable
+public sealed class DeviceModelProxyTests : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly BeaconDbContext _db;
 
-    public DeviceLlamaSwapProxyTests()
+    public DeviceModelProxyTests()
     {
         (_connection, _db, var unscoped) = HandlerSqlite.Open();
         unscoped.Dispose();
@@ -34,7 +34,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     [Fact]
     public void ParseProbe_ReadsStatus()
     {
-        var status = DeviceLlamaSwapProxy.ParseProbe("""{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"qwen","memory":"1 GB","error":null}}""");
+        var status = DeviceModelProxy.ParseProbe("""{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"qwen","memory":"1 GB","error":null}}""");
         Assert.NotNull(status);
         Assert.True(status!.Available);
         Assert.True(status.Healthy);
@@ -45,7 +45,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     [Fact]
     public void ParseProbe_ReadsLoadedModelsAndHostLoad()
     {
-        var status = DeviceLlamaSwapProxy.ParseProbe(
+        var status = DeviceModelProxy.ParseProbe(
             """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"qwen, embed","loadedModels":[{"name":"qwen","state":"ready"},{"name":"embed","state":"starting"}]},"hostLoad":{"cpuPercent":12.5,"ramUsedBytes":1024,"ramTotalBytes":4096,"gpu":{"name":"RTX","utilizationPercent":40,"memoryUsedBytes":100,"memoryTotalBytes":200},"sampledAt":"2026-09-18T12:00:00Z"}}""");
         Assert.NotNull(status);
         Assert.Equal(2, status!.LoadedModels!.Count);
@@ -60,11 +60,11 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     [Fact]
     public void ParseProbe_HostLoadWithNullFields_DoesNotThrow()
     {
-        var status = DeviceLlamaSwapProxy.ParseProbe(
+        var status = DeviceModelProxy.ParseProbe(
             """{"hostLoad":{"cpuPercent":null,"ramUsedBytes":null,"ramTotalBytes":null,"gpu":null,"sampledAt":null}}""");
         Assert.Null(status);
 
-        var partial = DeviceLlamaSwapProxy.ParseProbe(
+        var partial = DeviceModelProxy.ParseProbe(
             """{"hostLoad":{"cpuPercent":null,"ramUsedBytes":1024,"ramTotalBytes":4096,"gpu":{"name":"RTX","utilizationPercent":null,"memoryUsedBytes":null,"memoryTotalBytes":null},"sampledAt":"2026-09-18T12:00:00Z"}}""");
         Assert.NotNull(partial);
         Assert.Null(partial!.Host!.CpuPercent);
@@ -107,7 +107,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         services.AddTransient<GetCommandHandler>();
         services.AddSingleton<ICommandDispatcher, ApplicationDispatcher>();
         using var provider = services.BuildServiceProvider();
-        var proxy = new DeviceLlamaSwapProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
+        var proxy = new DeviceModelProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
         var status = await proxy.GetStatusAsync(TestContext.Current.CancellationToken);
         Assert.True(status.Available);
         Assert.Equal("qwen", status.LoadedModel);
@@ -184,7 +184,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         services.AddTransient<GetCommandHandler>();
         services.AddSingleton<ICommandDispatcher, ApplicationDispatcher>();
         using var provider = services.BuildServiceProvider();
-        var proxy = new DeviceLlamaSwapProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
+        var proxy = new DeviceModelProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
 
         var noSelection = await proxy.GetStatusAsync(TestContext.Current.CancellationToken);
         Assert.False(noSelection.Available);
@@ -245,7 +245,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         services.AddTransient<GetCommandHandler>();
         services.AddSingleton<ICommandDispatcher, ApplicationDispatcher>();
         using var provider = services.BuildServiceProvider();
-        var proxy = new DeviceLlamaSwapProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
+        var proxy = new DeviceModelProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
 
         var status = await proxy.GetStatusAsync(TestContext.Current.CancellationToken);
         Assert.False(status.Available);
@@ -303,7 +303,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
         services.AddTransient<GetCommandHandler>();
         services.AddSingleton<ICommandDispatcher, ApplicationDispatcher>();
         using var provider = services.BuildServiceProvider();
-        var proxy = new DeviceLlamaSwapProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
+        var proxy = new DeviceModelProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
 
         var status = await proxy.GetStatusAsync(TestContext.Current.CancellationToken);
         Assert.False(status.Available);
@@ -375,7 +375,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSwapConfig_FromAttachedBackends()
+    public async Task ModelRuntimeConfig_FromAttachedBackends()
     {
         Guid deviceId;
         using (TenantScope.EnterUnscoped())
@@ -397,8 +397,8 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
                 new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"A:\work", TestActorFactory.MemberFor(project.Id, user.Id))), TestContext.Current.CancellationToken);
         }
 
-        var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
-            .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
+        var result = await new GetModelRuntimeConfigHandler(HandlerSqlite.Factory(_connection), new ModelCatalog())
+            .HandleAsync(new GetModelRuntimeConfigCommand(new GetModelRuntimeConfigRequest(deviceId)), TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
         Assert.Equal(8080, result.Value!.Port);
         var models = result.Value.Models;
@@ -413,7 +413,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSwapConfig_StructuredModels_CarryProcessedCommands()
+    public async Task ModelRuntimeConfig_StructuredModels_CarryProcessedCommands()
     {
         Guid deviceId;
         using (TenantScope.EnterUnscoped())
@@ -431,8 +431,8 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
             deviceId = created.Value!.Id;
         }
 
-        var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
-            .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
+        var result = await new GetModelRuntimeConfigHandler(HandlerSqlite.Factory(_connection), new ModelCatalog())
+            .HandleAsync(new GetModelRuntimeConfigCommand(new GetModelRuntimeConfigRequest(deviceId)), TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
         var models = result.Value!.Models;
         Assert.NotNull(models);
@@ -449,7 +449,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSwapConfig_LocalEngines_CarryEngineKey()
+    public async Task ModelRuntimeConfig_LocalEngines_CarryEngineKey()
     {
         Guid deviceId;
         using (TenantScope.EnterUnscoped())
@@ -468,8 +468,8 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
             deviceId = created.Value!.Id;
         }
 
-        var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
-            .HandleAsync(new GetLlamaSwapConfigCommand(new GetLlamaSwapConfigRequest(deviceId)), TestContext.Current.CancellationToken);
+        var result = await new GetModelRuntimeConfigHandler(HandlerSqlite.Factory(_connection), new ModelCatalog())
+            .HandleAsync(new GetModelRuntimeConfigCommand(new GetModelRuntimeConfigRequest(deviceId)), TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error);
         var models = result.Value!.Models;
         Assert.NotNull(models);

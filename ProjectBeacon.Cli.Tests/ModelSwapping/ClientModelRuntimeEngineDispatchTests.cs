@@ -3,7 +3,7 @@ namespace ProjectBeacon.Cli.Tests.ModelSwapping;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
 
-public sealed class ClientLlamaSwapEngineDispatchTests
+public sealed class ClientModelRuntimeEngineDispatchTests
 {
     [Theory]
     [InlineData(RuntimeEngine.LlamaCpp, typeof(LlamaServerBackend))]
@@ -11,7 +11,7 @@ public sealed class ClientLlamaSwapEngineDispatchTests
     [InlineData(RuntimeEngine.Strata, typeof(StrataBackend))]
     public void CreateBackend_DispatchesByEngine(RuntimeEngine engine, Type expected)
     {
-        var swap = new ClientLlamaSwap();
+        var swap = new ClientModelRuntime();
         var spec = new RuntimeModelSpec("m", "cmd", 4096, 0, [], Engine: engine);
 
         var backend = swap.CreateBackend("m", 9000, spec);

@@ -19,7 +19,7 @@ public record HostLoadDto(
     DateTimeOffset? SampledAt);
 
 /// <summary>Local model runtime availability, loaded models, and an optional host sample.</summary>
-public record LlamaSwapStatusDto(
+public record ModelRuntimeStatusDto(
     bool Available,
     bool Healthy,
     string? LoadedModel,
@@ -31,18 +31,18 @@ public record LlamaSwapStatusDto(
     string? DeviceName = null);
 
 /// <summary>Reads local model runtime status and asks it to reload or unload.</summary>
-public interface ILlamaSwapProxy
+public interface IModelProxy
 {
-    Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default);
+    Task<ModelRuntimeStatusDto> GetStatusAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Reads one explicitly selected project runtime. Proxies that do not support
     /// workstation selection fail closed when a device is requested.
     /// </summary>
-    Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default) =>
+    Task<ModelRuntimeStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default) =>
         deviceId is null
             ? GetStatusAsync(ct)
-            : Task.FromResult(new LlamaSwapStatusDto(
+            : Task.FromResult(new ModelRuntimeStatusDto(
                 false, false, null, null, null,
                 "This runtime proxy does not support selecting a workstation."));
 
@@ -60,10 +60,10 @@ public interface ILlamaSwapProxy
 }
 
 /// <summary>Proxy used when the supervisor is not running. Status is unavailable and reload and unload return false.</summary>
-public sealed class UnavailableLlamaSwapProxy : ILlamaSwapProxy
+public sealed class UnavailableModelProxy : IModelProxy
 {
-    public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default)
-        => Task.FromResult(new LlamaSwapStatusDto(false, false, null, null, null, "The local model runtime is not available."));
+    public Task<ModelRuntimeStatusDto> GetStatusAsync(CancellationToken ct = default)
+        => Task.FromResult(new ModelRuntimeStatusDto(false, false, null, null, null, "The local model runtime is not available."));
 
     public Task<bool> ReloadAsync(CancellationToken ct = default) => Task.FromResult(false);
 
@@ -71,7 +71,7 @@ public sealed class UnavailableLlamaSwapProxy : ILlamaSwapProxy
 }
 
 /// <summary>Listening port plus the builder for one model's launch spec.</summary>
-public interface ILlamaSwapCatalog
+public interface IModelCatalog
 {
     int Port { get; }
 

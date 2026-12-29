@@ -17,7 +17,7 @@ public sealed class MafCommandApprovalTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
@@ -31,8 +31,8 @@ public sealed class MafCommandApprovalTests
         var provider = new CommandApprovalProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new InlineLlamaSync(),
+            modelRuntime,
+            new InlineModelSync(),
             () => settings,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new EmptyMcpToolClient()));
@@ -119,7 +119,7 @@ public sealed class MafCommandApprovalTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
@@ -133,8 +133,8 @@ public sealed class MafCommandApprovalTests
         var provider = new CommandApprovalProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new InlineLlamaSync(),
+            modelRuntime,
+            new InlineModelSync(),
             () => settings,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new EmptyMcpToolClient()));
@@ -217,7 +217,7 @@ public sealed class MafCommandApprovalTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -230,8 +230,8 @@ public sealed class MafCommandApprovalTests
         var provider = new MafAskUserProvider();
         var runtime = new MafAgentRuntime(
             control,
-            llama,
-            new InlineLlamaSync(),
+            modelRuntime,
+            new InlineModelSync(),
             () => settings,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new EmptyMcpToolClient()));
@@ -412,7 +412,7 @@ public sealed class MafCommandApprovalTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class InlineLlamaSync : IDaemonLlamaSync
+    private sealed class InlineModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

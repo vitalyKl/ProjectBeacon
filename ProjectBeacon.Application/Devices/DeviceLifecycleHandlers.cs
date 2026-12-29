@@ -211,7 +211,7 @@ public class HeartbeatDeviceHandler : ICommandHandler<HeartbeatDeviceCommand, Re
 
     private static void RecordHostSample(IBeaconDb db, Guid deviceId, string? probeJson)
     {
-        var host = DeviceLlamaSwapProxy.ParseProbe(probeJson ?? "{}")?.Host;
+        var host = DeviceModelProxy.ParseProbe(probeJson ?? "{}")?.Host;
         if (host is null)
             return;
         db.DeviceHostSamples.Add(DeviceHostSample.Create(

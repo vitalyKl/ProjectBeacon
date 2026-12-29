@@ -252,7 +252,7 @@ else
     private string _plannerInstructions = string.Empty;
     private string _actorInstructions = string.Empty;
     private string _reviewInstructions = string.Empty;
-    private LlamaSwapStatusDto? _status;
+    private ModelRuntimeStatusDto? _status;
     private bool _canManageProxy;
     private bool _busy;
     private Guid _userId;
@@ -568,7 +568,7 @@ else
         _ => L["RuntimeOfflineHint"].Value
     };
 
-    private void SetRuntimeStatus(LlamaSwapStatusDto? status)
+    private void SetRuntimeStatus(ModelRuntimeStatusDto? status)
     {
         _status = status;
         var rawError = status is { Available: true } ? status.Error : null;

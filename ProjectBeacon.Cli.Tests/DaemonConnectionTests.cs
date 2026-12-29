@@ -31,8 +31,8 @@ public sealed class DaemonConnectionTests : IDisposable
         var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         var observed = new ConcurrentQueue<ObservedRequest>();
         using var http = NewClient(connection, observed, TimeSpan.Zero);
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings(), connection: connection);
         daemon.HeartbeatInterval = TimeSpan.FromMilliseconds(25);
         daemon.CommandErrorDelay = TimeSpan.FromMilliseconds(25);
         daemon.ErrorBackoffInterval = TimeSpan.FromMilliseconds(25);
@@ -66,8 +66,8 @@ public sealed class DaemonConnectionTests : IDisposable
         var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         var observed = new ConcurrentQueue<ObservedRequest>();
         using var http = NewClient(connection, observed, TimeSpan.FromMilliseconds(300));
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings(), connection: connection);
         daemon.HeartbeatInterval = TimeSpan.FromMilliseconds(25);
         daemon.CommandErrorDelay = TimeSpan.FromMilliseconds(25);
         daemon.ErrorBackoffInterval = TimeSpan.FromMilliseconds(25);
@@ -93,8 +93,8 @@ public sealed class DaemonConnectionTests : IDisposable
         var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         var observed = new ConcurrentQueue<ObservedRequest>();
         using var http = NewClient(connection, observed, TimeSpan.Zero);
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings(), connection: connection);
 
         using var cts = new CancellationTokenSource();
         var run = daemon.RunAsync(cts.Token);

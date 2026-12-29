@@ -19,10 +19,10 @@ internal interface IDaemonCommandExecutor
 internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 {
     private readonly HttpClient _http;
-    private readonly ClientLlamaSwap _llama;
+    private readonly ClientModelRuntime _modelRuntime;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly IDaemonAgentRuntimeGate _gate;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly IDaemonModelSync _modelSync;
     private readonly IDaemonChatSession _chat;
     private readonly IDaemonRuntimeState _state;
     private readonly DaemonTiming _timing;
@@ -32,17 +32,17 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
     public DaemonCommandExecutor(
         DaemonDependencies deps,
         IDaemonAgentRuntimeGate gate,
-        IDaemonLlamaSync llamaSync,
+        IDaemonModelSync modelSync,
         IDaemonChatSession chat,
         IDaemonRuntimeState state,
         DaemonTiming timing,
         GitSyncService gitSync)
     {
         _http = deps.Http;
-        _llama = deps.Llama;
+        _modelRuntime = deps.ModelRuntime;
         _loadSettings = deps.LoadSettings;
         _gate = gate;
-        _llamaSync = llamaSync;
+        _modelSync = modelSync;
         _chat = chat;
         _state = state;
         _timing = timing;
@@ -278,19 +278,19 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 return await _chat.ReplyFormAsync(payload, ct);
             if (kind == WorkstationCommandKind.ReloadProxy)
             {
-                await _llamaSync.RunLockedAsync(() => _llama.ReloadAsync(ct), ct);
-                return (true, JsonSerializer.Serialize(_llama.StatusWire()), null);
+                await _modelSync.RunLockedAsync(() => _modelRuntime.ReloadAsync(ct), ct);
+                return (true, JsonSerializer.Serialize(_modelRuntime.StatusWire()), null);
             }
             if (kind == WorkstationCommandKind.UnloadProxy)
             {
-                await _llamaSync.RunLockedAsync(() => _llama.UnloadAsync(ct), ct);
-                return (true, JsonSerializer.Serialize(_llama.StatusWire()), null);
+                await _modelSync.RunLockedAsync(() => _modelRuntime.UnloadAsync(ct), ct);
+                return (true, JsonSerializer.Serialize(_modelRuntime.StatusWire()), null);
             }
             if (kind == WorkstationCommandKind.SwapModel)
             {
                 var name = DaemonPayload.ExtractSwapName(DaemonPayload.ReadModelName(payload));
-                await _llamaSync.RunLockedAsync(() => _llama.EnsureSwapModelAsync(name, ct), ct);
-                return (true, JsonSerializer.Serialize(_llama.StatusWire()), null);
+                await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureSwapModelAsync(name, ct), ct);
+                return (true, JsonSerializer.Serialize(_modelRuntime.StatusWire()), null);
             }
             if (kind == WorkstationCommandKind.ReconcileDesired)
                 return await ReconcileDesiredAsync(payload, ct);
@@ -320,7 +320,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 
             string result = kind switch
             {
-                WorkstationCommandKind.Probe => WorkstationProbe.ProbeJson(_llama.StatusWire()),
+                WorkstationCommandKind.Probe => WorkstationProbe.ProbeJson(_modelRuntime.StatusWire()),
                 WorkstationCommandKind.SaveWorkstation => WorkstationSetup.SaveWorkstation(payload),
                 WorkstationCommandKind.Install => WorkstationSetup.Install(payload),
                 _ => throw new InvalidOperationException($"Unknown command {kind}.")
@@ -1143,7 +1143,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 
     private async Task<(bool Ok, string? Result, string? Error)> ReconcileDesiredAsync(string payload, CancellationToken ct)
     {
-        await _llamaSync.SyncAsync(_loadSettings(), ct);
+        await _modelSync.SyncAsync(_loadSettings(), ct);
         using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "{}" : payload);
         if (doc.RootElement.TryGetProperty("workstation", out var workstation)
             && workstation.ValueKind == JsonValueKind.Object)

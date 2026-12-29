@@ -36,7 +36,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     private static readonly Guid AccountA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
     private static readonly Guid AccountB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2");
 
-    private sealed class RecordingLlamaSwapProxy : ILlamaSwapProxy
+    private sealed class RecordingModelProxy : IModelProxy
     {
         public int ReloadCalls { get; private set; }
         public int UnloadCalls { get; private set; }
@@ -44,13 +44,13 @@ public sealed class ModelBackendHandlerTests : IDisposable
         public List<Guid?> ReloadTargets { get; } = [];
         public List<Guid?> UnloadTargets { get; } = [];
 
-        public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default) =>
-            Task.FromResult(new LlamaSwapStatusDto(true, true, null, null, null, null));
+        public Task<ModelRuntimeStatusDto> GetStatusAsync(CancellationToken ct = default) =>
+            Task.FromResult(new ModelRuntimeStatusDto(true, true, null, null, null, null));
 
-        public Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
+        public Task<ModelRuntimeStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
         {
             StatusTargets.Add(deviceId);
-            return Task.FromResult(new LlamaSwapStatusDto(true, true, null, null, null, null));
+            return Task.FromResult(new ModelRuntimeStatusDto(true, true, null, null, null, null));
         }
 
         public Task<bool> ReloadAsync(CancellationToken ct = default)
@@ -604,7 +604,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     [Theory]
     [InlineData(ModelBackendType.FreeToken)]
     [InlineData(ModelBackendType.OpenAiCompatible)]
-    public async Task SessionSpawner_DoesNotCreateLlamaSwapLaunchSpec_ForRemoteProviders(ModelBackendType backendType)
+    public async Task SessionSpawner_DoesNotCreateLaunchSpec_ForRemoteProviders(ModelBackendType backendType)
     {
         var (_, projectId) = await SeedProjectAsync(_db, "OrgA", "A");
         var ownerId = await SeedOwnerAsync(projectId);
@@ -618,7 +618,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var spawner = new ManualSessionSpawner(new Infrastructure.LlamaSwap.LlamaSwapCatalog());
+        var spawner = new ManualSessionSpawner(new Infrastructure.ModelRuntime.ModelCatalog());
         await using var scopedDb = HandlerSqlite.Factory(_connection, Scope(projectId)).CreateDbContext();
         var session = await spawner.SpawnAsync(
             scopedDb, projectId, PipelineRole.Actor, Guid.NewGuid(), TestContext.Current.CancellationToken);
@@ -674,7 +674,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var spawner = new ManualSessionSpawner(new Infrastructure.LlamaSwap.LlamaSwapCatalog());
+        var spawner = new ManualSessionSpawner(new Infrastructure.ModelRuntime.ModelCatalog());
         await using var scopedDb = HandlerSqlite.Factory(_connection, Scope(projectId)).CreateDbContext();
         var session = await spawner.SpawnAsync(
             scopedDb, projectId, PipelineRole.Actor, Guid.NewGuid(), TestContext.Current.CancellationToken);
@@ -856,7 +856,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
         var (_, projectId) = await SeedProjectAsync(_db, "ProxyOrg", "ProxyProject");
         var ownerId = await SeedOwnerAsync(projectId);
         var memberId = await SeedMemberAsync(projectId);
-        var proxy = new RecordingLlamaSwapProxy();
+        var proxy = new RecordingModelProxy();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var authorization = new AuthorizationService();
         var reload = new ReloadProxyHandler(factory, proxy, authorization);
@@ -899,7 +899,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     {
         var (_, projectId) = await SeedProjectAsync(_db, "ProxyTargetOrg", "ProxyTargetProject");
         var ownerId = await SeedOwnerAsync(projectId);
-        var proxy = new RecordingLlamaSwapProxy();
+        var proxy = new RecordingModelProxy();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var authorization = new AuthorizationService();
         var status = new GetProxyStatusHandler(proxy);
@@ -929,7 +929,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
     {
         var (_, projectId) = await SeedProjectAsync(_db, "ProxyOfflineOrg", "ProxyOfflineProject");
         var ownerId = await SeedOwnerAsync(projectId);
-        var proxy = new UnavailableLlamaSwapProxy();
+        var proxy = new UnavailableModelProxy();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var actor = ProjectActor(ownerId, projectId);
 

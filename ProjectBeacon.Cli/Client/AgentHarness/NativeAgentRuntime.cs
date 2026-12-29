@@ -14,8 +14,8 @@ using ProjectBeacon.Cli.Client.TaskMemory;
 /// </summary>
 internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
 {
-    private readonly ClientLlamaSwap _llama;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly ClientModelRuntime _modelRuntime;
+    private readonly IDaemonModelSync _modelSync;
     private readonly AgentTurnScheduler _turnScheduler;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly Action<string>? _log;
@@ -28,8 +28,8 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
 
     public NativeAgentRuntime(
         HttpClient controlPlane,
-        ClientLlamaSwap llama,
-        IDaemonLlamaSync llamaSync,
+        ClientModelRuntime modelRuntime,
+        IDaemonModelSync modelSync,
         Func<WorkstationSettings> loadSettings,
         Action<string>? log = null,
         Func<HttpClient, string, string?, IChatProvider>? providerFactory = null,
@@ -37,9 +37,9 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
         Action<WorkstationSettings>? saveSettings = null,
         RuntimeMetricsCollector? metrics = null)
     {
-        _llama = llama;
-        _llamaSync = llamaSync;
-        _turnScheduler = new AgentTurnScheduler(llama, llamaSync);
+        _modelRuntime = modelRuntime;
+        _modelSync = modelSync;
+        _turnScheduler = new AgentTurnScheduler(modelRuntime, modelSync);
         _loadSettings = loadSettings;
         _log = log;
         _sessionStore = new NativeAgentSessionStore(_loadSettings, NativeAgentPromptCatalog.BuildSystemPrompt);
@@ -73,8 +73,8 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
 
         var providerService = new NativeAgentProviderService(
             controlPlane,
-            _llama,
-            _llamaSync,
+            _modelRuntime,
+            _modelSync,
             _loadSettings,
             providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)),
             metrics);
@@ -389,7 +389,7 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
         // Provider reachability is intentionally checked on the first request: this readiness
         // probe must not make a live network call or reject cloud providers because the local
         // llama-server is currently unloaded.
-        var warning = _llama.NativeToolCallingWarning();
+        var warning = _modelRuntime.NativeToolCallingWarning();
         if (!string.IsNullOrWhiteSpace(warning))
             _log?.Invoke(warning);
         return Task.FromResult(new AgentRuntimeReadiness(true, null, fullPath, warning));

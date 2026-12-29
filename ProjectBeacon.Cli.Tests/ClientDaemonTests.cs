@@ -73,8 +73,8 @@ public sealed class ClientDaemonTests : IDisposable
     {
         var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         using var http = new HttpClient { BaseAddress = new Uri("http://old.example/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings(), connection: connection);
         Assert.Equal("http://old.example", daemon.Snapshot.Url);
         daemon.SetControlPlane("http://localhost:5083");
         Assert.Equal(new Uri("http://localhost:5083/"), connection.Snapshot.BaseAddress);
@@ -86,8 +86,8 @@ public sealed class ClientDaemonTests : IDisposable
     {
         var connection = new DaemonConnectionHolder(new Uri("http://localhost:5083/"), "bcd_old");
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost:5083/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings(), connection: connection);
         daemon.SetToken("bcd_new");
         Assert.Equal("bcd_new", connection.Snapshot.Token);
         Assert.False(daemon.Snapshot.Connected);
@@ -107,51 +107,51 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task LlamaSwap_TickAndReload_CreatesBackendOnceAndRecreatesOnReload()
+    public async Task ModelRuntime_TickAndReload_CreatesBackendOnceAndRecreatesOnReload()
     {
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         var specs = new[] { new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, []) };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync(specs, 8080, CancellationToken.None);
-        Assert.Equal(1, llama.StartCount);
-        await llama.TickAsync(specs, 8080, CancellationToken.None);
-        Assert.Equal(1, llama.StartCount);
-        await llama.ReloadAsync(CancellationToken.None);
-        Assert.Equal(2, llama.StartCount);
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync(specs, 8080, CancellationToken.None);
+        Assert.Equal(1, modelRuntime.StartCount);
+        await modelRuntime.TickAsync(specs, 8080, CancellationToken.None);
+        Assert.Equal(1, modelRuntime.StartCount);
+        await modelRuntime.ReloadAsync(CancellationToken.None);
+        Assert.Equal(2, modelRuntime.StartCount);
     }
 
     [Fact]
-    public async Task LlamaSwap_TickAsync_PortBusy_FaultsBackendAndReportsHolder()
+    public async Task ModelRuntime_TickAsync_PortBusy_FaultsBackendAndReportsHolder()
     {
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             PortHolderProbe = _ => 4242,
         };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 9999, CancellationToken.None);
-        Assert.False(llama.Status.Healthy);
-        Assert.Contains("4242", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("in use", llama.Status.Error, StringComparison.OrdinalIgnoreCase);
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 9999, CancellationToken.None);
+        Assert.False(modelRuntime.Status.Healthy);
+        Assert.Contains("4242", modelRuntime.Status.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("in use", modelRuntime.Status.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task LlamaSwap_TickAsync_PortBusy_RetriesOnTheNextTickWhenThePortFrees()
+    public async Task ModelRuntime_TickAsync_PortBusy_RetriesOnTheNextTickWhenThePortFrees()
     {
         var probes = 0;
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             PortHolderProbe = _ => Interlocked.Increment(ref probes) == 1 ? 4242 : 0
         };
         var specs = new[] { new RuntimeModelSpec("qwen", "beacon-test-missing-exe -m x.gguf", 0, 0, []) };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync(specs, 9999, CancellationToken.None);
-        Assert.Contains("4242", llama.Status.Error ?? string.Empty);
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync(specs, 9999, CancellationToken.None);
+        Assert.Contains("4242", modelRuntime.Status.Error ?? string.Empty);
 
-        await llama.TickAsync(specs, 9999, CancellationToken.None);
-        Assert.DoesNotContain("in use", llama.Status.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        await modelRuntime.TickAsync(specs, 9999, CancellationToken.None);
+        Assert.DoesNotContain("in use", modelRuntime.Status.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -219,8 +219,8 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings())
         {
             // A real (non-zero) interval keeps the daemon from spawning a fresh nvidia-smi
             // process every loop turn, which would starve the polling below on loaded hosts.
@@ -262,8 +262,8 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(badSettings))
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => WorkstationSettings.Load(badSettings))
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct),
             // A real (non-zero) interval keeps the daemon from spawning a fresh nvidia-smi
@@ -331,11 +331,11 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings())
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct),
-            // Heartbeat work (llama sync, host/GPU sampling) runs in parallel with the
+            // Heartbeat work (model sync, host/GPU sampling) runs in parallel with the
             // command loop and starves the claim->complete cycle on loaded CI hosts.
             // The test asserts no heartbeat state, so keep that loop quiet for the window.
             HeartbeatInterval = TimeSpan.FromSeconds(60)
@@ -360,13 +360,13 @@ public sealed class ClientDaemonTests : IDisposable
     public async Task ExecuteAsync_ReloadProxy_RestartsLlama()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
             new WorkstationDaemon.CommandWire
             {
@@ -378,20 +378,20 @@ public sealed class ClientDaemonTests : IDisposable
             },
             CancellationToken.None);
         Assert.True(ok, error);
-        Assert.Equal(2, llama.StartCount);
+        Assert.Equal(2, modelRuntime.StartCount);
     }
 
     [Fact]
     public async Task ExecuteAsync_UnloadProxy_StopsLlama()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
             new WorkstationDaemon.CommandWire
             {
@@ -403,19 +403,19 @@ public sealed class ClientDaemonTests : IDisposable
             },
             CancellationToken.None);
         Assert.True(ok, error);
-        Assert.False(llama.Status.Available);
-        Assert.Null(llama.Status.LoadedModel);
+        Assert.False(modelRuntime.Status.Available);
+        Assert.Null(modelRuntime.Status.LoadedModel);
     }
 
     [Fact]
     public async Task ExecuteAsync_ChatPrompt_RejectsAbsolutePathAndEscape()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings());
         var absolute = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
             Kind = WorkstationCommandKind.ChatPrompt,
@@ -447,12 +447,12 @@ public sealed class ClientDaemonTests : IDisposable
     public async Task ExecuteAsync_ListDir_UsesLocalProjectsRoot_NotPayloadRoot()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         var settings = new WorkstationSettings { ProjectsRoot = _dir, ModelsRoot = _dir };
-        await using var daemon = new WorkstationDaemon(http, llama, () => settings);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => settings);
         var outside = Path.Combine(Path.GetTempPath(), "beacon-payload-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outside);
         try
@@ -482,12 +482,12 @@ public sealed class ClientDaemonTests : IDisposable
     public async Task ExecuteAsync_ListDir_RootKindAny_ListsOutsideConfiguredRoots()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         var settings = new WorkstationSettings { ProjectsRoot = _dir, ModelsRoot = _dir };
-        await using var daemon = new WorkstationDaemon(http, llama, () => settings);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => settings);
         var outside = Path.Combine(Path.GetTempPath(), "beacon-any-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outside);
         try
@@ -527,14 +527,14 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
-        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
+        var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
-        var sync = new DaemonLlamaSync(deps, state);
+        var sync = new DaemonModelSync(deps, state);
         try
         {
-            llama.PreferSwapModel("qwen");
+            modelRuntime.PreferSwapModel("qwen");
             var tasks = Enumerable.Range(0, 5).Select(_ => sync.SyncAsync(new WorkstationSettings(), CancellationToken.None)).ToArray();
             await Task.WhenAll(tasks);
         }
@@ -542,7 +542,7 @@ public sealed class ClientDaemonTests : IDisposable
         {
             sync.Release();
         }
-        Assert.Equal(1, llama.StartCount);
+        Assert.Equal(1, modelRuntime.StartCount);
     }
 
     [Fact]
@@ -559,18 +559,18 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
-        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
+        var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
-        var sync = new DaemonLlamaSync(deps, state);
+        var sync = new DaemonModelSync(deps, state);
         try
         {
-            llama.PreferSwapModel("qwen");
+            modelRuntime.PreferSwapModel("qwen");
             await sync.SyncNowAsync(CancellationToken.None);
-            Assert.Equal(1, llama.StartCount);
+            Assert.Equal(1, modelRuntime.StartCount);
             await sync.SyncNowAsync(CancellationToken.None);
-            Assert.Equal(1, llama.StartCount);
+            Assert.Equal(1, modelRuntime.StartCount);
         }
         finally
         {
@@ -601,28 +601,28 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
         };
         var state = new DaemonRuntimeState("http://localhost", null);
-        var deps = new DaemonDependencies(http, llama,
+        var deps = new DaemonDependencies(http, modelRuntime,
             () => new WorkstationSettings { ConcurrentPortBase = 9000 },
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
-        var sync = new DaemonLlamaSync(deps, state);
+        var sync = new DaemonModelSync(deps, state);
         try
         {
             await sync.SyncNowAsync(CancellationToken.None);
 
-            Assert.True(llama.Status.Available);
-            Assert.True(llama.IsModelConcurrent("embed"));
-            Assert.False(llama.IsModelConcurrent("qwen"));
-            Assert.Equal("http://127.0.0.1:9000/v1", llama.GetOwnModelBaseUrl("embed"));
+            Assert.True(modelRuntime.Status.Available);
+            Assert.True(modelRuntime.IsModelConcurrent("embed"));
+            Assert.False(modelRuntime.IsModelConcurrent("qwen"));
+            Assert.Equal("http://127.0.0.1:9000/v1", modelRuntime.GetOwnModelBaseUrl("embed"));
             // The exclusive row waits for its first demand; the resident embed is already up.
-            Assert.DoesNotContain(llama.Status.LoadedModels!, m => m.Name == "qwen");
-            await llama.EnsureSwapModelAsync("qwen", CancellationToken.None);
-            Assert.Equal("http://127.0.0.1:8080/v1", llama.GetOwnModelBaseUrl("qwen"));
+            Assert.DoesNotContain(modelRuntime.Status.LoadedModels!, m => m.Name == "qwen");
+            await modelRuntime.EnsureSwapModelAsync("qwen", CancellationToken.None);
+            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetOwnModelBaseUrl("qwen"));
             Assert.False(File.Exists(Path.Combine(_dir, "config.yaml")));
         }
         finally
@@ -634,9 +634,9 @@ public sealed class ClientDaemonTests : IDisposable
     [Fact]
     public void ToRuntimeSpecs_MapsConcurrencyToResidencyPolicies()
     {
-        var specs = DaemonLlamaSync.ToRuntimeSpecs([
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "embed", LaunchCommand = "llama-server -m e.gguf", Concurrent = true },
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "qwen", LaunchCommand = "llama-server -m q.gguf", ContextSize = 4096, Ttl = 300 }
+        var specs = DaemonModelSync.ToRuntimeSpecs([
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "embed", LaunchCommand = "llama-server -m e.gguf", Concurrent = true },
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "qwen", LaunchCommand = "llama-server -m q.gguf", ContextSize = 4096, Ttl = 300 }
         ]);
 
         Assert.Equal(ModelResidencyPolicy.Resident, specs[0].Residency);
@@ -648,11 +648,11 @@ public sealed class ClientDaemonTests : IDisposable
     [Fact]
     public void ToRuntimeSpecs_MapsEngineKeyToRuntimeEngine()
     {
-        var specs = DaemonLlamaSync.ToRuntimeSpecs([
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "b", LaunchCommand = "basalt serve --model p.basalt", Engine = "basalt" },
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "s", LaunchCommand = "strata launch --model q2_0", Engine = "strata" },
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "l", LaunchCommand = "llama-server -m a.gguf" },
-            new WorkstationDaemon.LlamaSwapConfigModelWire { Name = "x", LaunchCommand = "llama-server -m b.gguf", Engine = "mystery" }
+        var specs = DaemonModelSync.ToRuntimeSpecs([
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "b", LaunchCommand = "basalt serve --model p.basalt", Engine = "basalt" },
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "s", LaunchCommand = "strata launch --model q2_0", Engine = "strata" },
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "l", LaunchCommand = "llama-server -m a.gguf" },
+            new WorkstationDaemon.DeviceModelConfigWire { Name = "x", LaunchCommand = "llama-server -m b.gguf", Engine = "mystery" }
         ]);
 
         Assert.Equal(RuntimeEngine.Basalt, specs[0].Engine);
@@ -691,28 +691,28 @@ public sealed class ClientDaemonTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConcurrentPortBase = 9000 };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true, ConcurrentPortBase = 9000 };
         var state = new DaemonRuntimeState("http://localhost", null);
-        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(),
+        var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused llama-sync test runtime"));
-        var sync = new DaemonLlamaSync(deps, state);
+        var sync = new DaemonModelSync(deps, state);
         try
         {
             await sync.SyncNowAsync(CancellationToken.None);
-            await llama.EnsureSwapModelAsync("qwen", CancellationToken.None);
-            Assert.True(llama.Status.Available);
-            var startCount = llama.StartCount;
+            await modelRuntime.EnsureSwapModelAsync("qwen", CancellationToken.None);
+            Assert.True(modelRuntime.Status.Available);
+            var startCount = modelRuntime.StartCount;
 
             mode = 1;
             await sync.SyncNowAsync(CancellationToken.None);
-            Assert.True(llama.Status.Available);
-            Assert.Equal(startCount, llama.StartCount);
+            Assert.True(modelRuntime.Status.Available);
+            Assert.Equal(startCount, modelRuntime.StartCount);
 
             mode = 2;
             await sync.SyncNowAsync(CancellationToken.None);
-            Assert.True(llama.Status.Available);
-            Assert.Equal(startCount, llama.StartCount);
-            Assert.Equal("http://127.0.0.1:8080/v1", llama.GetOwnModelBaseUrl("qwen"));
+            Assert.True(modelRuntime.Status.Available);
+            Assert.Equal(startCount, modelRuntime.StartCount);
+            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetOwnModelBaseUrl("qwen"));
         }
         finally
         {

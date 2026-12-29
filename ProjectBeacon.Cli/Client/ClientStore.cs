@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 /// <summary>
 /// Persisted control-plane URL, device token, and device id. Default file is client.json beside the user profile data. NeedsWizard is true until both URL and token are set.
 /// </summary>
@@ -115,7 +116,9 @@ public sealed class WorkstationSettings
 {
     public string? ModelsRoot { get; set; }
     public string? LlamaCppBin { get; set; }
-    public int LlamaSwapPort { get; set; } = 8080;
+    /// <summary>Port the local model runtime serves on. The persisted JSON key stays llamaSwapPort so existing workstation.json files keep working.</summary>
+    [JsonPropertyName("llamaSwapPort")]
+    public int ModelRuntimePort { get; set; } = 8080;
     /// <summary>Selected workstation agent harness. Native is the default; MAF is opt-in and experimental.</summary>
     public string AgentRuntime { get; set; } = "native";
     /// <summary>Workstation-wide native command policy: off, ask, or auto. Defaults to ask.</summary>

@@ -14,13 +14,13 @@ internal sealed class AgentTurnScheduler
 {
     internal const string LocalModelPrefix = "beacon-local/";
 
-    private readonly ClientLlamaSwap _llama;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly ClientModelRuntime _modelRuntime;
+    private readonly IDaemonModelSync _modelSync;
 
-    internal AgentTurnScheduler(ClientLlamaSwap llama, IDaemonLlamaSync llamaSync)
+    internal AgentTurnScheduler(ClientModelRuntime modelRuntime, IDaemonModelSync modelSync)
     {
-        _llama = llama;
-        _llamaSync = llamaSync;
+        _modelRuntime = modelRuntime;
+        _modelSync = modelSync;
     }
 
     internal static bool IsLocalModel(string selectedModel)
@@ -33,7 +33,7 @@ internal sealed class AgentTurnScheduler
     {
         // Remote models are externally managed: like Attached, they skip the local task queue.
         return IsLocalModel(selectedModel)
-            ? _llama.GetModelResidency(LocalModelName(selectedModel))
+            ? _modelRuntime.GetModelResidency(LocalModelName(selectedModel))
             : ModelResidencyPolicy.Attached;
     }
 
@@ -54,7 +54,7 @@ internal sealed class AgentTurnScheduler
     {
         try
         {
-            return _llamaSync.RunModelTaskAsync(
+            return _modelSync.RunModelTaskAsync(
                 ResolveResidency(selectedModel),
                 ResolveWorkPriority(controls),
                 turn,

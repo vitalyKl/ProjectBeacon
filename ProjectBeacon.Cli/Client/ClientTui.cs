@@ -186,7 +186,7 @@ public static class ClientTui
         settings.LlamaCppBin = PromptOptional("llama-server binary", settings.LlamaCppBin);
         settings.AgentDataDir = PromptOptional("Agent data dir", settings.AgentDataDir);
         settings.BeaconPath = PromptOptional("beacon executable", settings.BeaconPath ?? Environment.ProcessPath);
-        settings.LlamaSwapPort = AnsiConsole.Ask("model server port:", settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : 8080);
+        settings.ModelRuntimePort = AnsiConsole.Ask("model server port:", settings.ModelRuntimePort > 0 ? settings.ModelRuntimePort : 8080);
         var currentWorkspaceMode = WorkstationWorkspaceMode.UsesTaskBranches(settings.WorkspaceMode)
             ? WorkstationWorkspaceMode.Branch
             : WorkstationWorkspaceMode.Snapshot;
@@ -274,7 +274,7 @@ public static class ClientTui
             case ConsoleKey.S:
                 await EditConnectionAsync(store, daemon, storePath, ct);
                 EditSettings();
-                await daemon.SyncLlamaNowAsync(ct);
+                await daemon.SyncModelsNowAsync(ct);
                 break;
             case ConsoleKey.P:
                 await ShowProbeAsync(ct);
@@ -282,14 +282,14 @@ public static class ClientTui
                 Console.ReadKey(true);
                 break;
             case ConsoleKey.R:
-                await daemon.ReloadLlamaAsync(ct);
+                await daemon.ReloadModelAsync(ct);
                 AnsiConsole.MarkupLine("[green]local model runtime reload requested.[/]");
                 await Task.Delay(400, ct);
                 break;
             case ConsoleKey.U:
                 try
                 {
-                    await daemon.UnloadLlamaAsync(ct);
+                    await daemon.UnloadModelAsync(ct);
                     AnsiConsole.MarkupLine("[green]local model runtime unload requested.[/]");
                 }
                 catch (Exception ex)
@@ -475,12 +475,12 @@ public static class ClientTui
 
     private static IRenderable BuildView(DaemonStatus s)
     {
-        var llama = s.Llama;
-        var llamaText = llama is null
+        var modelRuntime = s.ModelRuntime;
+        var modelRuntimeText = modelRuntime is null
             ? "[grey]not started[/]"
-            : llama.Healthy
-                ? $"[green]healthy[/] {Markup.Escape(llama.LoadedModel ?? "idle")}"
-                : $"[yellow]{Markup.Escape(llama.Error ?? "unavailable")}[/]";
+            : modelRuntime.Healthy
+                ? $"[green]healthy[/] {Markup.Escape(modelRuntime.LoadedModel ?? "idle")}"
+                : $"[yellow]{Markup.Escape(modelRuntime.Error ?? "unavailable")}[/]";
         var grid = new Grid().AddColumn(new GridColumn().NoWrap()).AddColumn();
         grid.AddRow("Control plane", $"[bold]{Markup.Escape(s.Url)}[/]");
         grid.AddRow("Status", s.Connected ? "[green]online[/]" : "[red]offline[/]");
@@ -490,7 +490,7 @@ public static class ClientTui
         grid.AddRow("Command", s.LastCommand is null
             ? "[grey]none[/]"
             : $"{Markup.Escape(s.LastCommand)} {(s.LastCommandOk ? "[green]ok[/]" : "[red]failed[/]")} {s.LastCommandAt:HH:mm:ss}");
-        grid.AddRow("Model runtime", llamaText);
+        grid.AddRow("Model runtime", modelRuntimeText);
         if (s.Host is { } host)
         {
             var cpu = host.CpuPercent is { } c ? $"CPU {c:0}%" : "CPU -";

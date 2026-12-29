@@ -365,27 +365,26 @@ public class GetRuntimeDiagnosticsHandler : ICommandHandler<GetRuntimeDiagnostic
     }
 }
 /// <summary>
-/// Renders the device model configuration from the user's backends: the legacy llama-swap YAML
-/// (llama.cpp rows only — the other engines have no llama-swap shape) plus the structured model
-/// list new clients consume without parsing YAML. Every structured row carries its engine key.
+/// Renders the device model configuration from the user's backends: the structured model list
+/// every client consumes, with each row carrying its engine key and processed launch command.
 /// </summary>
-public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigCommand, Result<LlamaSwapConfigDto>>
+public class GetModelRuntimeConfigHandler : ICommandHandler<GetModelRuntimeConfigCommand, Result<ModelRuntimeConfigDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly ILlamaSwapCatalog _catalog;
+    private readonly IModelCatalog _catalog;
 
-    public GetLlamaSwapConfigHandler(IBeaconDbFactory dbFactory, ILlamaSwapCatalog catalog)
+    public GetModelRuntimeConfigHandler(IBeaconDbFactory dbFactory, IModelCatalog catalog)
     {
         _dbFactory = dbFactory;
         _catalog = catalog;
     }
 
-    public async Task<Result<LlamaSwapConfigDto>> HandleAsync(GetLlamaSwapConfigCommand command, CancellationToken ct = default)
+    public async Task<Result<ModelRuntimeConfigDto>> HandleAsync(GetModelRuntimeConfigCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
         var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == command.Request.DeviceId, ct);
         if (device is null || device.IsRevoked)
-            return Result.Failure<LlamaSwapConfigDto>("Device not found.");
+            return Result.Failure<ModelRuntimeConfigDto>("Device not found.");
 
         // Inlined on purpose: EF cannot translate the IsLocalEngine extension inside a query.
         var backends = await db.LocalModelBackends
@@ -405,7 +404,7 @@ public class GetLlamaSwapConfigHandler : ICommandHandler<GetLlamaSwapConfigComma
                 b.Concurrent,
                 b.BackendType.EngineKey()))
             .ToList();
-        return Result.Ok(new LlamaSwapConfigDto(_catalog.Port, models));
+        return Result.Ok(new ModelRuntimeConfigDto(_catalog.Port, models));
     }
 }
 /// <summary>

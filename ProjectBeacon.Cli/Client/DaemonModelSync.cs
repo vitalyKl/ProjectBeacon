@@ -2,9 +2,9 @@ namespace ProjectBeacon.Cli.Client;
 
 using System.Net.Http.Json;
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 
-internal interface IDaemonLlamaSync
+internal interface IDaemonModelSync
 {
     Task SyncAsync(WorkstationSettings settings, CancellationToken ct);
     async Task<bool> TrySyncAsync(WorkstationSettings settings, CancellationToken ct)
@@ -31,18 +31,18 @@ internal interface IDaemonLlamaSync
     void Release();
 }
 
-internal sealed class DaemonLlamaSync : IDaemonLlamaSync
+internal sealed class DaemonModelSync : IDaemonModelSync
 {
     private readonly HttpClient _http;
-    private readonly ClientLlamaSwap _llama;
+    private readonly ClientModelRuntime _modelRuntime;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly IDaemonRuntimeState _state;
     private readonly ModelExecutionScheduler _scheduler;
 
-    public DaemonLlamaSync(DaemonDependencies deps, IDaemonRuntimeState state)
+    public DaemonModelSync(DaemonDependencies deps, IDaemonRuntimeState state)
     {
         _http = deps.Http;
-        _llama = deps.Llama;
+        _modelRuntime = deps.ModelRuntime;
         _loadSettings = deps.LoadSettings;
         _state = state;
         _scheduler = new ModelExecutionScheduler(deps.Metrics);
@@ -61,13 +61,13 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
             var response = await _http.GetAsync("/v1/devices/me/llamaswap-config", ct);
             if (!response.IsSuccessStatusCode)
                 return;
-            var config = await response.Content.ReadFromJsonAsync<WorkstationDaemon.LlamaSwapConfigWire>(DaemonJson.Json, ct);
+            var config = await response.Content.ReadFromJsonAsync<WorkstationDaemon.ModelRuntimeConfigWire>(DaemonJson.Json, ct);
             if (config is null)
                 return;
-            var port = settings.LlamaSwapPort > 0 ? settings.LlamaSwapPort : config.Port;
-            _llama.ConcurrentPortBase = settings.ConcurrentPortBase > 0 ? settings.ConcurrentPortBase : 9000;
-            await _llama.TickAsync(ToRuntimeSpecs(config.Models ?? []), port, ct);
-            _state.Publish(s => s with { Llama = _llama.Status });
+            var port = settings.ModelRuntimePort > 0 ? settings.ModelRuntimePort : config.Port;
+            _modelRuntime.ConcurrentPortBase = settings.ConcurrentPortBase > 0 ? settings.ConcurrentPortBase : 9000;
+            await _modelRuntime.TickAsync(ToRuntimeSpecs(config.Models ?? []), port, ct);
+            _state.Publish(s => s with { ModelRuntime = _modelRuntime.Status });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -91,10 +91,10 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
         => _scheduler.RunModelRequestAsync(getResidency, action, ct);
 
     public Task ReloadAsync(CancellationToken ct) =>
-        RunLockedAsync(() => _llama.ReloadAsync(ct), ct);
+        RunLockedAsync(() => _modelRuntime.ReloadAsync(ct), ct);
 
     public Task UnloadAsync(CancellationToken ct) =>
-        RunLockedAsync(() => _llama.UnloadAsync(ct), ct);
+        RunLockedAsync(() => _modelRuntime.UnloadAsync(ct), ct);
 
     public Task SyncNowAsync(CancellationToken ct) => SyncAsync(_loadSettings(), ct);
 
@@ -104,8 +104,8 @@ internal sealed class DaemonLlamaSync : IDaemonLlamaSync
     /// Maps the structured wire entries onto the unified runtime spec. The legacy boolean split
     /// lives in <see cref="RuntimeModelSpec.FromLegacy"/>; the wire never carries the YAML shape.
     /// </summary>
-    internal static IReadOnlyList<RuntimeModelSpec> ToRuntimeSpecs(IReadOnlyList<WorkstationDaemon.LlamaSwapConfigModelWire> models) =>
-        models.Select(m => RuntimeModelSpec.FromLegacy(new LlamaSwapModelSpec(
+    internal static IReadOnlyList<RuntimeModelSpec> ToRuntimeSpecs(IReadOnlyList<WorkstationDaemon.DeviceModelConfigWire> models) =>
+        models.Select(m => RuntimeModelSpec.FromLegacy(new ModelSpec(
             m.Name,
             m.LaunchCommand,
             m.ContextSize,

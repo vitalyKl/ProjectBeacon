@@ -20,9 +20,9 @@ public interface ISessionSpawner
 /// <summary>v1 selector: resolves backend identity. Local engine backends (llama.cpp, Basalt, Strata) get a local process launch spec; remote providers are not process-launched by this harness.</summary>
 public sealed class ManualSessionSpawner : ISessionSpawner
 {
-    private readonly ILlamaSwapCatalog _catalog;
+    private readonly IModelCatalog _catalog;
 
-    public ManualSessionSpawner(ILlamaSwapCatalog catalog) => _catalog = catalog;
+    public ManualSessionSpawner(IModelCatalog catalog) => _catalog = catalog;
 
     /// <summary>
     /// When the task has phases, the planner/review/actor roles resolve only their named semantic phase.

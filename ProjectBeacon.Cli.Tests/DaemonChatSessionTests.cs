@@ -8,14 +8,14 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 {
     private readonly List<CapturedPost> _posts = [];
     private readonly HttpClient _http;
-    private readonly ClientLlamaSwap _llama;
+    private readonly ClientModelRuntime _modelRuntime;
     private readonly string _dir;
 
     public DaemonChatSessionTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "beacon-dcs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
-        _llama = new ClientLlamaSwap { SkipRealProcess = true };
+        _modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         _http = new HttpClient(new CapturingHandler(_posts)) { BaseAddress = new Uri("http://localhost/") };
     }
 
@@ -23,7 +23,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await _llama.DisposeAsync();
+        await _modelRuntime.DisposeAsync();
         _http.Dispose();
         try { Directory.Delete(_dir, true); } catch { }
     }
@@ -101,7 +101,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
         var (ok, _, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
@@ -139,7 +139,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         };
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
-            new StubGate(runtime), new StubLlamaSync(), new StubState(), timing);
+            new StubGate(runtime), new StubModelSync(), new StubState(), timing);
         var (ok, _, error) = await chat.PromptAsync(
             _dir,
             JsonSerializer.Serialize(new
@@ -211,7 +211,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
         var (ok, result, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
@@ -249,7 +249,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
 
@@ -311,7 +311,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
         var promptTask = chat.PromptAsync(_dir, JsonSerializer.Serialize(new
@@ -388,7 +388,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
         var (ok, result, error) = await chat.PromptAsync(_dir, JsonSerializer.Serialize(new
@@ -506,7 +506,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     }
 
     private DaemonDependencies NewDependencies(IAgentRuntime runtime)
-        => new(_http, _llama, () => new WorkstationSettings(), _ => runtime);
+        => new(_http, _modelRuntime, () => new WorkstationSettings(), _ => runtime);
 
     private DaemonChatSession BuildSession(IAgentRuntime? suppliedRuntime = null)
     {
@@ -520,7 +520,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         return new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
     }
@@ -537,7 +537,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         var chat = new DaemonChatSession(
             NewDependencies(runtime),
             new StubGate(runtime),
-            new StubLlamaSync(),
+            new StubModelSync(),
             new StubState(),
             timing);
         var (ok, _, error) = await chat.PromptAsync(_dir, payload, CancellationToken.None);
@@ -1038,7 +1038,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public void Release() { }
     }
 
-    private sealed class StubLlamaSync : IDaemonLlamaSync
+    private sealed class StubModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

@@ -26,8 +26,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         "Preserve every requirement from the original task, complete any remaining requested work, " +
         "and do not claim the task is complete until all requested parts are addressed.";
 
-    private readonly ClientLlamaSwap _llama;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly ClientModelRuntime _modelRuntime;
+    private readonly IDaemonModelSync _modelSync;
     private readonly AgentTurnScheduler _turnScheduler;
     private readonly Func<WorkstationSettings> _loadSettings;
     private readonly Action<string>? _log;
@@ -43,17 +43,17 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
     public MafAgentRuntime(
         HttpClient controlPlane,
-        ClientLlamaSwap llama,
-        IDaemonLlamaSync llamaSync,
+        ClientModelRuntime modelRuntime,
+        IDaemonModelSync modelSync,
         Func<WorkstationSettings> loadSettings,
         Action<string>? log = null,
         Func<HttpClient, string, string?, IChatProvider>? providerFactory = null,
         Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>>? mcpClientFactory = null,
         RuntimeMetricsCollector? metrics = null)
     {
-        _llama = llama;
-        _llamaSync = llamaSync;
-        _turnScheduler = new AgentTurnScheduler(llama, llamaSync);
+        _modelRuntime = modelRuntime;
+        _modelSync = modelSync;
+        _turnScheduler = new AgentTurnScheduler(modelRuntime, modelSync);
         _loadSettings = loadSettings;
         _log = log;
 
@@ -61,8 +61,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         _turnFinalizer = new NativeAgentTurnFinalizer(_sessionStore);
         _providerService = new NativeAgentProviderService(
             controlPlane,
-            _llama,
-            _llamaSync,
+            _modelRuntime,
+            _modelSync,
             _loadSettings,
             providerFactory ?? ((http, url, key) => new OpenAiCompatProvider(http, url, key)),
             metrics);
@@ -960,7 +960,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         if (!Directory.Exists(fullPath))
             return Task.FromResult(new AgentRuntimeReadiness(false, "The selected project directory does not exist.", fullPath));
 
-        var warning = _llama.NativeToolCallingWarning();
+        var warning = _modelRuntime.NativeToolCallingWarning();
         if (!string.IsNullOrWhiteSpace(warning))
             _log?.Invoke(warning);
 

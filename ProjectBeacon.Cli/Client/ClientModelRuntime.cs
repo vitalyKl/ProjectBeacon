@@ -3,21 +3,21 @@ namespace ProjectBeacon.Cli.Client;
 using System.Text.Json;
 using Application.Runtime;
 using ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 /// <summary>
 /// Starts local model processes on this machine. The device runtime consumes structured model
 /// configuration from control-plane sync; the legacy YAML shape is parsed only as a fallback.
 /// </summary>
-public sealed partial class ClientLlamaSwap : IAsyncDisposable
+public sealed partial class ClientModelRuntime : IAsyncDisposable
 {
     private readonly HttpClient _http;
 
-    public ClientLlamaSwap()
+    public ClientModelRuntime()
     {
         _http = new() { Timeout = TimeSpan.FromSeconds(5) };
     }
 
-    internal ClientLlamaSwap(HttpMessageHandler handler)
+    internal ClientModelRuntime(HttpMessageHandler handler)
     {
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
     }
@@ -25,7 +25,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
     private DateTime? _lastSwap;
     private string? _lastLoaded;
 
-    public LlamaSwapStatusDto Status { get; private set; } =
+    public ModelRuntimeStatusDto Status { get; private set; } =
         new(false, false, null, null, null, "The local model runtime is not started on this device.");
 
     public int Port => _port;
@@ -37,8 +37,8 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
             return null;
 
         var missing = _ownLastSpecs
-            .Where(model => LlamaSwapConfigGenerator.IsLlamaServerCommand(model.LaunchCommand)
-                && !LlamaSwapConfigGenerator.HasJinjaEnabled(model.LaunchCommand))
+            .Where(model => LaunchCommandBuilder.IsLlamaServerCommand(model.LaunchCommand)
+                && !LaunchCommandBuilder.HasJinjaEnabled(model.LaunchCommand))
             .Select(model => model.Name)
             .ToArray();
         return missing.Length == 0
@@ -98,7 +98,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
         lock (_usageSync) _evicted.Clear();
         if (_ownLastSpecs is null)
         {
-            Status = new LlamaSwapStatusDto(false, false, null, null, null, null);
+            Status = new ModelRuntimeStatusDto(false, false, null, null, null, null);
             return;
         }
         await TickCoreAsync(_ownLastSpecs, _port, ct);
@@ -115,7 +115,7 @@ public sealed partial class ClientLlamaSwap : IAsyncDisposable
             _evicted.Clear();
             _lastUsed.Clear();
         }
-        Status = new LlamaSwapStatusDto(false, false, null, null, null, null);
+        Status = new ModelRuntimeStatusDto(false, false, null, null, null, null);
     }
 
     public object StatusWire() => new

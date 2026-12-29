@@ -56,14 +56,14 @@ public sealed class RunPipelineSessionDispatchTests
             var tokenHandler = new HarnessTokenHandler(
                 projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress: timeoutFirstProgress);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-            await using var llama = new ClientLlamaSwap
+            await using var modelRuntime = new ClientModelRuntime
             {
                 SkipRealProcess = true,
             };
             var settings = new WorkstationSettings
             {
                 AgentDataDir = Path.Combine(temp, "native-data"),
-                LlamaSwapPort = 8080,
+                ModelRuntimePort = 8080,
                 CommandPolicy = "off",
                 WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
                 WorkspaceModeConfigured = true
@@ -71,13 +71,13 @@ public sealed class RunPipelineSessionDispatchTests
             Func<WorkstationSettings> settingsLoader = () => settings;
             var deps = new DaemonDependencies(
                 http,
-                llama,
+                modelRuntime,
                 settingsLoader,
-                runtimeFactory: llamaSync => useMaf
+                runtimeFactory: modelSync => useMaf
                     ? new MafAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         msg => { },
                         providerFactory: (_, _, _) => new StubProvider(
@@ -90,8 +90,8 @@ public sealed class RunPipelineSessionDispatchTests
                         })
                     : new NativeAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => new StubProvider(
                             model => requestedModel = model,
@@ -197,26 +197,26 @@ public sealed class RunPipelineSessionDispatchTests
 
         var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
         using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, "native-data"),
-            LlamaSwapPort = 8080,
+            ModelRuntimePort = 8080,
             WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
             WorkspaceModeConfigured = true
         };
         Func<WorkstationSettings> settingsLoader = () => settings;
         var deps = new DaemonDependencies(
             http,
-            llama,
+            modelRuntime,
             settingsLoader,
-            runtimeFactory: llamaSync => new NativeAgentRuntime(
+            runtimeFactory: modelSync => new NativeAgentRuntime(
                 http,
-                llama,
-                llamaSync,
+                modelRuntime,
+                modelSync,
                 settingsLoader,
                 providerFactory: (_, _, _) => new StubProvider(_ => { }),
                 mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
@@ -281,14 +281,14 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 7;
             var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation, taskId: taskId);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-            await using var llama = new ClientLlamaSwap
+            await using var modelRuntime = new ClientModelRuntime
             {
                 SkipRealProcess = true,
             };
             var settings = new WorkstationSettings
             {
                 AgentDataDir = Path.Combine(temp, "maf-data"),
-                LlamaSwapPort = 8080,
+                ModelRuntimePort = 8080,
                 CommandPolicy = "off",
                 WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
                 WorkspaceModeConfigured = true
@@ -299,14 +299,14 @@ public sealed class RunPipelineSessionDispatchTests
             MafAgentRuntime? runtime = null;
             var deps = new DaemonDependencies(
                 http,
-                llama,
+                modelRuntime,
                 settingsLoader,
-                runtimeFactory: llamaSync =>
+                runtimeFactory: modelSync =>
                 {
                     runtime = new MafAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => outputLimitProvider,
                         mcpClientFactory: (authorization, _) =>
@@ -412,26 +412,26 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 1;
             var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-            await using var llama = new ClientLlamaSwap
+            await using var modelRuntime = new ClientModelRuntime
             {
                 SkipRealProcess = true,
             };
             var settings = new WorkstationSettings
             {
                 AgentDataDir = Path.Combine(temp, "native-data"),
-                LlamaSwapPort = 8080,
+                ModelRuntimePort = 8080,
                 WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
                 WorkspaceModeConfigured = true
             };
             Func<WorkstationSettings> settingsLoader = () => settings;
             var deps = new DaemonDependencies(
                 http,
-                llama,
+                modelRuntime,
                 settingsLoader,
-                runtimeFactory: llamaSync => new NativeAgentRuntime(
+                runtimeFactory: modelSync => new NativeAgentRuntime(
                     http,
-                    llama,
-                    llamaSync,
+                    modelRuntime,
+                    modelSync,
                     settingsLoader,
                     providerFactory: (_, _, _) => new StubProvider(_ => { }, "aborted"),
                     mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
@@ -497,34 +497,34 @@ public sealed class RunPipelineSessionDispatchTests
                 projectId, commandId, generation, rejectProgress: true,
                 beforeRejectProgressAsync: provider.WaitUntilStartedAsync);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-            await using var llama = new ClientLlamaSwap
+            await using var modelRuntime = new ClientModelRuntime
             {
                 SkipRealProcess = true,
             };
             var settings = new WorkstationSettings
             {
                 AgentDataDir = Path.Combine(temp, "native-data"),
-                LlamaSwapPort = 8080,
+                ModelRuntimePort = 8080,
                 WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
                 WorkspaceModeConfigured = true
             };
             Func<WorkstationSettings> settingsLoader = () => settings;
             var deps = new DaemonDependencies(
                 http,
-                llama,
+                modelRuntime,
                 settingsLoader,
-                runtimeFactory: llamaSync => useMaf
+                runtimeFactory: modelSync => useMaf
                     ? new MafAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => provider,
                         mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()))
                     : new NativeAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => provider,
                         mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
@@ -596,14 +596,14 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 2;
             var tokenHandler = new DoneAfterReportTokenHandler(projectId, taskId, subtaskId, commandId, generation);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
-            await using var llama = new ClientLlamaSwap
+            await using var modelRuntime = new ClientModelRuntime
             {
                 SkipRealProcess = true,
             };
             var settings = new WorkstationSettings
             {
                 AgentDataDir = Path.Combine(temp, "native-data"),
-                LlamaSwapPort = 8080,
+                ModelRuntimePort = 8080,
                 CommandPolicy = "off",
                 WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
                 WorkspaceModeConfigured = true
@@ -611,21 +611,21 @@ public sealed class RunPipelineSessionDispatchTests
             Func<WorkstationSettings> settingsLoader = () => settings;
             var deps = new DaemonDependencies(
                 http,
-                llama,
+                modelRuntime,
                 settingsLoader,
-                runtimeFactory: llamaSync => useMaf
+                runtimeFactory: modelSync => useMaf
                     ? new MafAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => new MafActorReportProvider(),
                         mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
                             new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported)))
                     : new NativeAgentRuntime(
                         http,
-                        llama,
-                        llamaSync,
+                        modelRuntime,
+                        modelSync,
                         settingsLoader,
                         providerFactory: (_, _, _) => new ActorReportProvider(),
                         mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(

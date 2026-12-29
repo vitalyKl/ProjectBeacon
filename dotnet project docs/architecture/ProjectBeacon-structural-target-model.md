@@ -19,7 +19,7 @@ Domain  ←  Application  ←  Infrastructure
 
 - `ProjectBeacon.Domain` — no project references. `Common/` (`Entity`, tenant markers), `Entities/{Projects,Identity,Devices,Evals,Agents}`, `Enums/` (26 files), `CommandProtocol.cs` at the project root, empty `genout/`.
 - `ProjectBeacon.Application` → Domain. Feature folders: Agents, Auth, Authorization, Chat, CodeIndex, Common, Context, Data, Decisions, Devices, Evals, Identity, Mail, Mcp, Milestones, Projects, Reports, Runtime, Security, Tasks.
-- `ProjectBeacon.Infrastructure` → Domain, Application. `Data/` (`BeaconDbContext`, one `IEntityTypeConfiguration` per entity, `Migrations/`, `TenantScope`), `Http/`, `LlamaSwap/`, `Mail/`, `Security/`.
+- `ProjectBeacon.Infrastructure` → Domain, Application. `Data/` (`BeaconDbContext`, one `IEntityTypeConfiguration` per entity, `Migrations/`, `TenantScope`), `Http/`, `ModelRuntime/`, `Mail/`, `Security/`.
 - `ProjectBeacon.API` → Application, Infrastructure. Thin endpoint groups in `Endpoints/`, auth middleware in `Auth/`.
 - `ProjectBeacon.Web` → API (maps `/v1`), Application, Infrastructure. Feature-first `Features/{14}`, `Shared/`, `Theme/`, `Extensions/`, `Startup/`.
 - `ProjectBeacon.Cli` → Application, Domain, Infrastructure. `Client/` (incl. `ModelSwapping/`), `Mcp/`.
@@ -32,7 +32,7 @@ The intended direction (Domain ← Application ← Infrastructure; hosts depend 
 
 1. **Namespace↔assembly inversion.** Three files physically in Application declare `ProjectBeacon.Infrastructure.*` namespaces:
    - `Application/Data/BeaconPorts.cs` — `IBeaconDb`, `IBeaconDbFactory`, `ITenantContext`, `TenantContext` → `namespace ProjectBeacon.Infrastructure.Data`.
-   - `Application/Runtime/LlamaSwapPorts.cs` — `ILlamaSwapProxy`, `ILlamaSwapCatalog`, `UnavailableLlamaSwapProxy`, llama-swap DTO records → `namespace ProjectBeacon.Infrastructure.LlamaSwap`.
+   - `Application/Runtime/ModelPorts.cs` — `IModelProxy`, `IModelCatalog`, `UnavailableModelProxy`, model-runtime DTO records → `namespace ProjectBeacon.Infrastructure.ModelRuntime`.
    - `Application/Mail/IEmailSender.cs` — `namespace ProjectBeacon.Infrastructure.Mail`.
 
    The ownership is intentional (comment in `BeaconPorts.cs`: "Owned by Application so handlers do not reference the Infrastructure assembly"), but the namespaces misstate the assembly: consumers inside Application write `using Infrastructure.Data;`, and IDE/refactor tooling will mislocate these types.
@@ -80,15 +80,15 @@ ProjectBeacon.Application/
 │                   # (was Data/BeaconPorts.cs; ns ProjectBeacon.Application.Persistence)
 ├── Agents/         … + ChatModelHandlers.cs (moved from Auth/)
 ├── Mail/           IEmailSender.cs (ns ProjectBeacon.Application.Mail)
-├── Runtime/        IAgentRuntime, ILlamaSwapProxy, ILlamaSwapCatalog,
-│                   UnavailableLlamaSwapProxy, llama-swap DTO records
+├── Runtime/        IAgentRuntime, IModelProxy, IModelCatalog,
+│                   UnavailableModelProxy, model-runtime DTO records
 │                   (ns ProjectBeacon.Application.Runtime)
 └── {Auth, Authorization, Chat, CodeIndex, Context, Decisions, Devices, Evals,
      Identity, Mcp, Milestones, Projects, Reports, Security, Tasks}/   # layout unchanged
 
 ProjectBeacon.Infrastructure/   # layout unchanged
 ├── Data/            BeaconDbContext, Configurations/ (one per entity), Migrations/, TenantScope
-├── Http/  ├── LlamaSwap/  ├── Mail/  └── Security/
+├── Http/  ├── ModelRuntime/  ├── Mail/  └── Security/
 
 ProjectBeacon.API/      # unchanged (Endpoints/, Auth/, Program.cs)
 ProjectBeacon.Web/      # layout unchanged (namespace fix in Program.cs)
@@ -149,9 +149,9 @@ ProjectBeacon.Application.Tests/   # feature subfolders mirroring Application
 
 Rule: **the interface lives in the layer that defines the need, beside the feature that consumes it; the concrete implementation lives in the layer that owns the technology that satisfies it.**
 
-- Ports consumed by handlers → Application: `IBeaconDb`/`IBeaconDbFactory`/`ITenantContext` (Persistence), `IEmailSender` (Mail), `IPasswordHasher`/`ITokenIssuer`/`ISecretProtector`/`ITotp` (Security), `ILlamaSwapProxy`/`ILlamaSwapCatalog` (Runtime), `IAgentRuntime`, `ISessionSpawner`, `ICallerFinder`/`ISignatureBackend`/`ILanguageRegistry`, `IAuthorizationService`.
-- Technology implementations → Infrastructure: `SmtpEmailSender`, `BcryptPasswordHasher`, `JwtTokenIssuer`, `AesSecretProtector`, `RfcTotp`, `LlamaSwapCatalog`, `BeaconDbContext`.
-- Application-level adapters and null objects stay in Application: `TenantContext` (mutable tenant-state holder — the contract is Application-owned because handlers need the tenant; Infrastructure only reads it in `BeaconDbContext`, `BeaconDbFactory`, and `TenantIsolationMiddleware`), `UnavailableLlamaSwapProxy` (default registered by Application DI, overridden per host), `DeviceLlamaSwapProxy` (status derived from device heartbeat data), `ManualSessionSpawner`. Verified: no `ILlamaSwapProxy` implementation exists in Infrastructure.
+- Ports consumed by handlers → Application: `IBeaconDb`/`IBeaconDbFactory`/`ITenantContext` (Persistence), `IEmailSender` (Mail), `IPasswordHasher`/`ITokenIssuer`/`ISecretProtector`/`ITotp` (Security), `IModelProxy`/`IModelCatalog` (Runtime), `IAgentRuntime`, `ISessionSpawner`, `ICallerFinder`/`ISignatureBackend`/`ILanguageRegistry`, `IAuthorizationService`.
+- Technology implementations → Infrastructure: `SmtpEmailSender`, `BcryptPasswordHasher`, `JwtTokenIssuer`, `AesSecretProtector`, `RfcTotp`, `ModelCatalog`, `BeaconDbContext`.
+- Application-level adapters and null objects stay in Application: `TenantContext` (mutable tenant-state holder — the contract is Application-owned because handlers need the tenant; Infrastructure only reads it in `BeaconDbContext`, `BeaconDbFactory`, and `TenantIsolationMiddleware`), `UnavailableModelProxy` (default registered by Application DI, overridden per host), `DeviceModelProxy` (status derived from device heartbeat data), `ManualSessionSpawner`. Verified: no `IModelProxy` implementation exists in Infrastructure.
 - `BeaconPorts.cs` contains only interfaces and the `TenantContext` holder — moving it to `Application/Persistence/` carries no EF implementation with it; `BeaconDbContext` stays in Infrastructure.
 - No global `Interfaces/` or `Implementations/` folders. No new abstraction without a second consumer or a layer boundary it protects.
 
@@ -172,7 +172,7 @@ Rule: **the interface lives in the layer that defines the need, beside the featu
 | `IEntity` interface | Zero consumers (verified in §4). Pure ceremony. |
 | Repository layer replacing `IBeaconDb` | ~100 handlers use EF LINQ (`Include`, async queries); abstracting this is large churn for no capability gain. The EF-shaped port is an accepted, documented compromise — not the one correct architecture. |
 | Split Application into `Application.Contracts` + `Application.Handlers` | Project fragmentation; the current single assembly builds and tests cleanly. |
-| Split Infrastructure into Data/Http/LlamaSwap projects | Over-fragmentation; folders suffice. |
+| Split Infrastructure into Data/Http/ModelRuntime projects | Over-fragmentation; folders suffice. |
 | Per-feature test projects | One test project per production project already gives clean failure isolation. |
 | Convention-based DI auto-scanning | Explicit registration is greppable and reviewable; auto-scan hides wiring. Optional later, not part of the target. |
 | Moving `CommandProtocol.cs` into `Entities/Devices/` | It is a protocol constant, not an entity; `Common/` is the correct home. |
@@ -187,7 +187,7 @@ Six technical steps plus a documentation step. Every step is independently build
 Ownership-verified moves, not mechanical renames. For each file the layer ownership was checked against its consumers before choosing the target namespace.
 
 - `Application/Data/BeaconPorts.cs` → `Application/Persistence/BeaconPorts.cs`, namespace `ProjectBeacon.Application.Persistence`. Update `using Infrastructure.Data;` imports of the port types across Application, Infrastructure, API, Web, and tests. Note: `BeaconDbContext`, `TenantScope`, `PostgresConnection` remain in `ProjectBeacon.Infrastructure.Data`; only the port file moves.
-- `Application/Runtime/LlamaSwapPorts.cs` → namespace `ProjectBeacon.Application.Runtime`.
+- `Application/Runtime/ModelPorts.cs` → namespace `ProjectBeacon.Application.Runtime`.
 - `Application/Mail/IEmailSender.cs` → namespace `ProjectBeacon.Application.Mail`.
 - `Web/Program.cs` → namespace `ProjectBeacon.Web`; `Worker/Program.cs` → `ProjectBeacon.Worker`; `Cli/Mcp/McpCodeTools.cs` and `Cli/Mcp/McpSessionTools.cs` → `ProjectBeacon.Cli.Mcp`.
 - `Domain/CommandProtocol.cs` → `Domain/Common/CommandProtocol.cs`, namespace `ProjectBeacon.Domain.Common`; update usings in CLI (and any other consumers).

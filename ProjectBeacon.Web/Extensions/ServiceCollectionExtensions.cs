@@ -244,7 +244,7 @@ public static class ServiceCollectionExtensions
         // other hosts (in-memory test databases) keep the framework's default ring.
         services.AddBeaconDataProtection(configuration, environmentName);
 
-        services.AddTransient<ILlamaSwapProxy, ProjectBeacon.Application.Devices.DeviceLlamaSwapProxy>();
+        services.AddTransient<IModelProxy, ProjectBeacon.Application.Devices.DeviceModelProxy>();
         services.AddHttpContextAccessor();
         services.AddScoped<ProjectBeacon.Web.Theme.BeaconThemeState>();
         services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskDetailState>();

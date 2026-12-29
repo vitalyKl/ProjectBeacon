@@ -54,7 +54,7 @@
 }
 
 @code {
-    [Parameter] public LlamaSwapStatusDto? Status { get; set; }
+    [Parameter] public ModelRuntimeStatusDto? Status { get; set; }
 
     private static double? RamPercent(HostLoadDto host) =>
         host.RamTotalBytes is > 0 && host.RamUsedBytes is { } used

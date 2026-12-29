@@ -9,22 +9,22 @@ internal sealed class DaemonDependencies
 {
     public DaemonDependencies(
         HttpClient http,
-        ClientLlamaSwap llama,
+        ClientModelRuntime modelRuntime,
         Func<WorkstationSettings> loadSettings,
-        Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory,
+        Func<IDaemonModelSync, IAgentRuntime> runtimeFactory,
         RuntimeMetricsCollector? metrics = null)
     {
         Http = http;
-        Llama = llama;
+        ModelRuntime = modelRuntime;
         LoadSettings = loadSettings;
         RuntimeFactory = runtimeFactory;
         Metrics = metrics ?? new RuntimeMetricsCollector();
     }
 
     public HttpClient Http { get; }
-    public ClientLlamaSwap Llama { get; }
+    public ClientModelRuntime ModelRuntime { get; }
     public Func<WorkstationSettings> LoadSettings { get; }
-    public Func<IDaemonLlamaSync, IAgentRuntime> RuntimeFactory { get; }
+    public Func<IDaemonModelSync, IAgentRuntime> RuntimeFactory { get; }
     public RuntimeMetricsCollector Metrics { get; }
 }
 
@@ -36,9 +36,9 @@ internal static class DaemonServices
         services.AddSingleton(deps);
         services.AddSingleton(timing);
         services.AddSingleton(state);
-        services.AddSingleton<IDaemonLlamaSync, DaemonLlamaSync>();
+        services.AddSingleton<IDaemonModelSync, DaemonModelSync>();
         services.AddSingleton<IAgentRuntime>(sp =>
-            deps.RuntimeFactory(sp.GetRequiredService<IDaemonLlamaSync>()));
+            deps.RuntimeFactory(sp.GetRequiredService<IDaemonModelSync>()));
         services.AddSingleton<IDaemonAgentRuntimeGate, DaemonAgentRuntimeGate>();
         services.AddSingleton<GitSyncService>();
         services.AddSingleton<IDaemonChatSession, DaemonChatSession>();

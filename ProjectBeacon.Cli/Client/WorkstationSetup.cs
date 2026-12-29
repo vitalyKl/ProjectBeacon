@@ -45,7 +45,7 @@ public static class WorkstationSetup
         if (root.TryGetProperty("llamaCppBin", out var llama) && llama.ValueKind == JsonValueKind.String)
             settings.LlamaCppBin = llama.GetString();
         if (root.TryGetProperty("llamaSwapPort", out var port) && port.TryGetInt32(out var p) && p > 0)
-            settings.LlamaSwapPort = p;
+            settings.ModelRuntimePort = p;
         if (root.TryGetProperty("agentRuntime", out var agentRuntime) && agentRuntime.ValueKind == JsonValueKind.String)
             settings.AgentRuntime = WorkstationSettings.NormalizeAgentRuntime(agentRuntime.GetString());
         if (root.TryGetProperty("workspaceMode", out var workspaceMode))

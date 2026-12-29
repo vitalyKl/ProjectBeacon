@@ -98,7 +98,7 @@ public sealed class TaskKindHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var pipeline = await new StartPipelineHandler(factory, new ManualSessionSpawner(new Infrastructure.LlamaSwap.LlamaSwapCatalog()))
+        var pipeline = await new StartPipelineHandler(factory, new ManualSessionSpawner(new Infrastructure.ModelRuntime.ModelCatalog()))
             .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(created.Value.Id), PipelineTestActor.AdminFor(created.Value.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(pipeline.Success, pipeline.Error);
         var sub = await new CreateSubtaskHandler(factory).HandleAsync(

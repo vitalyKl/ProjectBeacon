@@ -1,6 +1,6 @@
 namespace ProjectBeacon.Cli.Client.ModelSwapping;
 
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 
 /// <summary>
 /// Residency semantics of a managed local model (TZ §8.2). Residency and the concurrency
@@ -61,7 +61,7 @@ public sealed record RuntimeModelSpec(
     /// row was swap-exclusive. A nonzero TTL arms idle eviction for the row; the ambiguity of
     /// the boolean is split into an explicit policy and count.
     /// </summary>
-    public static RuntimeModelSpec FromLegacy(LlamaSwapModelSpec spec, RuntimeEngine engine = RuntimeEngine.LlamaCpp) => new(
+    public static RuntimeModelSpec FromLegacy(ModelSpec spec, RuntimeEngine engine = RuntimeEngine.LlamaCpp) => new(
         spec.Name,
         spec.LaunchCommand,
         spec.ContextSize,

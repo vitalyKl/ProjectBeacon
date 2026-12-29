@@ -25,9 +25,9 @@ internal interface IDaemonChatSession
 internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
 {
     private readonly HttpClient _http;
-    private readonly ClientLlamaSwap _llama;
+    private readonly ClientModelRuntime _modelRuntime;
     private readonly IDaemonAgentRuntimeGate _gate;
-    private readonly IDaemonLlamaSync _llamaSync;
+    private readonly IDaemonModelSync _modelSync;
     private readonly IDaemonRuntimeState _state;
     private readonly DaemonTiming _timing;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
@@ -39,14 +39,14 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
     public DaemonChatSession(
         DaemonDependencies deps,
         IDaemonAgentRuntimeGate gate,
-        IDaemonLlamaSync llamaSync,
+        IDaemonModelSync modelSync,
         IDaemonRuntimeState state,
         DaemonTiming timing)
     {
         _http = deps.Http;
-        _llama = deps.Llama;
+        _modelRuntime = deps.ModelRuntime;
         _gate = gate;
-        _llamaSync = llamaSync;
+        _modelSync = modelSync;
         _state = state;
         _timing = timing;
     }
@@ -241,7 +241,7 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         }
 
         if (model is not null && capabilities?.SupportsConcurrentSessions != true)
-            await _llamaSync.RunLockedAsync(() => _llama.EnsureSwapModelAsync(DaemonPayload.ExtractSwapName(model), ct), ct);
+            await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureSwapModelAsync(DaemonPayload.ExtractSwapName(model), ct), ct);
         // Baseline: the last assistant message before the prompt; an ended turn from an
         // earlier prompt must not close this one.
         var baselineMessageId = (await runtime.GetTurnStatusAsync(externalId, ct))?.MessageId;

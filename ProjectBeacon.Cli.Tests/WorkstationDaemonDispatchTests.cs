@@ -123,12 +123,12 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
     [Fact]
     public async Task SwapModel_CallsLlamaEnsureSwap()
     {
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
             Id = Guid.NewGuid(),
@@ -142,7 +142,7 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
     public async Task ChatEnsureSession_UsesNativeRuntimeWhenConfigured()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
@@ -150,7 +150,7 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         {
             AgentDataDir = Path.Combine(_dir, "native-data")
         };
-        await using var daemon = new WorkstationDaemon(http, llama, () => settings);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => settings);
 
         var (ok, result, error) = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
@@ -178,11 +178,11 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
             settingsPath);
 
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(settingsPath));
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => WorkstationSettings.Load(settingsPath));
 
         var (ok, result, error) = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
@@ -207,11 +207,11 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         File.WriteAllText(settingsPath, "<html>invalid workstation settings</html>");
 
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        await using var daemon = new WorkstationDaemon(http, llama, () => WorkstationSettings.Load(settingsPath));
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => WorkstationSettings.Load(settingsPath));
 
         var (ok, _, error) = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
@@ -229,7 +229,7 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
     public async Task RunPipelineSession_RequiresExplicitScopedSessionPayload()
     {
         using var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
@@ -237,7 +237,7 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
         {
             AgentDataDir = Path.Combine(_dir, "pipeline-data")
         };
-        await using var daemon = new WorkstationDaemon(http, llama, () => settings);
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => settings);
 
         var (ok, _, error) = await daemon.ExecuteAsync(new WorkstationDaemon.CommandWire
         {
@@ -301,8 +301,8 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
             }
         };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings())
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var daemon = new WorkstationDaemon(http, modelRuntime, () => new WorkstationSettings())
         {
             DelayAsync = (_, ct) => Task.Delay(1, ct)
         };
@@ -358,11 +358,11 @@ public sealed class WorkstationDaemonDispatchTests : IDisposable
     private static WorkstationDaemon CreateDaemon(string tempDir, WorkstationSettings? settings = null)
     {
         var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
-        var llama = new ClientLlamaSwap
+        var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
-        return new WorkstationDaemon(http, llama, () => settings ?? new WorkstationSettings());
+        return new WorkstationDaemon(http, modelRuntime, () => settings ?? new WorkstationSettings());
     }
 
     private static HttpResponseMessage JsonResponse(object body)

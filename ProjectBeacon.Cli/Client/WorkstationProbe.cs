@@ -10,7 +10,7 @@ using ProjectBeacon.Domain.Common;
 public static class WorkstationProbe
 {
     public static string ProbeJson(
-        object? llamaSwapStatus = null,
+        object? modelRuntimeStatus = null,
         object? hostLoad = null,
         object? agentRuntimeStatus = null,
         object? runtimeMetrics = null)
@@ -30,8 +30,8 @@ public static class WorkstationProbe
                 ?? typeof(WorkstationProbe).Assembly.GetName().Version?.ToString()
                 ?? "0"
         };
-        if (llamaSwapStatus is not null)
-            probe["llamaSwapStatus"] = llamaSwapStatus;
+        if (modelRuntimeStatus is not null)
+            probe["llamaSwapStatus"] = modelRuntimeStatus;
         if (hostLoad is not null)
             probe["hostLoad"] = hostLoad;
         if (agentRuntimeStatus is not null)

@@ -6,7 +6,7 @@ namespace ProjectBeacon.Web.Theme;
 /// </summary>
 public static class RuntimeHealth
 {
-    public static string From(LlamaSwapStatusDto? status)
+    public static string From(ModelRuntimeStatusDto? status)
     {
         if (status is null || !status.Available)
             return "Offline";
@@ -29,7 +29,7 @@ public static class RuntimeHealth
         return "Ready";
     }
 
-    public static string ForDashboard(LlamaSwapStatusDto? status) =>
+    public static string ForDashboard(ModelRuntimeStatusDto? status) =>
         status is { Available: false, Host: not null } ? "Online" : From(status);
 
     private static bool Is(string? state, params string[] names) =>

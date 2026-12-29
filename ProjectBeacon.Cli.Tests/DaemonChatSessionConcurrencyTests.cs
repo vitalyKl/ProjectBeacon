@@ -15,15 +15,15 @@ public sealed class DaemonChatSessionConcurrencyTests
         var root = Path.Combine(Path.GetTempPath(), "beacon-chat-concurrency-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         using var http = new HttpClient(new SuccessHandler()) { BaseAddress = new Uri("http://localhost/") };
-        await using var llama = new ClientLlamaSwap
+        await using var modelRuntime = new ClientModelRuntime
         {
             SkipRealProcess = true,
         };
         var runtime = new ConcurrentSessionsRuntime();
-        var deps = new DaemonDependencies(http, llama, () => new WorkstationSettings(), _ => runtime);
+        var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(), _ => runtime);
         var state = new DaemonRuntimeState("http://localhost", null);
         var gate = new DaemonAgentRuntimeGate(runtime);
-        var chat = new DaemonChatSession(deps, gate, new NoopLlamaSync(), state, new DaemonTiming
+        var chat = new DaemonChatSession(deps, gate, new NoopModelSync(), state, new DaemonTiming
         {
             ChatPollInterval = TimeSpan.FromMilliseconds(1),
             ChatIdleTimeout = TimeSpan.FromSeconds(5),
@@ -179,7 +179,7 @@ public sealed class DaemonChatSessionConcurrencyTests
             });
     }
 
-    private sealed class NoopLlamaSync : IDaemonLlamaSync
+    private sealed class NoopModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

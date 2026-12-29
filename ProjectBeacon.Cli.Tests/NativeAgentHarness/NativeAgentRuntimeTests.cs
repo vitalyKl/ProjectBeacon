@@ -44,11 +44,11 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new CommandApprovalProvider();
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
-            control, llama, new StubLlamaSync(),
+            control, modelRuntime, new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -121,13 +121,13 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new AskUserProvider();
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -213,12 +213,12 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new SequentialAskUserProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()));
@@ -278,12 +278,12 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new AskUserProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()));
@@ -571,9 +571,9 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(project);
 
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m qwen.gguf --ctx-size 8192", 0, 0, [])], 8080, TestContext.Current.CancellationToken);
-        var runtime = new NativeAgentRuntime(control, llama, new StubLlamaSync(), () => new WorkstationSettings());
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        await modelRuntime.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m qwen.gguf --ctx-size 8192", 0, 0, [])], 8080, TestContext.Current.CancellationToken);
+        var runtime = new NativeAgentRuntime(control, modelRuntime, new StubModelSync(), () => new WorkstationSettings());
         try
         {
             var readiness = await runtime.EnsureReadyAsync(project, CancellationToken.None);
@@ -594,9 +594,9 @@ public sealed class NativeAgentRuntimeTests
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-agent-mode-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
-            control, llama, new StubLlamaSync(),
+            control, modelRuntime, new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") });
         try
         {
@@ -694,7 +694,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -704,11 +704,11 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => new StubProvider());
         try
@@ -771,11 +771,11 @@ public sealed class NativeAgentRuntimeTests
         var client = new ConcurrentMcpToolClient();
         var provider = new ConcurrentToolProvider();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(client));
@@ -841,11 +841,11 @@ public sealed class NativeAgentRuntimeTests
         var mcp = new StubMcpToolClient();
         var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider,
@@ -940,9 +940,9 @@ public sealed class NativeAgentRuntimeTests
         var provider = new TransientThenSuccessProvider();
         var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
-            control, llama, new StubLlamaSync(),
+            control, modelRuntime, new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
@@ -1000,9 +1000,9 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(project);
         var provider = new PartialThenFailureProvider();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
-            control, llama, new StubLlamaSync(),
+            control, modelRuntime, new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider);
         try
@@ -1063,15 +1063,15 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings
             {
                 AgentDataDir = dataDirectory,
-                LlamaSwapPort = 8080
+                ModelRuntimePort = 8080
             });
 
         try
@@ -1162,16 +1162,16 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new RequestRecordingProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings
             {
                 AgentDataDir = dataDirectory,
-                LlamaSwapPort = 8080
+                ModelRuntimePort = 8080
             },
             providerFactory: (_, _, _) => provider);
 
@@ -1245,15 +1245,15 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings
             {
                 AgentDataDir = dataDirectory,
-                LlamaSwapPort = 8080
+                ModelRuntimePort = 8080
             },
             providerFactory: (_, _, _) => new RequestRecordingProvider());
 
@@ -1310,7 +1310,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -1320,7 +1320,7 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var originalToolResult = new string('x', 20_000);
         var keptCharacters = 16 * 1024;
         string truncationMarker;
@@ -1336,8 +1336,8 @@ public sealed class NativeAgentRuntimeTests
         var mcp = new StubMcpToolClient(originalToolResult);
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1414,7 +1414,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -1424,12 +1424,12 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => new TruncatedToolProvider(),
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1483,7 +1483,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -1493,13 +1493,13 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new UnadvertisedToolProvider();
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1549,7 +1549,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -1559,13 +1559,13 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new StubToolProvider();
         var mcp = new BlockingMcpToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1637,7 +1637,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -1647,7 +1647,7 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new RepeatingToolProvider();
         var mcp = new StubMcpToolClient();
         // The turn coordinator logs its metrics entry after the turn status flips to ended, so
@@ -1655,8 +1655,8 @@ public sealed class NativeAgentRuntimeTests
         var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             log: logs.Enqueue,
             providerFactory: (_, _, _) => provider,
@@ -1707,11 +1707,11 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new MoreThanTwelveToolCyclesProvider(13);
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
-            control, llama, new StubLlamaSync(),
+            control, modelRuntime, new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1810,12 +1810,12 @@ public sealed class NativeAgentRuntimeTests
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-context-limit-model-switch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new ContextRecordingProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider);
         try
@@ -1881,11 +1881,11 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(temp);
         var dataDir = Path.Combine(temp, ".beacon-agent", "data");
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var bootstrap = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = dataDir });
         string session;
         try
@@ -1917,8 +1917,8 @@ public sealed class NativeAgentRuntimeTests
         var mcp = new StubMcpToolClient();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = dataDir },
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
@@ -1993,12 +1993,12 @@ public sealed class NativeAgentRuntimeTests
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-output-continuation-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new LengthThenCompleteProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider);
         try
@@ -2050,12 +2050,12 @@ public sealed class NativeAgentRuntimeTests
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-output-limit-exhausted-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new AlwaysLengthProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider);
         try
@@ -2094,12 +2094,12 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new TruncatedSummaryProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
             providerFactory: (_, _, _) => provider);
         try
@@ -2157,7 +2157,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -2167,13 +2167,13 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new ContextRecordingProvider { EmitUsage = true };
         var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
@@ -2246,7 +2246,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -2256,12 +2256,12 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new EmptySummaryProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider);
 
@@ -2336,7 +2336,7 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new ActorPlanReportAfterCompactionProvider();
         var explorer = BuiltInAgentProfiles.Get("explorer");
         Assert.NotNull(explorer);
@@ -2351,8 +2351,8 @@ public sealed class NativeAgentRuntimeTests
         var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             logs.Enqueue,
             providerFactory: (_, _, _) => provider,
@@ -2505,7 +2505,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -2515,12 +2515,12 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new FailingSummaryProvider();
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider);
 
@@ -2573,7 +2573,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -2583,13 +2583,13 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new ContextRecordingProvider();
         string session;
         var first = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider);
         try
@@ -2623,8 +2623,8 @@ public sealed class NativeAgentRuntimeTests
 
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => provider);
         var runtimeDisposed = false;
@@ -2688,7 +2688,7 @@ public sealed class NativeAgentRuntimeTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -2697,12 +2697,12 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        var scheduler = new CancelFirstModelTaskLlamaSync();
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        var scheduler = new CancelFirstModelTaskSync();
         var providerCalls = 0;
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
+            modelRuntime,
             scheduler,
             () => settings,
             providerFactory: (_, _, _) =>
@@ -2767,7 +2767,7 @@ public sealed class NativeAgentRuntimeTests
         {
             ProjectsRoot = project,
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         }.Save(settingsPath);
 
         using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -2777,13 +2777,13 @@ public sealed class NativeAgentRuntimeTests
         {
             BaseAddress = new Uri("https://beacon.test/")
         };
-        await using var llama = new ClientLlamaSwap();
+        await using var modelRuntime = new ClientModelRuntime();
         var provider = new BlockingProvider();
         var providerCalls = 0;
         var runtime = new NativeAgentRuntime(
             control,
-            llama,
-            new StubLlamaSync(),
+            modelRuntime,
+            new StubModelSync(),
             () => WorkstationSettings.Load(settingsPath),
             providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) == 1
                 ? provider
@@ -3714,9 +3714,9 @@ public sealed class NativeAgentRuntimeTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class CancelFirstModelTaskLlamaSync : IDaemonLlamaSync
+    private sealed class CancelFirstModelTaskSync : IDaemonModelSync
     {
-        private readonly IDaemonLlamaSync _fallback = new StubLlamaSync();
+        private readonly IDaemonModelSync _fallback = new StubModelSync();
         private int _taskCount;
 
         public TaskCompletionSource FirstTaskStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -3742,7 +3742,7 @@ public sealed class NativeAgentRuntimeTests
         public void Release() => _fallback.Release();
     }
 
-    private sealed class StubLlamaSync : IDaemonLlamaSync
+    private sealed class StubModelSync : IDaemonModelSync
     {
         public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
         public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();

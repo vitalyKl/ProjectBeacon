@@ -42,8 +42,8 @@ public sealed class AgentTurnSchedulerTests
     [Fact]
     public async Task ResolveResidency_UntickedLocalModel_DefaultsToExclusive_RemoteIsAttached()
     {
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        var gateway = new AgentTurnScheduler(llama, new StubLlamaSync(SchedulerMode.Complete));
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        var gateway = new AgentTurnScheduler(modelRuntime, new StubModelSync(SchedulerMode.Complete));
 
         Assert.Equal(ModelResidencyPolicy.Exclusive, gateway.ResolveResidency("beacon-local/test-model"));
         Assert.Equal(ModelResidencyPolicy.Attached, gateway.ResolveResidency("gpt-5-mini"));
@@ -52,9 +52,9 @@ public sealed class AgentTurnSchedulerTests
     [Fact]
     public async Task ScheduleAsync_PassesResidencyAndPriorityToTheOneScheduler()
     {
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        var sync = new StubLlamaSync(SchedulerMode.Complete);
-        var gateway = new AgentTurnScheduler(llama, sync);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        var sync = new StubModelSync(SchedulerMode.Complete);
+        var gateway = new AgentTurnScheduler(modelRuntime, sync);
         var ran = false;
 
         await gateway.ScheduleAsync("beacon-local/test-model", null, _ =>
@@ -70,8 +70,8 @@ public sealed class AgentTurnSchedulerTests
     [Fact]
     public async Task ScheduleAsync_SchedulerThrow_ReturnsFaultedTask()
     {
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        var gateway = new AgentTurnScheduler(llama, new StubLlamaSync(SchedulerMode.Throw));
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        var gateway = new AgentTurnScheduler(modelRuntime, new StubModelSync(SchedulerMode.Throw));
 
         var task = gateway.ScheduleAsync("gpt-5-mini", null, _ => Task.CompletedTask, CancellationToken.None);
 
@@ -88,14 +88,14 @@ public sealed class AgentTurnSchedulerTests
         var settings = new WorkstationSettings
         {
             AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
-            LlamaSwapPort = 8080
+            ModelRuntimePort = 8080
         };
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
-        var sync = new StubLlamaSync(SchedulerMode.Hang);
+        var sync = new StubModelSync(SchedulerMode.Hang);
         IBeaconAgentRuntime runtime = useMaf
-            ? new MafAgentRuntime(control, llama, sync, () => settings)
-            : new NativeAgentRuntime(control, llama, sync, () => settings);
+            ? new MafAgentRuntime(control, modelRuntime, sync, () => settings)
+            : new NativeAgentRuntime(control, modelRuntime, sync, () => settings);
 
         try
         {
@@ -137,7 +137,7 @@ public sealed class AgentTurnSchedulerTests
         Throw
     }
 
-    private sealed class StubLlamaSync(SchedulerMode mode) : IDaemonLlamaSync
+    private sealed class StubModelSync(SchedulerMode mode) : IDaemonModelSync
     {
         public (ModelResidencyPolicy Residency, ModelWorkPriority Priority)? Last { get; private set; }
 

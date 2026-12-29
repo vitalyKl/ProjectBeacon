@@ -32,12 +32,12 @@ public sealed class WorkstationProbeTests
     [Fact]
     public async Task ProbeJson_CarriesModelRuntimeStatus_UnderTheDeviceStatusChannel()
     {
-        await using var llama = new ClientLlamaSwap { SkipRealProcess = true };
-        llama.PreferSwapModel("qwen");
-        await llama.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
+        await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
+        modelRuntime.PreferSwapModel("qwen");
+        await modelRuntime.TickAsync([new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 0, [])], 8080, CancellationToken.None);
 
-        var probeJson = WorkstationProbe.ProbeJson(llama.StatusWire(), null, null);
-        var status = DeviceLlamaSwapProxy.ParseProbe(probeJson);
+        var probeJson = WorkstationProbe.ProbeJson(modelRuntime.StatusWire(), null, null);
+        var status = DeviceModelProxy.ParseProbe(probeJson);
 
         Assert.NotNull(status);
         Assert.True(status!.Available);

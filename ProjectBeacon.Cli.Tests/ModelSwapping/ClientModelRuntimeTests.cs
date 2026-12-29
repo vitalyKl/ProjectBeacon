@@ -2,17 +2,17 @@
 
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.ModelSwapping;
-using ProjectBeacon.Infrastructure.LlamaSwap;
+using ProjectBeacon.Infrastructure.ModelRuntime;
 
-public sealed class ClientLlamaSwapOwnSwapperTests
+public sealed class ClientModelRuntimeTests
 {
-    private static IReadOnlyList<RuntimeModelSpec> Specs(params LlamaSwapModelSpec[] models)
+    private static IReadOnlyList<RuntimeModelSpec> Specs(params ModelSpec[] models)
         => models.Select(m => RuntimeModelSpec.FromLegacy(m)).ToList();
 
     [Fact]
     public async Task TickOwn_NoModels_StatusNotAvailable()
     {
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -25,9 +25,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SingleSwapModel_StatusAvailable()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -45,10 +45,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task TickOwn_ConcurrentModel_AssignedBasePortPlusIndex()
     {
         var specs = Specs(
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+            new ModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
@@ -68,7 +68,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         // TZ §7.7: Beacon never owns an attached endpoint's process. The runtime only
         // process-manages resident models and the single exclusive swap model.
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -86,10 +86,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_ModelRemoved_StopsAndRemoves()
     {
-        var withModels = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+        var withModels = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
         var withoutModels = Specs();
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -105,9 +105,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_MemoryReportedForRunningBackends()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -120,9 +120,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_MemoryUsesEstimateNotWorkingSet()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -135,9 +135,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SkipsSwapModelWhenFreeVramBelowEstimate()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(1)
@@ -152,10 +152,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_VramAdmissionRefusal_LogsDeferral()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var logs = new List<string>();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(1),
@@ -171,11 +171,11 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task TickOwn_ModelResidencyFlagSelectsSharedQueueOrResidentPort()
     {
         var specs = Specs(
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("embed-fast", "llama-server -m ef.gguf", 0, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+            new ModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
+            new ModelSpec("embed-fast", "llama-server -m ef.gguf", 0, 0, [], Concurrent: true),
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
@@ -207,10 +207,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task TickOwn_SkipsConcurrentModelWhenFreeVramBelowEstimate()
     {
         var specs = Specs(
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+            new ModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
+            new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(1)
@@ -226,11 +226,11 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task TickOwn_DemandedModel_EvictsResidentHoldingItsVram()
     {
         var specs = Specs(
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+            new ModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
+            new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
         var logs = new List<string>();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(6),
@@ -249,12 +249,12 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_AdmissionUsesActualVramOfResidentBackend()
     {
-        var qwen = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var qwen = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
         var both = Specs(
-            new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []),
-            new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true));
+            new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []),
+            new ModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FixedVram(100)
@@ -272,9 +272,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_CheckerFailureWithEstimateDoesNotStart()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             VramChecker = new FailedVram()
@@ -290,10 +290,10 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task NativeToolCallingWarning_AutoJinjaCommandDoesNotWarn()
     {
         // The server delivers the generator-processed command (jinja auto-added), as in production.
-        var processed = LlamaSwapConfigGenerator.BuildCommand(
-            new LlamaSwapModelSpec("qwen", "llama-server -m qwen.gguf", 0, 300, []));
-        var specs = Specs(new LlamaSwapModelSpec("qwen", processed, 0, 300, []));
-        await using var ll = new ClientLlamaSwap
+        var processed = LaunchCommandBuilder.BuildCommand(
+            new ModelSpec("qwen", "llama-server -m qwen.gguf", 0, 300, []));
+        var specs = Specs(new ModelSpec("qwen", processed, 0, 300, []));
+        await using var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -306,8 +306,8 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task NativeToolCallingWarning_ExplicitNoJinjaIsReported()
     {
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server --no-jinja -m qwen.gguf", 0, 300, []));
-        await using var ll = new ClientLlamaSwap
+        var specs = Specs(new ModelSpec("qwen", "llama-server --no-jinja -m qwen.gguf", 0, 300, []));
+        await using var ll = new ClientModelRuntime
         {
             SkipRealProcess = true
         };
@@ -318,14 +318,14 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     }
 
     private static IReadOnlyList<RuntimeModelSpec> TwoModelSpecs() => Specs(
-        new LlamaSwapModelSpec("alpha", "llama-server -m a.gguf", 0, 300, []),
-        new LlamaSwapModelSpec("beta", "llama-server -m b.gguf", 0, 300, []));
+        new ModelSpec("alpha", "llama-server -m a.gguf", 0, 300, []),
+        new ModelSpec("beta", "llama-server -m b.gguf", 0, 300, []));
 
     [Fact]
     public async Task TickOwn_NoDemand_LoadsNothing()
     {
         // No work, no memory: an idle machine holds no model until a request names one.
-        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
         await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
         Assert.Null(ll.Status.LoadedModel);
@@ -334,7 +334,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_PrefersDesiredSwapModel_NotFirstAlphabetical()
     {
-        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("beta");
         await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Equal("beta", ll.Status.LoadedModel);
@@ -343,7 +343,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_SwapsToDesiredOnDemand()
     {
-        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("alpha");
         await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Equal("alpha", ll.Status.LoadedModel);
@@ -357,7 +357,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task TickOwn_UnknownDesired_LoadsNothing()
     {
-        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("zzz");
         await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.False(ll.Status.Available);
@@ -369,13 +369,13 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     {
         var clock = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var logs = new List<string>();
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             UtcNow = () => clock,
             Log = logs.Add
         };
-        var specs = Specs(new LlamaSwapModelSpec("qwen", "llama-server -m q.gguf", 0, 60, []));
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 60, []));
 
         ll.PreferSwapModel("qwen");
         await ll.TickAsync(specs, 8080, CancellationToken.None);
@@ -395,12 +395,12 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public async Task TickOwn_TtlIdle_EvictsResident_StickyUntilTouched()
     {
         var clock = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             UtcNow = () => clock
         };
-        var specs = Specs(new LlamaSwapModelSpec("embed", "llama-server -m e.gguf", 0, 60, [], Concurrent: true));
+        var specs = Specs(new ModelSpec("embed", "llama-server -m e.gguf", 0, 60, [], Concurrent: true));
 
         await ll.TickAsync(specs, 8080, CancellationToken.None);
         Assert.Equal("embed", ll.Status.LoadedModel);
@@ -421,7 +421,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     [Fact]
     public async Task EnsureSwapModelAsync_SetsPreferenceAndTicks()
     {
-        var ll = new ClientLlamaSwap { SkipRealProcess = true };
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
         await ll.TickAsync(TwoModelSpecs(), 8080, CancellationToken.None);
         Assert.Null(ll.Status.LoadedModel);
 
@@ -439,7 +439,7 @@ public sealed class ClientLlamaSwapOwnSwapperTests
             new RuntimeModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])
         };
 
-        var ll = new ClientLlamaSwap
+        var ll = new ClientModelRuntime
         {
             SkipRealProcess = true,
             ConcurrentPortBase = 9000
@@ -458,9 +458,9 @@ public sealed class ClientLlamaSwapOwnSwapperTests
     public void AssignPort_ReplacesTemplateWithAssignedPortOnlyWhenPresent()
     {
         var templated = new RuntimeModelSpec("m", "llama-server --port ${PORT} -m m.gguf", 0, 0, []);
-        Assert.Equal("llama-server --port 9001 -m m.gguf", ClientLlamaSwap.AssignPort(templated, 9001).LaunchCommand);
+        Assert.Equal("llama-server --port 9001 -m m.gguf", ClientModelRuntime.AssignPort(templated, 9001).LaunchCommand);
 
         var plain = new RuntimeModelSpec("m", "llama-server -m m.gguf", 0, 0, []);
-        Assert.Same(plain, ClientLlamaSwap.AssignPort(plain, 9001));
+        Assert.Same(plain, ClientModelRuntime.AssignPort(plain, 9001));
     }
 }

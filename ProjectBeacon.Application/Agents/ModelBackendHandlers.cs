@@ -533,13 +533,13 @@ public sealed class DeleteAgentTemplateHandler : ICommandHandler<DeleteAgentTemp
 /// <summary>
 /// Returns local model runtime status from the workstation proxy.
 /// </summary>
-public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusCommand, Result<LlamaSwapStatusDto>>
+public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusCommand, Result<ModelRuntimeStatusDto>>
 {
-    private readonly ILlamaSwapProxy _proxy;
+    private readonly IModelProxy _proxy;
 
-    public GetProxyStatusHandler(ILlamaSwapProxy proxy) => _proxy = proxy;
+    public GetProxyStatusHandler(IModelProxy proxy) => _proxy = proxy;
 
-    public async Task<Result<LlamaSwapStatusDto>> HandleAsync(GetProxyStatusCommand command, CancellationToken ct = default)
+    public async Task<Result<ModelRuntimeStatusDto>> HandleAsync(GetProxyStatusCommand command, CancellationToken ct = default)
     {
         var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         return Result.Ok(status);
@@ -548,15 +548,15 @@ public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusComman
 /// <summary>
 /// Asks the workstation proxy to reload the local model runtime.
 /// </summary>
-public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Result<LlamaSwapStatusDto>>
+public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Result<ModelRuntimeStatusDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
-    private readonly ILlamaSwapProxy _proxy;
+    private readonly IModelProxy _proxy;
 
     public ReloadProxyHandler(
         IBeaconDbFactory dbFactory,
-        ILlamaSwapProxy proxy,
+        IModelProxy proxy,
         IAuthorizationService authorization)
     {
         _dbFactory = dbFactory;
@@ -564,32 +564,32 @@ public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Res
         _authorization = authorization;
     }
 
-    public async Task<Result<LlamaSwapStatusDto>> HandleAsync(ReloadProxyCommand command, CancellationToken ct = default)
+    public async Task<Result<ModelRuntimeStatusDto>> HandleAsync(ReloadProxyCommand command, CancellationToken ct = default)
     {
         if (!await ModelProjectScope.CanAdministerProxyAsync(
             _dbFactory, _authorization, command.Actor, command.RequestedProjectId, ct))
-            return Result.Forbidden<LlamaSwapStatusDto>(
+            return Result.Forbidden<ModelRuntimeStatusDto>(
                 "Only a project or organization Owner/Admin can reload the workstation model proxy.");
 
         var ok = await _proxy.ReloadAsync(command.DeviceId, ct);
         var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         if (!ok)
-            return Result.Failure<LlamaSwapStatusDto>(status.Error ?? "Proxy reload failed.");
+            return Result.Failure<ModelRuntimeStatusDto>(status.Error ?? "Proxy reload failed.");
         return Result.Ok(status);
     }
 }
 /// <summary>
 /// Asks the workstation proxy to unload the local models.
 /// </summary>
-public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Result<LlamaSwapStatusDto>>
+public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Result<ModelRuntimeStatusDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
-    private readonly ILlamaSwapProxy _proxy;
+    private readonly IModelProxy _proxy;
 
     public UnloadProxyHandler(
         IBeaconDbFactory dbFactory,
-        ILlamaSwapProxy proxy,
+        IModelProxy proxy,
         IAuthorizationService authorization)
     {
         _dbFactory = dbFactory;
@@ -597,17 +597,17 @@ public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Res
         _authorization = authorization;
     }
 
-    public async Task<Result<LlamaSwapStatusDto>> HandleAsync(UnloadProxyCommand command, CancellationToken ct = default)
+    public async Task<Result<ModelRuntimeStatusDto>> HandleAsync(UnloadProxyCommand command, CancellationToken ct = default)
     {
         if (!await ModelProjectScope.CanAdministerProxyAsync(
             _dbFactory, _authorization, command.Actor, command.RequestedProjectId, ct))
-            return Result.Forbidden<LlamaSwapStatusDto>(
+            return Result.Forbidden<ModelRuntimeStatusDto>(
                 "Only a project or organization Owner/Admin can unload the workstation model proxy.");
 
         var ok = await _proxy.UnloadAsync(command.DeviceId, ct);
         var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         if (!ok)
-            return Result.Failure<LlamaSwapStatusDto>(status.Error ?? "Proxy unload failed.");
+            return Result.Failure<ModelRuntimeStatusDto>(status.Error ?? "Proxy unload failed.");
         return Result.Ok(status);
     }
 }
