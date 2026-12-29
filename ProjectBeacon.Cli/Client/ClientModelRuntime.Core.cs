@@ -243,6 +243,82 @@ public sealed partial class ClientModelRuntime
     }
 
     /// <summary>
+    /// Test seams for the readiness wait: how long a demand-driven ensure keeps re-ticking for a
+    /// model that has not become ready yet, and the pause between re-ticks.
+    /// </summary>
+    internal TimeSpan ModelReadyWaitBudget { get; set; } = TimeSpan.FromSeconds(120);
+    internal TimeSpan ModelReadyPollInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Names the model as the swap demand, ticks, and keeps re-ticking until the model is ready.
+    /// One tick can only defer a start: a stale free-VRAM reading right after the previous model's
+    /// process released its memory, or a busy swap group. A deferral is transient, so a request
+    /// that needs the model waits for the runtime to load it instead of failing on the first
+    /// deferred tick. Throws when the backend faults or the wait budget elapses.
+    /// </summary>
+    internal async Task EnsureModelReadyAsync(string? name, CancellationToken ct)
+    {
+        PreferSwapModel(name);
+        if (_lastSpecs is null || string.IsNullOrWhiteSpace(name))
+            return;
+
+        var trimmed = name.Trim();
+        var spec = _lastSpecs.FirstOrDefault(
+            m => string.Equals(m.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+        // An unknown or attached model is never process-managed here; leave the configuration
+        // error to the caller instead of waiting out the budget for a model that cannot load.
+        if (spec is null || spec.Residency == ModelResidencyPolicy.Attached)
+            return;
+
+        var pollInterval = ModelReadyPollInterval > TimeSpan.Zero
+            ? ModelReadyPollInterval
+            : TimeSpan.FromMilliseconds(10);
+        var waitWatch = Stopwatch.StartNew();
+        var firstTick = true;
+        var announcedWait = false;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Only the first tick logs the admission deferral; the wait announcement below covers
+            // the retry window so a long wait cannot spam one deferral line per re-tick.
+            await TickCoreAsync(_lastSpecs, _port, ct, logAdmissionDeferral: firstTick);
+            firstTick = false;
+
+            var backend = OwnedBackend(trimmed);
+            if (backend is { State: BackendState.Ready })
+                return;
+            if (backend is { State: BackendState.Faulted })
+                throw new InvalidOperationException(
+                    backend.Error is { Length: > 0 } error
+                        ? $"Local model '{trimmed}' failed to start: {error}"
+                        : $"Local model '{trimmed}' failed to start.");
+
+            if (!announcedWait)
+            {
+                announcedWait = true;
+                Log?.Invoke($"{trimmed}: not ready after the first tick; waiting up to {(int)ModelReadyWaitBudget.TotalSeconds}s for the runtime to load it.");
+            }
+
+            if (waitWatch.Elapsed >= ModelReadyWaitBudget)
+                throw new InvalidOperationException(
+                    $"Local model '{trimmed}' did not become ready within {(int)ModelReadyWaitBudget.TotalSeconds}s; the runtime keeps deferring its start (check free VRAM and the model configuration).");
+
+            await Task.Delay(pollInterval, ct);
+        }
+    }
+
+    private IModelBackend? OwnedBackend(string name)
+    {
+        foreach (var backend in _own.Values)
+        {
+            if (string.Equals(backend.Name, name, StringComparison.OrdinalIgnoreCase))
+                return backend;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Mirrors the launch-template semantics: ${PORT} in a launch command becomes the port
     /// this device assigned to the model.
     /// </summary>
@@ -251,7 +327,7 @@ public sealed partial class ClientModelRuntime
             ? spec with { LaunchCommand = spec.LaunchCommand.Replace("${PORT}", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) }
             : spec;
 
-    private async Task TickCoreAsync(IReadOnlyList<RuntimeModelSpec> specs, int port, CancellationToken ct)
+    private async Task TickCoreAsync(IReadOnlyList<RuntimeModelSpec> specs, int port, CancellationToken ct, bool logAdmissionDeferral = true)
     {
         if (port > 0)
             _port = port;
@@ -333,7 +409,8 @@ public sealed partial class ClientModelRuntime
                 // A silent skip would look like the model simply never starts; chat would only
                 // see "not loaded and ready" with no hint that VRAM admission refused it.
                 Metrics?.RecordAdmissionRejected();
-                Log?.Invoke($"{name}: start deferred, VRAM admission failed for the {cost} MiB estimate.");
+                if (logAdmissionDeferral)
+                    Log?.Invoke($"{name}: start deferred, VRAM admission failed for the {cost} MiB estimate.");
                 continue;
             }
 

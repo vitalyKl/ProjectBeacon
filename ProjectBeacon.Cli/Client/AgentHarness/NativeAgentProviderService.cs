@@ -194,10 +194,13 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
                     async () =>
                     {
                         // Read residency after acquiring the lifecycle lease. Models that need the shared
-                        // slot may only be selected once they own it.
+                        // slot may only be selected once they own it. The ensure waits for the model to
+                        // become ready: a single tick can only defer a start (stale VRAM reading right
+                        // after the previous model released its memory), and the request must not fail
+                        // on that transient deferral.
                         if (_modelRuntime.GetModelResidency(_resolved.Model)
                                 is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
-                            await _modelRuntime.EnsureSwapModelAsync(_resolved.Model, requestCt);
+                            await _modelRuntime.EnsureModelReadyAsync(_resolved.Model, requestCt);
                         await _metrics.RunRequestAsync(request);
                     },
                     requestCt);

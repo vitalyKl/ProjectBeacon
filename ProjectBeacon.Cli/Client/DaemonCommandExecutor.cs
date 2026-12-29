@@ -289,7 +289,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             if (kind == WorkstationCommandKind.SwapModel)
             {
                 var name = DaemonPayload.ExtractSwapName(DaemonPayload.ReadModelName(payload));
-                await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureSwapModelAsync(name, ct), ct);
+                await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureModelReadyAsync(name, ct), ct);
                 return (true, JsonSerializer.Serialize(_modelRuntime.StatusWire()), null);
             }
             if (kind == WorkstationCommandKind.ReconcileDesired)

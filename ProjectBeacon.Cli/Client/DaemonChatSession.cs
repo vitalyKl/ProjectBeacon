@@ -241,7 +241,7 @@ internal sealed class DaemonChatSession : IDaemonChatSession, IAsyncDisposable
         }
 
         if (model is not null && capabilities?.SupportsConcurrentSessions != true)
-            await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureSwapModelAsync(DaemonPayload.ExtractSwapName(model), ct), ct);
+            await _modelSync.RunLockedAsync(() => _modelRuntime.EnsureModelReadyAsync(DaemonPayload.ExtractSwapName(model), ct), ct);
         // Baseline: the last assistant message before the prompt; an ended turn from an
         // earlier prompt must not close this one.
         var baselineMessageId = (await runtime.GetTurnStatusAsync(externalId, ct))?.MessageId;

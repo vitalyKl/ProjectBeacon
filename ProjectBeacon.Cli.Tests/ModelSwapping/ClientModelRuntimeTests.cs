@@ -431,6 +431,127 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
+    public async Task EnsureModelReady_RetriesDeferredAdmission_UntilVramFrees()
+    {
+        // The switch failure: the first admission reads a stale free-VRAM figure right after the
+        // previous model's process was killed. The wait loop re-ticks until the reading updates.
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var logs = new List<string>();
+        var ll = new ClientModelRuntime
+        {
+            SkipRealProcess = true,
+            Log = logs.Add,
+            ModelReadyWaitBudget = TimeSpan.FromSeconds(5),
+            ModelReadyPollInterval = TimeSpan.FromMilliseconds(5)
+        };
+        // Load the configuration first (no demand yet, so nothing loads), then arm the stale
+        // reading: two insufficient probes, then the driver has reclaimed the memory.
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
+        ll.VramChecker = new StagedVram([1, 1, 10_000]);
+
+        await ll.EnsureModelReadyAsync("qwen", CancellationToken.None);
+
+        Assert.Equal("qwen", ll.Status.LoadedModel);
+        Assert.Contains(logs, line => line.Contains("qwen") && line.Contains("start deferred"));
+        Assert.Contains(logs, line => line.Contains("qwen") && line.Contains("waiting up to"));
+    }
+
+    [Fact]
+    public async Task EnsureModelReady_VramNeverFrees_ThrowsAndLogsDeferralOnce()
+    {
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
+        var logs = new List<string>();
+        var ll = new ClientModelRuntime
+        {
+            SkipRealProcess = true,
+            Log = logs.Add,
+            ModelReadyWaitBudget = TimeSpan.FromMilliseconds(50),
+            ModelReadyPollInterval = TimeSpan.FromMilliseconds(5)
+        };
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
+        ll.VramChecker = new FixedVram(1);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ll.EnsureModelReadyAsync("qwen", CancellationToken.None));
+
+        Assert.Contains("did not become ready", ex.Message);
+        Assert.Equal(1, logs.Count(line => line.Contains("start deferred")));
+    }
+
+    [Fact]
+    public async Task EnsureModelReady_UnknownModel_LeavesRuntimeUntouched()
+    {
+        var ll = new ClientModelRuntime { SkipRealProcess = true };
+        ll.PreferSwapModel("qwen");
+        await ll.TickAsync(Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])), 8080, CancellationToken.None);
+        Assert.Equal("qwen", ll.Status.LoadedModel);
+
+        await ll.EnsureModelReadyAsync("ghost", CancellationToken.None);
+
+        Assert.Equal("qwen", ll.Status.LoadedModel);
+    }
+
+    [Fact]
+    public async Task EnsureModelReady_FaultedBackend_ThrowsBackendError()
+    {
+        var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
+        var ll = new ClientModelRuntime
+        {
+            SkipRealProcess = true,
+            BackendFactory = (_, _, _) => new FaultOnStartBackend { Name = "qwen" },
+            ModelReadyWaitBudget = TimeSpan.FromSeconds(5),
+            ModelReadyPollInterval = TimeSpan.FromMilliseconds(5)
+        };
+        await ll.TickAsync(specs, 8080, CancellationToken.None);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ll.EnsureModelReadyAsync("qwen", CancellationToken.None));
+
+        Assert.Contains("failed to start", ex.Message);
+        Assert.Contains("injected start fault", ex.Message);
+    }
+
+    private sealed class StagedVram(long[] freeSequence) : IVramChecker
+    {
+        private int _index;
+
+        public Task<VramReading> ReadFreeAsync(CancellationToken ct)
+        {
+            var index = Interlocked.Increment(ref _index) - 1;
+            var free = index < freeSequence.Length ? freeSequence[index] : freeSequence[freeSequence.Length - 1];
+            return Task.FromResult(new VramReading(free, false));
+        }
+    }
+
+    private sealed class FaultOnStartBackend : IModelBackend
+    {
+        public required string Name { get; init; }
+        public int Endpoint { get; set; }
+        public BackendState State { get; private set; } = BackendState.Idle;
+        public string? Error { get; private set; }
+        public long WorkingSetMb => 0;
+        public long ActualVramMb => 0;
+        public long EstimatedVramMb => 4;
+        public long VramFootprintMb => 4;
+
+        public Task StartAsync(RuntimeModelSpec spec, CancellationToken ct)
+        {
+            State = BackendState.Faulted;
+            Error = "injected start fault";
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken ct)
+        {
+            State = BackendState.Idle;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> HealthCheckAsync(CancellationToken ct) => Task.FromResult(true);
+        public void Dispose() { }
+    }
+
+    [Fact]
     public async Task Tick_StructuredModels_AssignPortsAndResidencyWithoutYaml()
     {
         var models = new[]
