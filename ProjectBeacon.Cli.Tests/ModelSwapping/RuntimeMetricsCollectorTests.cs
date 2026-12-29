@@ -50,7 +50,7 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
-    public async Task TickOwn_RuntimeStartAndSwitchEvent_AreRecorded()
+    public async Task Tick_RuntimeStartAndSwitchEvent_AreRecorded()
     {
         var specs = Specs([
             new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
@@ -69,7 +69,7 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
-    public async Task TickOwn_ModelSwap_RecordsSwitchWithPreviousModel()
+    public async Task Tick_ModelSwap_RecordsSwitchWithPreviousModel()
     {
         var first = Specs([
             new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
@@ -90,7 +90,7 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
-    public async Task TickOwn_VramShort_RecordsAdmissionRejection()
+    public async Task Tick_VramShort_RecordsAdmissionRejection()
     {
         var specs = Specs([
             new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, [])]);
@@ -111,7 +111,7 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
-    public async Task TickOwn_FaultedSwapModel_RecordsStartFailureAndFailedSwitch()
+    public async Task Tick_FaultedSwapModel_RecordsStartFailureAndFailedSwitch()
     {
         var specs = Specs([
             new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);
@@ -135,7 +135,7 @@ public sealed class RuntimeMetricsCollectorTests
     }
 
     [Fact]
-    public async Task TickOwn_FaultThenRecovery_RecordsRecoveryAndBothSwitchOutcomes()
+    public async Task Tick_FaultThenRecovery_RecordsRecoveryAndBothSwitchOutcomes()
     {
         var specs = Specs([
             new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, [])]);

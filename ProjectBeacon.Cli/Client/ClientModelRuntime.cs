@@ -33,10 +33,10 @@ public sealed partial class ClientModelRuntime : IAsyncDisposable
     /// <summary>Returns a static warning when configured llama-server commands omit tool-call template support.</summary>
     internal string? NativeToolCallingWarning()
     {
-        if (_ownLastSpecs is null)
+        if (_lastSpecs is null)
             return null;
 
-        var missing = _ownLastSpecs
+        var missing = _lastSpecs
             .Where(model => LaunchCommandBuilder.IsLlamaServerCommand(model.LaunchCommand)
                 && !LaunchCommandBuilder.HasJinjaEnabled(model.LaunchCommand))
             .Select(model => model.Name)
@@ -56,7 +56,7 @@ public sealed partial class ClientModelRuntime : IAsyncDisposable
     internal IVramChecker VramChecker { get; set; } = new NoopVramChecker();
     internal LlamaServerBackend? OwnBackend(string name) => _own.TryGetValue(name, out var backend) ? backend as LlamaServerBackend : null;
     internal Action<string>? Log { get; set; }
-    private IReadOnlyList<RuntimeModelSpec>? _ownLastSpecs;
+    private IReadOnlyList<RuntimeModelSpec>? _lastSpecs;
     private string? _desiredSwapModel;
     private readonly object _usageSync = new();
     private readonly Dictionary<string, DateTimeOffset> _lastUsed = new(StringComparer.OrdinalIgnoreCase);
@@ -87,7 +87,7 @@ public sealed partial class ClientModelRuntime : IAsyncDisposable
     internal Task TickAsync(IReadOnlyList<RuntimeModelSpec> models, int port, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(models);
-        _ownLastSpecs = models;
+        _lastSpecs = models;
         return TickCoreAsync(models, port, ct);
     }
 
@@ -96,12 +96,12 @@ public sealed partial class ClientModelRuntime : IAsyncDisposable
         await StopOwnBackendsAsync(ct);
         _own.Clear();
         lock (_usageSync) _evicted.Clear();
-        if (_ownLastSpecs is null)
+        if (_lastSpecs is null)
         {
             Status = new ModelRuntimeStatusDto(false, false, null, null, null, null);
             return;
         }
-        await TickCoreAsync(_ownLastSpecs, _port, ct);
+        await TickCoreAsync(_lastSpecs, _port, ct);
     }
 
     public async Task UnloadAsync(CancellationToken ct)

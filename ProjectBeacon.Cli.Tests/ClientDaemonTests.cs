@@ -617,11 +617,11 @@ public sealed class ClientDaemonTests : IDisposable
             Assert.True(modelRuntime.Status.Available);
             Assert.True(modelRuntime.IsModelConcurrent("embed"));
             Assert.False(modelRuntime.IsModelConcurrent("qwen"));
-            Assert.Equal("http://127.0.0.1:9000/v1", modelRuntime.GetOwnModelBaseUrl("embed"));
+            Assert.Equal("http://127.0.0.1:9000/v1", modelRuntime.GetModelBaseUrl("embed"));
             // The exclusive row waits for its first demand; the resident embed is already up.
             Assert.DoesNotContain(modelRuntime.Status.LoadedModels!, m => m.Name == "qwen");
             await modelRuntime.EnsureSwapModelAsync("qwen", CancellationToken.None);
-            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetOwnModelBaseUrl("qwen"));
+            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetModelBaseUrl("qwen"));
             Assert.False(File.Exists(Path.Combine(_dir, "config.yaml")));
         }
         finally
@@ -710,7 +710,7 @@ public sealed class ClientDaemonTests : IDisposable
             await sync.SyncNowAsync(CancellationToken.None);
             Assert.True(modelRuntime.Status.Available);
             Assert.Equal(startCount, modelRuntime.StartCount);
-            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetOwnModelBaseUrl("qwen"));
+            Assert.Equal("http://127.0.0.1:8080/v1", modelRuntime.GetModelBaseUrl("qwen"));
         }
         finally
         {

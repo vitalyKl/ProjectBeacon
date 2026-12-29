@@ -24,10 +24,10 @@ public sealed partial class ClientModelRuntime
     /// </summary>
     internal ModelResidencyPolicy GetModelResidency(string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || _ownLastSpecs is null)
+        if (string.IsNullOrWhiteSpace(name) || _lastSpecs is null)
             return ModelResidencyPolicy.Exclusive;
 
-        var spec = _ownLastSpecs.FirstOrDefault(
+        var spec = _lastSpecs.FirstOrDefault(
             m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
         return spec?.Residency ?? ModelResidencyPolicy.Exclusive;
     }
@@ -36,9 +36,9 @@ public sealed partial class ClientModelRuntime
     /// Returns the actual llama-server endpoint for an in-process backend. The caller must hold
     /// the model execution scheduler's read lease so a lifecycle tick cannot replace its process.
     /// </summary>
-    internal string GetOwnModelBaseUrl(string name)
+    internal string GetModelBaseUrl(string name)
     {
-        var specs = _ownLastSpecs ?? throw new InvalidOperationException("The local model configuration is not available.");
+        var specs = _lastSpecs ?? throw new InvalidOperationException("The local model configuration is not available.");
 
         var loaded = Status.LoadedModels?.FirstOrDefault(
             model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -69,9 +69,9 @@ public sealed partial class ClientModelRuntime
     /// <see cref="GetModelResidency"/> default.
     /// </summary>
     internal string GetLocalModelBaseUrl(string name)
-        => _ownLastSpecs is null
+        => _lastSpecs is null
             ? $"http://127.0.0.1:{_port}/v1"
-            : GetOwnModelBaseUrl(name);
+            : GetModelBaseUrl(name);
 
     private enum AdmissionOutcome
     {
@@ -138,14 +138,14 @@ public sealed partial class ClientModelRuntime
     /// </summary>
     private async Task EvictIdleAsync(CancellationToken ct)
     {
-        if (_ownLastSpecs is null)
+        if (_lastSpecs is null)
             return;
         var now = UtcNow();
         foreach (var (name, backend) in _own.ToList())
         {
             if (backend.State != BackendState.Ready)
                 continue;
-            var spec = _ownLastSpecs.FirstOrDefault(
+            var spec = _lastSpecs.FirstOrDefault(
                 m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
             if (spec is null || spec.TtlSeconds <= 0)
                 continue;
@@ -195,7 +195,7 @@ public sealed partial class ClientModelRuntime
                 continue;
             if (backend.State is not (BackendState.Ready or BackendState.Starting))
                 continue;
-            var spec = _ownLastSpecs?.FirstOrDefault(
+            var spec = _lastSpecs?.FirstOrDefault(
                 m => string.Equals(m.Name, backend.Name, StringComparison.OrdinalIgnoreCase));
             if (spec?.Residency != ModelResidencyPolicy.Resident)
                 continue;
@@ -237,8 +237,8 @@ public sealed partial class ClientModelRuntime
     internal Task EnsureSwapModelAsync(string? name, CancellationToken ct)
     {
         PreferSwapModel(name);
-        if (_ownLastSpecs is not null)
-            return TickCoreAsync(_ownLastSpecs, _port, ct);
+        if (_lastSpecs is not null)
+            return TickCoreAsync(_lastSpecs, _port, ct);
         return Task.CompletedTask;
     }
 
@@ -274,7 +274,7 @@ public sealed partial class ClientModelRuntime
             if (spec.Residency == ModelResidencyPolicy.Resident)
             {
                 // An evicted resident keeps its port slot so the index mapping with
-                // GetOwnModelBaseUrl stays stable; it reloads on the next touch.
+                // GetModelBaseUrl stays stable; it reloads on the next touch.
                 var p = ConcurrentPortBase + residentIndex++;
                 if (IsEvicted(spec.Name))
                     continue;

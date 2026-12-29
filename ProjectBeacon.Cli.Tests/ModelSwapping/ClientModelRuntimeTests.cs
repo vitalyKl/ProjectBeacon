@@ -10,7 +10,7 @@ public sealed class ClientModelRuntimeTests
         => models.Select(m => RuntimeModelSpec.FromLegacy(m)).ToList();
 
     [Fact]
-    public async Task TickOwn_NoModels_StatusNotAvailable()
+    public async Task Tick_NoModels_StatusNotAvailable()
     {
         var ll = new ClientModelRuntime
         {
@@ -23,7 +23,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_SingleSwapModel_StatusAvailable()
+    public async Task Tick_SingleSwapModel_StatusAvailable()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
@@ -42,7 +42,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_ConcurrentModel_AssignedBasePortPlusIndex()
+    public async Task Tick_ConcurrentModel_AssignedBasePortPlusIndex()
     {
         var specs = Specs(
             new ModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
@@ -84,7 +84,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_ModelRemoved_StopsAndRemoves()
+    public async Task Tick_ModelRemoved_StopsAndRemoves()
     {
         var withModels = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
         var withoutModels = Specs();
@@ -103,7 +103,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_MemoryReportedForRunningBackends()
+    public async Task Tick_MemoryReportedForRunningBackends()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 0, 300, []));
 
@@ -118,7 +118,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_MemoryUsesEstimateNotWorkingSet()
+    public async Task Tick_MemoryUsesEstimateNotWorkingSet()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
@@ -133,7 +133,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_SkipsSwapModelWhenFreeVramBelowEstimate()
+    public async Task Tick_SkipsSwapModelWhenFreeVramBelowEstimate()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
@@ -150,7 +150,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_VramAdmissionRefusal_LogsDeferral()
+    public async Task Tick_VramAdmissionRefusal_LogsDeferral()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
@@ -168,7 +168,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_ModelResidencyFlagSelectsSharedQueueOrResidentPort()
+    public async Task Tick_ModelResidencyFlagSelectsSharedQueueOrResidentPort()
     {
         var specs = Specs(
             new ModelSpec("embed", "llama-server -m e.gguf", 0, 0, [], Concurrent: true),
@@ -186,9 +186,9 @@ public sealed class ClientModelRuntimeTests
         Assert.True(ll.IsModelConcurrent("embed"));
         Assert.True(ll.IsModelConcurrent("embed-fast"));
         Assert.False(ll.IsModelConcurrent("qwen"));
-        Assert.Equal("http://127.0.0.1:9000/v1", ll.GetOwnModelBaseUrl("embed"));
-        Assert.Equal("http://127.0.0.1:9001/v1", ll.GetOwnModelBaseUrl("embed-fast"));
-        Assert.Equal("http://127.0.0.1:8080/v1", ll.GetOwnModelBaseUrl("qwen"));
+        Assert.Equal("http://127.0.0.1:9000/v1", ll.GetModelBaseUrl("embed"));
+        Assert.Equal("http://127.0.0.1:9001/v1", ll.GetModelBaseUrl("embed-fast"));
+        Assert.Equal("http://127.0.0.1:8080/v1", ll.GetModelBaseUrl("qwen"));
     }
 
     private sealed class FixedVram(long free) : IVramChecker
@@ -204,7 +204,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_SkipsConcurrentModelWhenFreeVramBelowEstimate()
+    public async Task Tick_SkipsConcurrentModelWhenFreeVramBelowEstimate()
     {
         var specs = Specs(
             new ModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
@@ -223,7 +223,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_DemandedModel_EvictsResidentHoldingItsVram()
+    public async Task Tick_DemandedModel_EvictsResidentHoldingItsVram()
     {
         var specs = Specs(
             new ModelSpec("embed", "llama-server -m e.gguf", 4096, 0, [], Concurrent: true),
@@ -247,7 +247,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_AdmissionUsesActualVramOfResidentBackend()
+    public async Task Tick_AdmissionUsesActualVramOfResidentBackend()
     {
         var qwen = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
         var both = Specs(
@@ -270,7 +270,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_CheckerFailureWithEstimateDoesNotStart()
+    public async Task Tick_CheckerFailureWithEstimateDoesNotStart()
     {
         var specs = Specs(new ModelSpec("qwen", "llama-server -m q.gguf", 4096, 300, []));
 
@@ -322,7 +322,7 @@ public sealed class ClientModelRuntimeTests
         new ModelSpec("beta", "llama-server -m b.gguf", 0, 300, []));
 
     [Fact]
-    public async Task TickOwn_NoDemand_LoadsNothing()
+    public async Task Tick_NoDemand_LoadsNothing()
     {
         // No work, no memory: an idle machine holds no model until a request names one.
         var ll = new ClientModelRuntime { SkipRealProcess = true };
@@ -332,7 +332,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_PrefersDesiredSwapModel_NotFirstAlphabetical()
+    public async Task Tick_PrefersDesiredSwapModel_NotFirstAlphabetical()
     {
         var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("beta");
@@ -341,7 +341,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_SwapsToDesiredOnDemand()
+    public async Task Tick_SwapsToDesiredOnDemand()
     {
         var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("alpha");
@@ -355,7 +355,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_UnknownDesired_LoadsNothing()
+    public async Task Tick_UnknownDesired_LoadsNothing()
     {
         var ll = new ClientModelRuntime { SkipRealProcess = true };
         ll.PreferSwapModel("zzz");
@@ -365,7 +365,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_TtlIdle_EvictsSwapModel_AndNextDemandReloads()
+    public async Task Tick_TtlIdle_EvictsSwapModel_AndNextDemandReloads()
     {
         var clock = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var logs = new List<string>();
@@ -392,7 +392,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_TtlIdle_EvictsResident_StickyUntilTouched()
+    public async Task Tick_TtlIdle_EvictsResident_StickyUntilTouched()
     {
         var clock = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var ll = new ClientModelRuntime
@@ -431,7 +431,7 @@ public sealed class ClientModelRuntimeTests
     }
 
     [Fact]
-    public async Task TickOwn_StructuredModels_AssignPortsAndResidencyWithoutYaml()
+    public async Task Tick_StructuredModels_AssignPortsAndResidencyWithoutYaml()
     {
         var models = new[]
         {
@@ -450,8 +450,8 @@ public sealed class ClientModelRuntimeTests
         Assert.True(ll.Status.Available);
         Assert.True(ll.IsModelConcurrent("embed"));
         Assert.False(ll.IsModelConcurrent("qwen"));
-        Assert.Equal("http://127.0.0.1:9000/v1", ll.GetOwnModelBaseUrl("embed"));
-        Assert.Equal("http://127.0.0.1:8080/v1", ll.GetOwnModelBaseUrl("qwen"));
+        Assert.Equal("http://127.0.0.1:9000/v1", ll.GetModelBaseUrl("embed"));
+        Assert.Equal("http://127.0.0.1:8080/v1", ll.GetModelBaseUrl("qwen"));
     }
 
     [Fact]
