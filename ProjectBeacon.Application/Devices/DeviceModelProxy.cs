@@ -162,8 +162,9 @@ public sealed class DeviceModelProxy : IModelProxy
             {
                 var name = el.TryGetProperty("name", out var n) ? n.GetString() : null;
                 var state = el.TryGetProperty("state", out var s) ? s.GetString() : "ready";
+                var runtimeKey = el.TryGetProperty("runtimeKey", out var key) ? key.GetString() : null;
                 if (!string.IsNullOrWhiteSpace(name))
-                    list.Add(new LoadedModelStatus(name, state ?? "ready"));
+                    list.Add(new LoadedModelStatus(name, state ?? "ready", runtimeKey));
             }
             if (list.Count > 0)
                 return list;
