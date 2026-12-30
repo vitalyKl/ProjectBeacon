@@ -105,13 +105,20 @@ internal sealed class DaemonModelSync : IDaemonModelSync
     /// lives in <see cref="RuntimeModelSpec.FromLegacy"/>; the wire never carries the YAML shape.
     /// </summary>
     internal static IReadOnlyList<RuntimeModelSpec> ToRuntimeSpecs(IReadOnlyList<WorkstationDaemon.DeviceModelConfigWire> models) =>
-        models.Select(m => RuntimeModelSpec.FromLegacy(new ModelSpec(
-            m.Name,
-            m.LaunchCommand,
-            m.ContextSize,
-            m.Ttl,
-            m.ExtraFlags,
-            m.Concurrent), ParseEngine(m.Engine))).ToList();
+        models.Select(m =>
+        {
+            var runtimeKey = string.IsNullOrWhiteSpace(m.RuntimeKey) ? m.Name : m.RuntimeKey.Trim();
+            return RuntimeModelSpec.FromLegacy(new ModelSpec(
+                runtimeKey,
+                m.LaunchCommand,
+                m.ContextSize,
+                m.Ttl,
+                m.ExtraFlags,
+                m.Concurrent), ParseEngine(m.Engine)) with
+            {
+                ModelName = string.IsNullOrWhiteSpace(m.Name) ? runtimeKey : m.Name.Trim()
+            };
+        }).ToList();
 
     /// <summary>
     /// Maps the wire engine key onto the runtime adapter selector. An absent or unknown key is
