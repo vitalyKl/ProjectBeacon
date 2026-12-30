@@ -64,6 +64,25 @@ public sealed partial class ClientModelRuntime
     }
 
     /// <summary>
+    /// Resolves a model for an already queued chat turn. Older commands persisted the
+    /// unqualified beacon-local/model form before engine-qualified ids were introduced.
+    /// Preserve that legacy form only while no catalog has ever been synchronized; once a
+    /// catalog exists, missing and ambiguous identities remain fail-closed.
+    /// Pipeline launches use ResolveLocalModel directly after a fresh config sync.
+    /// </summary>
+    internal (string RuntimeKey, string ModelName) ResolveLocalModelForSession(string selectedModel)
+    {
+        if (string.IsNullOrWhiteSpace(selectedModel))
+            throw new InvalidOperationException("A local model selection is required.");
+
+        var requested = selectedModel.Trim();
+        if (_lastSpecs is null && !requested.Contains('/', StringComparison.Ordinal))
+            return (requested, requested);
+
+        return ResolveLocalModel(requested);
+    }
+
+    /// <summary>
     /// Returns the actual llama-server endpoint for an in-process backend. The caller must hold
     /// the model execution scheduler's read lease so a lifecycle tick cannot replace its process.
     /// </summary>
