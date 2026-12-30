@@ -393,7 +393,16 @@ public class GetModelRuntimeConfigHandler : ICommandHandler<GetModelRuntimeConfi
                     || b.BackendType == ModelBackendType.Basalt
                     || b.BackendType == ModelBackendType.Strata))
             .OrderBy(b => b.Name)
+            .ThenBy(b => b.BackendType)
             .ToListAsync(ct);
+        var duplicate = backends
+            .GroupBy(b => $"{b.BackendType.EngineKey()}/{b.Name.Trim()}", StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null)
+            return Result.Failure<ModelRuntimeConfigDto>(
+                $"Local model runtime identity '{duplicate.Key}' is duplicated. Rename one backend before starting local agents.",
+                ErrorKind.Conflict);
+
         var models = backends
             .Select(b => new DeviceModelConfigDto(
                 b.Name,
@@ -402,7 +411,8 @@ public class GetModelRuntimeConfigHandler : ICommandHandler<GetModelRuntimeConfi
                 b.Ttl,
                 b.ExtraFlags,
                 b.Concurrent,
-                b.BackendType.EngineKey()))
+                b.BackendType.EngineKey(),
+                $"{b.BackendType.EngineKey()}/{b.Name.Trim()}"))
             .ToList();
         return Result.Ok(new ModelRuntimeConfigDto(_catalog.Port, models));
     }

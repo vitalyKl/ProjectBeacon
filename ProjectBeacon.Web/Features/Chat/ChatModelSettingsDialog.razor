@@ -1,5 +1,6 @@
 @namespace ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Application.Agents
+@using ProjectBeacon.Web.Features.Agents
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
 <MudStack Spacing="2" Class="beacon-chat-settings-dialog">
@@ -9,7 +10,7 @@
         <MudSelectItem T="string?" Value="@((string?)null)">@L["Unbound"]</MudSelectItem>
         @foreach (var backend in _models)
         {
-            <MudSelectItem T="string?" Value="@(ChatModelSelection.ResolveBackendModelId(backend.BackendType, backend.Name, backend.ProviderModelId))">@backend.Name</MudSelectItem>
+            <MudSelectItem T="string?" Value="@(ChatModelSelection.ResolveBackendModelId(backend.BackendType, backend.Name, backend.ProviderModelId))">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
         }
     </MudSelect>
 

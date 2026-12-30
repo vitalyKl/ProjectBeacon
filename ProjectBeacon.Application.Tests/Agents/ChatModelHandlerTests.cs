@@ -48,7 +48,7 @@ public sealed class ChatModelHandlerTests : IDisposable
 
         await using var db = factory.CreateDbContext();
         var resolved = await ChatModelSelection.ResolveAsync(db, userId, null, TestContext.Current.CancellationToken);
-        Assert.Equal("beacon-local/qwen", resolved);
+        Assert.Equal("beacon-local/llama.cpp/qwen", resolved);
         Assert.Equal(4096, await ChatModelSelection.ResolveContextLimitAsync(
             db, userId, resolved, TestContext.Current.CancellationToken));
     }
@@ -78,7 +78,42 @@ public sealed class ChatModelHandlerTests : IDisposable
 
         await using var db = factory.CreateDbContext();
         var resolved = await ChatModelSelection.ResolveAsync(db, userId, null, TestContext.Current.CancellationToken);
-        Assert.Equal("beacon-local/engine-model", resolved);
+        Assert.Equal($"beacon-local/{backendType.EngineKey()}/engine-model", resolved);
+    }
+
+    [Fact]
+    public async Task LocalEngineModelIds_AreUniqueAcrossEnginesWithTheSameName()
+    {
+        Guid userId;
+        Guid basaltId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var user = User.Create("same-name-user", "same-name@beacon.local", "hash");
+            _db.Users.Add(user);
+            _db.LocalModelBackends.Add(LocalModelBackend.Create(
+                "Muse", ModelBackendType.LlamaCpp, "llama-server -m muse.gguf", 4096, 30, user.Id));
+            var basalt = LocalModelBackend.Create(
+                "Muse", ModelBackendType.Basalt, "basalt serve --model muse.basalt", 8192, 30, user.Id);
+            _db.LocalModelBackends.Add(basalt);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            userId = user.Id;
+            basaltId = basalt.Id;
+        }
+
+        Assert.Equal("beacon-local/llama.cpp/Muse",
+            ChatModelSelection.ResolveBackendModelId(ModelBackendType.LlamaCpp, "Muse", ""));
+        var basaltModel = ChatModelSelection.ResolveBackendModelId(ModelBackendType.Basalt, "Muse", "");
+        Assert.Equal("beacon-local/basalt/Muse", basaltModel);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        await using var db = factory.CreateDbContext();
+        var resolution = await ChatModelSelection.ResolveForSessionAsync(
+            db, userId, basaltModel, null, TestContext.Current.CancellationToken);
+
+        Assert.True(resolution.Success, resolution.Error);
+        Assert.Equal(basaltId, resolution.Value!.BackendId);
+        Assert.Equal(8192, await ChatModelSelection.ResolveContextLimitAsync(
+            db, userId, resolution.Value.Model, TestContext.Current.CancellationToken));
     }
 
     private (Guid UserId, Guid BackendId) SeedBackend(string name = "qwen")
@@ -102,10 +137,10 @@ public sealed class ChatModelHandlerTests : IDisposable
         await using var db = factory.CreateDbContext();
 
         var resolution = await ChatModelSelection.ResolveForSessionAsync(
-            db, userId, "beacon-local/qwen", null, TestContext.Current.CancellationToken);
+            db, userId, "beacon-local/llama.cpp/qwen", null, TestContext.Current.CancellationToken);
 
         Assert.True(resolution.Success, resolution.Error);
-        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Equal("beacon-local/llama.cpp/qwen", resolution.Value!.Model);
         Assert.Equal(backendId, resolution.Value.BackendId);
     }
 
@@ -146,7 +181,7 @@ public sealed class ChatModelHandlerTests : IDisposable
             db, userId, null, savedId, TestContext.Current.CancellationToken);
 
         Assert.True(resolution.Success, resolution.Error);
-        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Equal("beacon-local/llama.cpp/qwen", resolution.Value!.Model);
         Assert.Equal(savedId, resolution.Value.BackendId);
     }
 
@@ -179,7 +214,7 @@ public sealed class ChatModelHandlerTests : IDisposable
             db, userId, null, null, TestContext.Current.CancellationToken);
 
         Assert.True(resolution.Success, resolution.Error);
-        Assert.Equal("beacon-local/qwen", resolution.Value!.Model);
+        Assert.Equal("beacon-local/llama.cpp/qwen", resolution.Value!.Model);
         Assert.Null(resolution.Value.BackendId);
     }
 

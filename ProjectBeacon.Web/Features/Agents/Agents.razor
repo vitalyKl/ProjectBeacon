@@ -90,7 +90,7 @@ else
             <MudSelect T="Guid?" @bind-Value="_solo" Label="@L["SoloModel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Clearable="true">
                 @foreach (var backend in _backends)
                 {
-                    <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                    <MudSelectItem Value="@((Guid?)backend.Id)">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
                 }
             </MudSelect>
         }
@@ -99,19 +99,19 @@ else
             <MudSelect T="Guid?" @bind-Value="_planner" Label="@L["RoleBindingPlanner"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Clearable="true">
                 @foreach (var backend in _backends)
                 {
-                    <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                    <MudSelectItem Value="@((Guid?)backend.Id)">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
                 }
             </MudSelect>
             <MudSelect T="Guid?" @bind-Value="_actor" Label="@L["RoleBindingActor"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Clearable="true">
                 @foreach (var backend in _backends)
                 {
-                    <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                    <MudSelectItem Value="@((Guid?)backend.Id)">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
                 }
             </MudSelect>
             <MudSelect T="Guid?" @bind-Value="_review" Label="@L["RoleBindingReview"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Clearable="true">
                 @foreach (var backend in _backends)
                 {
-                    <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                    <MudSelectItem Value="@((Guid?)backend.Id)">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
                 }
             </MudSelect>
             <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">@L["ReviewRoleVisionHint"]</MudText>

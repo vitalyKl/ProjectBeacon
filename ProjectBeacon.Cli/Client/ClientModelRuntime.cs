@@ -123,7 +123,7 @@ public sealed partial class ClientModelRuntime : IAsyncDisposable
         available = Status.Available,
         healthy = Status.Healthy,
         loadedModel = Status.LoadedModel,
-        loadedModels = Status.LoadedModels?.Select(m => new { name = m.Name, state = m.State }).ToList(),
+        loadedModels = Status.LoadedModels?.Select(m => new { name = m.Name, state = m.State, runtimeKey = m.RuntimeKey }).ToList(),
         memory = Status.Memory,
         lastSwap = Status.LastSwap,
         error = Status.Error

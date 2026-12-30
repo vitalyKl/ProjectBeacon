@@ -1,7 +1,7 @@
 namespace ProjectBeacon.Application.Runtime;
 
 /// <summary>Name and state of one model loaded in the local model runtime.</summary>
-public record LoadedModelStatus(string Name, string State);
+public record LoadedModelStatus(string Name, string State, string? RuntimeKey = null);
 
 /// <summary>One GPU sample attached to a host-load reading.</summary>
 public record GpuLoadDto(

@@ -42,7 +42,7 @@
                 <MudTh>@L["Status"]</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd DataLabel="@L["ModelName"]">@context.Name</MudTd>
+                <MudTd DataLabel="@L["ModelName"]">@ModelBackendDisplayName.FormatRuntime(context.Name, context.RuntimeKey)</MudTd>
                 <MudTd DataLabel="@L["Status"]">@ChromeLabels.HostState(L, context.State)</MudTd>
             </RowTemplate>
         </MudTable>

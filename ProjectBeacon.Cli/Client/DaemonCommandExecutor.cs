@@ -484,6 +484,18 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 
         var originalProjectRoot = readiness.WorkingDirectory ?? Path.GetFullPath(command.LocalRoot);
         var workstationSettings = _loadSettings();
+        if (model.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase))
+        {
+            // A heartbeat sync can be deferred while another generation owns the model runtime.
+            // Pipeline roles wait for that generation and verify the exact engine-qualified key
+            // before creating a worktree or asking the control plane for a harness token.
+            var runtimeKey = model["beacon-local/".Length..];
+            _state.Log($"pipeline local model runtime sync requested for {runtimeKey}");
+            if (!await _modelSync.SyncAndVerifyLocalModelAsync(workstationSettings, runtimeKey, ct))
+                return (false, null,
+                    $"The selected local model '{runtimeKey}' is not available in the synchronized workstation runtime. Check the backend configuration and retry.");
+        }
+
         IAgentSessionWorktree sessionWorktree;
         if (WorkstationWorkspaceMode.UsesTaskBranches(workstationSettings.WorkspaceMode))
         {
@@ -527,7 +539,11 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             new HarnessTokenRequest(command.Generation),
             ct);
         if (!tokenResponse.IsSuccessStatusCode)
-            return (false, null, $"Could not issue the short-lived harness token (HTTP {(int)tokenResponse.StatusCode}).");
+        {
+            var detail = await ReadResponseDetailAsync(tokenResponse, ct);
+            return (false, null,
+                $"Could not issue the short-lived harness token (HTTP {(int)tokenResponse.StatusCode}){FormatResponseDetail(detail)}.");
+        }
         var token = await tokenResponse.Content.ReadFromJsonAsync<HarnessTokenDto>(ct);
         if (token is null || string.IsNullOrWhiteSpace(token.Token)
             || token.ProjectId != projectId
@@ -748,7 +764,9 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                     tokenCt);
                 if (!response.IsSuccessStatusCode)
                 {
-                    _state.Log($"pipeline activity report returned HTTP {(int)response.StatusCode}");
+                    var detail = await ReadResponseDetailAsync(response, tokenCt);
+                    var responseDetail = FormatResponseDetail(detail);
+                    _state.Log($"pipeline activity report returned HTTP {(int)response.StatusCode}{responseDetail}");
                     // A terminal snapshot is best-effort: the API may already have closed
                     // the pipeline session (for example, after an Actor reports its result or
                     // an operator cancels it). Never replace the actual agent outcome with a
@@ -758,7 +776,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                         or System.Net.HttpStatusCode.Unauthorized
                         or System.Net.HttpStatusCode.Forbidden))
                     {
-                        timeoutReason = $"The server no longer accepts progress for this pipeline command (HTTP {(int)response.StatusCode}); its session was cancelled or is no longer authorized.";
+                        timeoutReason = $"The server no longer accepts progress for this pipeline command (HTTP {(int)response.StatusCode}){responseDetail}; its session was cancelled or is no longer authorized.";
                         turnCts.Cancel();
                         tokenCt.ThrowIfCancellationRequested();
                     }
@@ -1140,6 +1158,46 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         && Guid.TryParse(value.GetString(), out var parsed)
             ? parsed
             : Guid.Empty;
+
+    private static async Task<string?> ReadResponseDetailAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        string body;
+        try
+        {
+            body = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var name in new[] { "detail", "message", "error", "title" })
+                {
+                    if (document.RootElement.TryGetProperty(name, out var value)
+                        && value.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(value.GetString()))
+                        return ClipActivityText(value.GetString(), 400);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall through to a bounded plain-text excerpt for non-ProblemDetails responses.
+        }
+
+        return ClipActivityText(string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), 400);
+    }
+
+    private static string FormatResponseDetail(string? detail) =>
+        string.IsNullOrWhiteSpace(detail) ? string.Empty : $"; server: {detail}";
 
     private async Task<(bool Ok, string? Result, string? Error)> ReconcileDesiredAsync(string payload, CancellationToken ct)
     {

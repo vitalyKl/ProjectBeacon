@@ -65,7 +65,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
         var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.ShowModelSelect, true)
             .Add(p => p.Models, new List<LocalModelBackendDto> { backend })
-            .Add(p => p.Model, "beacon-local/qwen3.8-Q3-medium")
+            .Add(p => p.Model, "beacon-local/llama.cpp/qwen3.8-Q3-medium")
             .Add(p => p.SelectedContextLimit, 131072)
             .Add(p => p.ModelStatus, "switching")
             .Add(p => p.ModelStatusLabel, "Switching model: qwen3.8-Q3-medium"));
@@ -76,6 +76,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
         Assert.Contains("beacon-chat-send-mobile", cut.Markup);
         Assert.Contains("Act", cut.Find(".beacon-chat-mode-toggle").TextContent);
         Assert.Contains("qwen3.8-Q3-medium", cut.Markup);
+        Assert.Contains("qwen3.8-Q3-medium · llama.cpp", cut.Markup);
         Assert.Contains("beacon-chat-model-progress", cut.Markup);
         Assert.Contains("Switching model: qwen3.8-Q3-medium", cut.Markup);
         Assert.True(cut.Markup.IndexOf("beacon-chat-model-bar") < cut.Markup.IndexOf("beacon-chat-compose"),

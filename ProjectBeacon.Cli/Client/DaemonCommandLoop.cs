@@ -40,6 +40,15 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
         {
             try
             {
+                // The device identity is activated by the first successful heartbeat. Do not
+                // claim work with a freshly restarted process id before the server has observed it;
+                // otherwise the immediate harness-token request is correctly rejected as stale.
+                if (!_state.Snapshot.Connected)
+                {
+                    await _timing.DelayAsync(_timing.CommandErrorDelay, ct);
+                    continue;
+                }
+
                 var claimed = await _http.GetAsync(ApiRoutes.DeviceCommandsClaim, ct);
                 if (claimed.StatusCode == System.Net.HttpStatusCode.NoContent)
                     continue;

@@ -404,7 +404,7 @@ public sealed class BasaltBackend : IModelBackend
     internal static string BuildConfigJson(RuntimeModelSpec spec, string packPath, int port)
     {
         var model = JsonSerializer.Serialize(packPath);
-        var alias = JsonSerializer.Serialize(spec.Name);
+        var alias = JsonSerializer.Serialize(spec.ModelName);
         var maxContext = spec.ContextSize > 0
             ? $",{Environment.NewLine}      \"max-context\": {spec.ContextSize.ToString(CultureInfo.InvariantCulture)}"
             : string.Empty;

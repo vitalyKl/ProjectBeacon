@@ -121,6 +121,16 @@ public sealed class BasaltBackendTests : IDisposable
     }
 
     [Fact]
+    public void BuildConfigJson_UsesProviderAliasNotEngineQualifiedRuntimeKey()
+    {
+        var spec = Spec(name: "basalt/Muse") with { ModelName = "Muse" };
+        var json = BasaltBackend.BuildConfigJson(spec, "C:\\\\packs\\\\muse.basalt", 9000);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal("Muse", doc.RootElement.GetProperty("models")[0].GetProperty("alias").GetString());
+    }
+
+    [Fact]
     public void BuildConfigJson_ZeroContext_OmitsMaxContext()
     {
         var json = BasaltBackend.BuildConfigJson(Spec(contextSize: 0), "p.basalt", 9000);

@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Auth
 @using ProjectBeacon.Application.Agents
+@using ProjectBeacon.Web.Features.Agents
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject AuthenticationStateProvider Auth
 @inject ChangePasswordHandler ChangePassword
@@ -115,7 +116,7 @@
                             <MudSelectItem Value="@((Guid?)null)">@L["Unbound"]</MudSelectItem>
                             @foreach (var backend in _chatModels)
                             {
-                                <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                                <MudSelectItem Value="@((Guid?)backend.Id)">@ModelBackendDisplayName.Format(backend)</MudSelectItem>
                             }
                         </MudSelect>
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ChatModelHint"]</MudText>

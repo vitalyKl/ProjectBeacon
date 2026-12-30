@@ -208,7 +208,8 @@ public record DeviceModelConfigDto(
     int Ttl,
     IReadOnlyList<string> ExtraFlags,
     bool Concurrent = false,
-    string Engine = "llama.cpp");
+    string Engine = "llama.cpp",
+    string? RuntimeKey = null);
 /// <summary>
 /// The port the client should use and the structured model list the device runtime consumes.
 /// </summary>

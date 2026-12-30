@@ -33,6 +33,56 @@ public sealed partial class ClientModelRuntime
     }
 
     /// <summary>
+    /// Resolves an engine-qualified backend key. Legacy name-only references are accepted only
+    /// when they identify exactly one configured local backend; ambiguous or stale selections fail closed.
+    /// </summary>
+    internal (string RuntimeKey, string ModelName) ResolveLocalModel(string selectedModel)
+    {
+        if (string.IsNullOrWhiteSpace(selectedModel))
+            throw new InvalidOperationException("A local model selection is required.");
+        var specs = _lastSpecs ?? throw new InvalidOperationException(
+            "The local model runtime configuration has not been synchronized.");
+        var requested = selectedModel.Trim();
+        var exact = specs.Where(spec => string.Equals(spec.Name, requested, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (exact.Length == 1)
+            return (exact[0].Name, exact[0].ModelName);
+        if (exact.Length > 1)
+            throw new InvalidOperationException($"Local model runtime key '{requested}' is duplicated.");
+
+        var legacy = specs.Where(spec => string.Equals(spec.ModelName, requested, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(spec => spec.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+        if (legacy.Length == 1)
+            return (legacy[0].Name, legacy[0].ModelName);
+        if (legacy.Length > 1)
+            throw new InvalidOperationException(
+                $"Legacy local model reference '{requested}' is ambiguous across engines. Select the model again.");
+
+        throw new InvalidOperationException(
+            $"Selected local model '{requested}' is not present in the synchronized workstation runtime configuration.");
+    }
+
+    /// <summary>
+    /// Resolves a model for an already queued chat turn. Older commands persisted the
+    /// unqualified beacon-local/model form before engine-qualified ids were introduced.
+    /// Preserve that legacy form only while no catalog has ever been synchronized; once a
+    /// catalog exists, missing and ambiguous identities remain fail-closed.
+    /// Pipeline launches use ResolveLocalModel directly after a fresh config sync.
+    /// </summary>
+    internal (string RuntimeKey, string ModelName) ResolveLocalModelForSession(string selectedModel)
+    {
+        if (string.IsNullOrWhiteSpace(selectedModel))
+            throw new InvalidOperationException("A local model selection is required.");
+
+        var requested = selectedModel.Trim();
+        if (_lastSpecs is null && !requested.Contains('/'))
+            return (requested, requested);
+
+        return ResolveLocalModel(requested);
+    }
+
+    /// <summary>
     /// Returns the actual llama-server endpoint for an in-process backend. The caller must hold
     /// the model execution scheduler's read lease so a lifecycle tick cannot replace its process.
     /// </summary>
@@ -41,7 +91,7 @@ public sealed partial class ClientModelRuntime
         var specs = _lastSpecs ?? throw new InvalidOperationException("The local model configuration is not available.");
 
         var loaded = Status.LoadedModels?.FirstOrDefault(
-            model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
+            model => string.Equals(model.RuntimeKey ?? model.Name, name, StringComparison.OrdinalIgnoreCase));
         if (!string.Equals(loaded?.State, "ready", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Local model '{name}' is not loaded and ready.");
 
@@ -514,11 +564,15 @@ public sealed partial class ClientModelRuntime
         var healthy = ready.Length > 0 && faulted.Length == 0;
 
         var active = ready.FirstOrDefault(b => b.Endpoint == _port) ?? ready.FirstOrDefault();
-        var loadedModel = active?.Name;
-        if (loadedModel != null && loadedModel != _lastLoaded)
+        var activeRuntimeKey = active?.Name;
+        var activeSpec = _lastSpecs?.FirstOrDefault(spec =>
+            string.Equals(spec.Name, activeRuntimeKey, StringComparison.OrdinalIgnoreCase));
+        var loadedModel = activeSpec?.ModelName ?? activeRuntimeKey;
+        if (!string.Equals(activeRuntimeKey, _lastLoaded, StringComparison.OrdinalIgnoreCase))
         {
             _lastSwap = DateTime.UtcNow;
             InvalidateContextWindowCache();
+            _lastLoaded = activeRuntimeKey;
         }
 
         var reported = backends.Where(b => b.VramFootprintMb > 0).Sum(b => b.VramFootprintMb);
@@ -528,7 +582,15 @@ public sealed partial class ClientModelRuntime
 
         var loadedModels = backends
             .OrderBy(b => b.Endpoint)
-            .Select(b => new LoadedModelStatus(b.Name, b.State.ToString().ToLowerInvariant()))
+            .Select(backend =>
+            {
+                var spec = _lastSpecs?.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, backend.Name, StringComparison.OrdinalIgnoreCase));
+                return new LoadedModelStatus(
+                    spec?.ModelName ?? backend.Name,
+                    backend.State.ToString().ToLowerInvariant(),
+                    backend.Name);
+            })
             .ToList();
 
         return new ModelRuntimeStatusDto(available, healthy, loadedModel, memory, _lastSwap, error, loadedModels);

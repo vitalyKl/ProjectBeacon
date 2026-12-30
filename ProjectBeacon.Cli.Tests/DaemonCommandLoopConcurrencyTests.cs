@@ -16,6 +16,7 @@ public sealed class DaemonCommandLoopConcurrencyTests
         using var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new BlockingPromptExecutor();
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.Delay(1, ct) };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused concurrency test runtime"));

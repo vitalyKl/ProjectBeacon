@@ -7,6 +7,11 @@ using ProjectBeacon.Infrastructure.ModelRuntime;
 internal interface IDaemonModelSync
 {
     Task SyncAsync(WorkstationSettings settings, CancellationToken ct);
+    async Task<bool> SyncAndVerifyLocalModelAsync(WorkstationSettings settings, string runtimeKey, CancellationToken ct)
+    {
+        await SyncAsync(settings, ct);
+        return true;
+    }
     async Task<bool> TrySyncAsync(WorkstationSettings settings, CancellationToken ct)
     {
         await SyncAsync(settings, ct);
@@ -49,29 +54,62 @@ internal sealed class DaemonModelSync : IDaemonModelSync
     }
 
     public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) =>
-        RunLockedAsync(() => SyncCoreAsync(settings, ct), ct);
+        RunLockedAsync(async () => { await SyncCoreAsync(settings, null, ct); }, ct);
+
+    public async Task<bool> SyncAndVerifyLocalModelAsync(
+        WorkstationSettings settings, string runtimeKey, CancellationToken ct)
+    {
+        var synchronized = false;
+        await RunLockedAsync(async () =>
+        {
+            synchronized = await SyncCoreAsync(settings, runtimeKey, ct);
+        }, ct);
+        return synchronized;
+    }
 
     public Task<bool> TrySyncAsync(WorkstationSettings settings, CancellationToken ct) =>
-        _scheduler.TryRunMaintenanceAsync(() => SyncCoreAsync(settings, ct), ct);
+        _scheduler.TryRunMaintenanceAsync(async () => { await SyncCoreAsync(settings, null, ct); }, ct);
 
-    private async Task SyncCoreAsync(WorkstationSettings settings, CancellationToken ct)
+    private async Task<bool> SyncCoreAsync(WorkstationSettings settings, string? requiredRuntimeKey, CancellationToken ct)
     {
         try
         {
-            var response = await _http.GetAsync("/v1/devices/me/llamaswap-config", ct);
+            using var response = await _http.GetAsync("/v1/devices/me/llamaswap-config", ct);
             if (!response.IsSuccessStatusCode)
-                return;
+            {
+                _state.Log($"model runtime sync failed (HTTP {(int)response.StatusCode}).");
+                return false;
+            }
             var config = await response.Content.ReadFromJsonAsync<WorkstationDaemon.ModelRuntimeConfigWire>(DaemonJson.Json, ct);
             if (config is null)
-                return;
+            {
+                _state.Log("model runtime sync failed: control plane returned an empty configuration.");
+                return false;
+            }
             var port = settings.ModelRuntimePort > 0 ? settings.ModelRuntimePort : config.Port;
             _modelRuntime.ConcurrentPortBase = settings.ConcurrentPortBase > 0 ? settings.ConcurrentPortBase : 9000;
             await _modelRuntime.TickAsync(ToRuntimeSpecs(config.Models ?? []), port, ct);
             _state.Publish(s => s with { ModelRuntime = _modelRuntime.Status });
+
+            if (!string.IsNullOrWhiteSpace(requiredRuntimeKey))
+            {
+                try
+                {
+                    _modelRuntime.ResolveLocalModel(requiredRuntimeKey);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    _state.Log($"selected local model runtime key '{requiredRuntimeKey}' is unavailable after sync: {ex.Message}");
+                    return false;
+                }
+            }
+
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _state.Log($"model runtime sync: {ex.Message}");
+            return false;
         }
     }
 
@@ -105,13 +143,20 @@ internal sealed class DaemonModelSync : IDaemonModelSync
     /// lives in <see cref="RuntimeModelSpec.FromLegacy"/>; the wire never carries the YAML shape.
     /// </summary>
     internal static IReadOnlyList<RuntimeModelSpec> ToRuntimeSpecs(IReadOnlyList<WorkstationDaemon.DeviceModelConfigWire> models) =>
-        models.Select(m => RuntimeModelSpec.FromLegacy(new ModelSpec(
-            m.Name,
-            m.LaunchCommand,
-            m.ContextSize,
-            m.Ttl,
-            m.ExtraFlags,
-            m.Concurrent), ParseEngine(m.Engine))).ToList();
+        models.Select(m =>
+        {
+            var runtimeKey = string.IsNullOrWhiteSpace(m.RuntimeKey) ? m.Name : m.RuntimeKey.Trim();
+            return RuntimeModelSpec.FromLegacy(new ModelSpec(
+                runtimeKey,
+                m.LaunchCommand,
+                m.ContextSize,
+                m.Ttl,
+                m.ExtraFlags,
+                m.Concurrent), ParseEngine(m.Engine)) with
+            {
+                ModelName = string.IsNullOrWhiteSpace(m.Name) ? runtimeKey : m.Name.Trim()
+            };
+        }).ToList();
 
     /// <summary>
     /// Maps the wire engine key onto the runtime adapter selector. An absent or unknown key is

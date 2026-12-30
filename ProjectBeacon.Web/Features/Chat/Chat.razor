@@ -772,12 +772,30 @@ else
         {
             if (_modelUnavailable)
                 return "unavailable";
-            var name = SelectedBackendName;
-            if (name is null)
+            var backend = SelectedBackend;
+            if (backend is null)
                 return null;
-            var loaded = _proxy?.LoadedModel;
-            if (string.Equals(loaded, name, StringComparison.OrdinalIgnoreCase))
-                return "ready";
+
+            var selectedModelId = ChatModelSelection.ResolveBackendModelId(
+                backend.BackendType, backend.Name, backend.ProviderModelId);
+            if (selectedModelId.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase))
+            {
+                var runtimeKey = selectedModelId["beacon-local/".Length..];
+                var loadedModels = _proxy?.LoadedModels;
+                var hasRuntimeKeys = loadedModels?.Any(model => !string.IsNullOrWhiteSpace(model.RuntimeKey)) == true;
+                var legacyAliasIsUnambiguous = _models.Count(candidate =>
+                    candidate.BackendType.IsLocalEngine()
+                    && string.Equals(candidate.Name, backend.Name, StringComparison.OrdinalIgnoreCase)) == 1;
+                var isLoaded = hasRuntimeKeys
+                    ? loadedModels!.Any(model =>
+                        string.Equals(model.RuntimeKey, runtimeKey, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(model.State, "ready", StringComparison.OrdinalIgnoreCase))
+                    : legacyAliasIsUnambiguous
+                        && string.Equals(_proxy?.LoadedModel, backend.Name, StringComparison.OrdinalIgnoreCase);
+                if (isLoaded)
+                    return "ready";
+            }
+
             return _selected?.Status == ChatSessionStatus.Streaming ? "switching" : "pending";
         }
     }

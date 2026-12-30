@@ -235,5 +235,7 @@ public sealed class WorkstationDaemon : IAsyncDisposable
 
         /// <summary>Engine key ("llama.cpp", "basalt", "strata"); absent or unknown reads as llama.cpp.</summary>
         public string Engine { get; set; } = "llama.cpp";
+        /// <summary>Unique engine-qualified runtime identity. Older control planes omit it.</summary>
+        public string? RuntimeKey { get; set; }
     }
 }

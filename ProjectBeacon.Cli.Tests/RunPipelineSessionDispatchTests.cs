@@ -765,6 +765,33 @@ public sealed class RunPipelineSessionDispatchTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.AbsolutePath.TrimEnd('/');
+            if (request.Method == HttpMethod.Get
+                && path == "/v1/devices/me/llamaswap-config")
+            {
+                var config = JsonSerializer.Serialize(new
+                {
+                    port = 8080,
+                    models = new[]
+                    {
+                        new
+                        {
+                            name = "test-model",
+                            launchCommand = "llama-server -m test-model.gguf",
+                            contextSize = 8192,
+                            ttl = 0,
+                            extraFlags = Array.Empty<string>(),
+                            concurrent = true,
+                            engine = "llama.cpp",
+                            runtimeKey = "test-model"
+                        }
+                    }
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(config, System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+
             if (request.Method == HttpMethod.Post && path == $"/v1/commands/{commandId:D}/harness-token")
             {
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
@@ -939,10 +966,51 @@ public sealed class RunPipelineSessionDispatchTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            var path = request.RequestUri?.AbsolutePath.TrimEnd('/');
+            if (request.Method == HttpMethod.Get
+                && path == "/v1/devices/me/llamaswap-config")
+            {
+                // Pipeline executor now requires a fresh, explicit local-runtime catalog
+                // before issuing a harness token. Model names below mirror this fixture's
+                // queued command payloads.
+                var config = JsonSerializer.Serialize(new
+                {
+                    port = 8080,
+                    models = new[]
+                    {
+                        new
+                        {
+                            name = "test-model",
+                            launchCommand = "llama-server -m test-model.gguf",
+                            contextSize = 8192,
+                            ttl = 0,
+                            extraFlags = Array.Empty<string>(),
+                            concurrent = true,
+                            engine = "llama.cpp",
+                            runtimeKey = "test-model"
+                        },
+                        new
+                        {
+                            name = "qwen4-35b-a3b",
+                            launchCommand = "llama-server -m qwen4-35b-a3b.gguf",
+                            contextSize = 8192,
+                            ttl = 0,
+                            extraFlags = Array.Empty<string>(),
+                            concurrent = true,
+                            engine = "llama.cpp",
+                            runtimeKey = "qwen4-35b-a3b"
+                        }
+                    }
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(config, System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+
             if (request.Method != HttpMethod.Post)
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
 
-            var path = request.RequestUri?.AbsolutePath.TrimEnd('/');
             if (request.Method == HttpMethod.Post
                 && path is not null
                 && path.EndsWith("/progress", StringComparison.OrdinalIgnoreCase))
