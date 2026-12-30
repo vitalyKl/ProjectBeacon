@@ -783,11 +783,15 @@ else
                 var runtimeKey = selectedModelId["beacon-local/".Length..];
                 var loadedModels = _proxy?.LoadedModels;
                 var hasRuntimeKeys = loadedModels?.Any(model => !string.IsNullOrWhiteSpace(model.RuntimeKey)) == true;
+                var legacyAliasIsUnambiguous = _models.Count(candidate =>
+                    candidate.BackendType.IsLocalEngine()
+                    && string.Equals(candidate.Name, backend.Name, StringComparison.OrdinalIgnoreCase)) == 1;
                 var isLoaded = hasRuntimeKeys
                     ? loadedModels!.Any(model =>
                         string.Equals(model.RuntimeKey, runtimeKey, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(model.State, "ready", StringComparison.OrdinalIgnoreCase))
-                    : string.Equals(_proxy?.LoadedModel, backend.Name, StringComparison.OrdinalIgnoreCase);
+                    : legacyAliasIsUnambiguous
+                        && string.Equals(_proxy?.LoadedModel, backend.Name, StringComparison.OrdinalIgnoreCase);
                 if (isLoaded)
                     return "ready";
             }
