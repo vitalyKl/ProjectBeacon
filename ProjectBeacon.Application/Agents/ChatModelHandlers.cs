@@ -135,7 +135,7 @@ public static class ChatModelSelection
 
     public static string ResolveBackendModelId(ModelBackendType backendType, string name, string providerModelId)
         => backendType.IsLocalEngine()
-            ? $"beacon-local/{name.Trim()}"
+            ? $"beacon-local/{backendType.EngineKey()}/{name.Trim()}"
             : providerModelId.Trim();
 
     /// <summary>Resolves the configured context window for the exact selected model.</summary>
