@@ -77,7 +77,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(session.Id, root.GetProperty("sessionId").GetGuid());
             Assert.Equal("Planner", root.GetProperty("role").GetString());
             Assert.Equal("Use only the task and project context in this prompt.", root.GetProperty("prompt").GetString());
-            Assert.Equal("beacon-local/native-test-model", root.GetProperty("model").GetString());
+            Assert.Equal("beacon-local/llama.cpp/native-test-model", root.GetProperty("model").GetString());
             Assert.Equal(8192, root.GetProperty("contextLimit").GetInt32());
         }
 
