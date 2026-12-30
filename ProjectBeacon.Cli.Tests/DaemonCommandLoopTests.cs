@@ -18,6 +18,7 @@ public sealed class DaemonCommandLoopTests
             WorkstationCommandKind.UpdateClient);
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var state = new DaemonRuntimeState("http://localhost", null, () => stopped.TrySetResult(true));
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
@@ -31,6 +32,36 @@ public sealed class DaemonCommandLoopTests
 
         Assert.Equal(1, api.CompleteRequests);
         Assert.True(state.Snapshot.LastCommandOk);
+        http.Dispose();
+    }
+
+    [Fact]
+    public async Task DoesNotClaimCommandsUntilFirstHeartbeatSucceeds()
+    {
+        var commandId = Guid.NewGuid();
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new FakeApi(commandId,
+            _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        api.OnCompleteRequest = _ => completed.TrySetResult(true);
+        var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.Delay(2, ct) };
+        var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
+        var loop = new DaemonCommandLoop(deps, new CountingExecutor(), state, timing);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = loop.RunAsync(cts.Token);
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+        Assert.Equal(0, api.ClaimRequests);
+
+        state.Publish(snapshot => snapshot with { Connected = true });
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, api.ClaimRequests);
+        Assert.Equal(1, api.CompleteRequests);
         http.Dispose();
     }
 
