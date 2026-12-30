@@ -16,7 +16,7 @@ public sealed class ChatDialogParameterTests : BUnitRenderBase
 
         var cut = Bunit.Render<ChatModelSettingsDialog>(parameters => parameters
             .Add(p => p.Models, new List<LocalModelBackendDto> { backend })
-            .Add(p => p.Model, "beacon-local/dialog-model")
+            .Add(p => p.Model, "beacon-local/llama.cpp/dialog-model")
             .Add(p => p.ReasoningEffort, "medium")
             .Add(p => p.AgentMode, "plan"));
 
