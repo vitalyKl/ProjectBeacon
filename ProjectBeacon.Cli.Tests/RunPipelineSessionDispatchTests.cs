@@ -958,7 +958,7 @@ public sealed class RunPipelineSessionDispatchTests
                             contextSize = 8192,
                             ttl = 0,
                             extraFlags = Array.Empty<string>(),
-                            concurrent = false,
+                            concurrent = true,
                             engine = "llama.cpp",
                             runtimeKey = "test-model"
                         },
@@ -969,7 +969,7 @@ public sealed class RunPipelineSessionDispatchTests
                             contextSize = 8192,
                             ttl = 0,
                             extraFlags = Array.Empty<string>(),
-                            concurrent = false,
+                            concurrent = true,
                             engine = "llama.cpp",
                             runtimeKey = "qwen4-35b-a3b"
                         }
