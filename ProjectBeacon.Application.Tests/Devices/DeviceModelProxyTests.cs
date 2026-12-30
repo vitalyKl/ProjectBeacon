@@ -46,10 +46,12 @@ public sealed class DeviceModelProxyTests : IDisposable
     public void ParseProbe_ReadsLoadedModelsAndHostLoad()
     {
         var status = DeviceModelProxy.ParseProbe(
-            """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"qwen, embed","loadedModels":[{"name":"qwen","state":"ready"},{"name":"embed","state":"starting"}]},"hostLoad":{"cpuPercent":12.5,"ramUsedBytes":1024,"ramTotalBytes":4096,"gpu":{"name":"RTX","utilizationPercent":40,"memoryUsedBytes":100,"memoryTotalBytes":200},"sampledAt":"2026-09-18T12:00:00Z"}}""");
+            """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"Muse","loadedModels":[{"name":"Muse","state":"ready","runtimeKey":"basalt/Muse"},{"name":"Muse","state":"starting","runtimeKey":"llama.cpp/Muse"}]},"hostLoad":{"cpuPercent":12.5,"ramUsedBytes":1024,"ramTotalBytes":4096,"gpu":{"name":"RTX","utilizationPercent":40,"memoryUsedBytes":100,"memoryTotalBytes":200},"sampledAt":"2026-09-18T12:00:00Z"}}""");
         Assert.NotNull(status);
         Assert.Equal(2, status!.LoadedModels!.Count);
-        Assert.Equal("qwen", status.LoadedModels[0].Name);
+        Assert.Equal("Muse", status.LoadedModels[0].Name);
+        Assert.Equal("basalt/Muse", status.LoadedModels[0].RuntimeKey);
+        Assert.Equal("llama.cpp/Muse", status.LoadedModels[1].RuntimeKey);
         Assert.Equal("starting", status.LoadedModels[1].State);
         Assert.Equal(12.5, status.Host!.CpuPercent);
         Assert.Equal(1024, status.Host.RamUsedBytes);
