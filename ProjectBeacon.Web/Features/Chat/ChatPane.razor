@@ -3,6 +3,7 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
+@using ProjectBeacon.Web.Features.Agents
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject IJSRuntime Js
 @inject AuthenticationStateProvider Auth
@@ -379,8 +380,9 @@ else
     {
         get
         {
-            var modelName = SelectedBackend?.Name
-                ?? (string.IsNullOrWhiteSpace(Model) ? L["Unbound"].Value : Model);
+            var modelName = SelectedBackend is { } backend
+                ? ModelBackendDisplayName.Format(backend)
+                : (string.IsNullOrWhiteSpace(Model) ? L["Unbound"].Value : Model);
             var effortName = ReasoningEffort switch
             {
                 "low" => L["ChatEffortLow"].Value,
