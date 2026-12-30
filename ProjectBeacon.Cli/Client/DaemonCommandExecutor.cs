@@ -487,10 +487,13 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         if (model.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase))
         {
             // A heartbeat sync can be deferred while another generation owns the model runtime.
-            // Pipeline roles must wait for that generation and apply the exact backend config before
-            // resolving the role model; otherwise a stale model can remain on the shared swap port.
-            _state.Log($"pipeline local model runtime sync requested for {model}");
-            await _modelSync.SyncAsync(workstationSettings, ct);
+            // Pipeline roles wait for that generation and verify the exact engine-qualified key
+            // before creating a worktree or asking the control plane for a harness token.
+            var runtimeKey = model["beacon-local/".Length..];
+            _state.Log($"pipeline local model runtime sync requested for {runtimeKey}");
+            if (!await _modelSync.SyncAndVerifyLocalModelAsync(workstationSettings, runtimeKey, ct))
+                return (false, null,
+                    $"The selected local model '{runtimeKey}' is not available in the synchronized workstation runtime. Check the backend configuration and retry.");
         }
 
         IAgentSessionWorktree sessionWorktree;
