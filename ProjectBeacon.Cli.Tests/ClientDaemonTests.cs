@@ -683,25 +683,27 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveLocalModel_RoutesByEngineQualifiedKeyAndRejectsAmbiguousLegacyAlias()
+    public async Task ResolveLocalModel_RoutesSameAliasToDistinctEngineEndpointsAndRejectsAmbiguousLegacyAlias()
     {
-        await using var runtime = new ClientModelRuntime { SkipRealProcess = true };
+        await using var runtime = new ClientModelRuntime { SkipRealProcess = true, ConcurrentPortBase = 9000 };
         var specs = DaemonModelSync.ToRuntimeSpecs([
             new WorkstationDaemon.DeviceModelConfigWire
             {
                 Name = "Muse", RuntimeKey = "basalt/Muse",
-                LaunchCommand = "basalt serve --model muse.basalt", Engine = "basalt"
+                LaunchCommand = "basalt serve --model muse.basalt", Engine = "basalt", Concurrent = true
             },
             new WorkstationDaemon.DeviceModelConfigWire
             {
                 Name = "Muse", RuntimeKey = "llama.cpp/Muse",
-                LaunchCommand = "llama-server -m muse.gguf", Engine = "llama.cpp"
+                LaunchCommand = "llama-server -m muse.gguf", Engine = "llama.cpp", Concurrent = true
             }
         ]);
         await runtime.TickAsync(specs, 8080, CancellationToken.None);
 
         Assert.Equal(("basalt/Muse", "Muse"), runtime.ResolveLocalModel("basalt/Muse"));
         Assert.Equal(("llama.cpp/Muse", "Muse"), runtime.ResolveLocalModel("llama.cpp/Muse"));
+        Assert.Equal("http://127.0.0.1:9000/v1", runtime.GetModelBaseUrl("basalt/Muse"));
+        Assert.Equal("http://127.0.0.1:9001/v1", runtime.GetModelBaseUrl("llama.cpp/Muse"));
         Assert.Throws<InvalidOperationException>(() => runtime.ResolveLocalModel("Muse"));
         Assert.Throws<InvalidOperationException>(() => runtime.ResolveLocalModel("strata/Muse"));
     }
