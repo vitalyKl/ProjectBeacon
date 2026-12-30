@@ -1,3 +1,4 @@
+using Bunit;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Web.Features.Agents;
 
