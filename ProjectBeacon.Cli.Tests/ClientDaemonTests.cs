@@ -645,19 +645,65 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public void ToRuntimeSpecs_MapsEngineKeyToRuntimeEngine()
+    public void ToRuntimeSpecs_MapsEngineKeysAndDistinctRuntimeIdentity()
     {
         var specs = DaemonModelSync.ToRuntimeSpecs([
-            new WorkstationDaemon.DeviceModelConfigWire { Name = "b", LaunchCommand = "basalt serve --model p.basalt", Engine = "basalt" },
-            new WorkstationDaemon.DeviceModelConfigWire { Name = "s", LaunchCommand = "strata launch --model q2_0", Engine = "strata" },
-            new WorkstationDaemon.DeviceModelConfigWire { Name = "l", LaunchCommand = "llama-server -m a.gguf" },
-            new WorkstationDaemon.DeviceModelConfigWire { Name = "x", LaunchCommand = "llama-server -m b.gguf", Engine = "mystery" }
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "Muse", RuntimeKey = "basalt/Muse",
+                LaunchCommand = "basalt serve --model muse.basalt", Engine = "basalt"
+            },
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "Muse", RuntimeKey = "llama.cpp/Muse",
+                LaunchCommand = "llama-server -m muse.gguf", Engine = "llama.cpp"
+            },
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "strat", RuntimeKey = "strata/strat",
+                LaunchCommand = "strata launch --model q2_0", Engine = "strata"
+            },
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "legacy", LaunchCommand = "llama-server -m legacy.gguf", Engine = "mystery"
+            }
         ]);
 
         Assert.Equal(RuntimeEngine.Basalt, specs[0].Engine);
-        Assert.Equal(RuntimeEngine.Strata, specs[1].Engine);
-        Assert.Equal(RuntimeEngine.LlamaCpp, specs[2].Engine);
+        Assert.Equal(RuntimeEngine.LlamaCpp, specs[1].Engine);
+        Assert.Equal(RuntimeEngine.Strata, specs[2].Engine);
         Assert.Equal(RuntimeEngine.LlamaCpp, specs[3].Engine);
+        Assert.Equal("basalt/Muse", specs[0].Name);
+        Assert.Equal("llama.cpp/Muse", specs[1].Name);
+        Assert.Equal("Muse", specs[0].ModelName);
+        Assert.Equal("Muse", specs[1].ModelName);
+        Assert.NotEqual(specs[0].Name, specs[1].Name);
+        Assert.Equal("legacy", specs[3].Name);
+        Assert.Equal("legacy", specs[3].ModelName);
+    }
+
+    [Fact]
+    public async Task ResolveLocalModel_RoutesByEngineQualifiedKeyAndRejectsAmbiguousLegacyAlias()
+    {
+        await using var runtime = new ClientModelRuntime { SkipRealProcess = true };
+        var specs = DaemonModelSync.ToRuntimeSpecs([
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "Muse", RuntimeKey = "basalt/Muse",
+                LaunchCommand = "basalt serve --model muse.basalt", Engine = "basalt"
+            },
+            new WorkstationDaemon.DeviceModelConfigWire
+            {
+                Name = "Muse", RuntimeKey = "llama.cpp/Muse",
+                LaunchCommand = "llama-server -m muse.gguf", Engine = "llama.cpp"
+            }
+        ]);
+        await runtime.TickAsync(specs, 8080, CancellationToken.None);
+
+        Assert.Equal(("basalt/Muse", "Muse"), runtime.ResolveLocalModel("basalt/Muse"));
+        Assert.Equal(("llama.cpp/Muse", "Muse"), runtime.ResolveLocalModel("llama.cpp/Muse"));
+        Assert.Throws<InvalidOperationException>(() => runtime.ResolveLocalModel("Muse"));
+        Assert.Throws<InvalidOperationException>(() => runtime.ResolveLocalModel("strata/Muse"));
     }
 
     [Fact]
