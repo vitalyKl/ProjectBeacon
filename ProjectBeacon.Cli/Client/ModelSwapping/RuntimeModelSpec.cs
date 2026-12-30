@@ -55,6 +55,8 @@ public sealed record RuntimeModelSpec(
     int? MaxConcurrentRequests = null,
     RuntimeEngine Engine = RuntimeEngine.LlamaCpp)
 {
+    /// <summary>Provider-facing alias. Name is the engine-qualified lifecycle key.</summary>
+    public string ModelName { get; init; } = Name;
     /// <summary>
     /// Maps a legacy catalog row: the concurrent flag meant the resident group and every other
     /// row was swap-exclusive. A nonzero TTL arms idle eviction for the row; the ambiguity of
