@@ -910,7 +910,7 @@ public sealed class ChatHandlerTests : IDisposable
         var factory = HandlerSqlite.Factory(_connection, tenant);
 
         var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
-            .HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(sessionId, userId, "hello", "beacon-local/qwen")), ct);
+            .HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(sessionId, userId, "hello", "beacon-local/llama.cpp/qwen")), ct);
         Assert.True(sent.Success, sent.Error);
         Assert.Equal(backendId, sent.Value!.SelectedModelBackendId);
 
@@ -921,7 +921,7 @@ public sealed class ChatHandlerTests : IDisposable
         var command = await check.WorkstationCommands
             .Where(c => c.ProjectId == projectId && c.Kind == WorkstationCommandKind.ChatPrompt).SingleAsync(ct);
         using var payload = JsonDocument.Parse(command.PayloadJson);
-        Assert.Equal("beacon-local/qwen", payload.RootElement.GetProperty("model").GetString());
+        Assert.Equal("beacon-local/llama.cpp/qwen", payload.RootElement.GetProperty("model").GetString());
     }
 
     [Fact]
@@ -952,7 +952,7 @@ public sealed class ChatHandlerTests : IDisposable
         var command = await check.WorkstationCommands
             .Where(c => c.ProjectId == projectId && c.Kind == WorkstationCommandKind.ChatPrompt).SingleAsync(ct);
         using var payload = JsonDocument.Parse(command.PayloadJson);
-        Assert.Equal("beacon-local/qwen", payload.RootElement.GetProperty("model").GetString());
+        Assert.Equal("beacon-local/llama.cpp/qwen", payload.RootElement.GetProperty("model").GetString());
     }
 
     [Fact]
