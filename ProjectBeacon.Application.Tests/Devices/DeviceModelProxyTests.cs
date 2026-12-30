@@ -477,6 +477,9 @@ public sealed class DeviceModelProxyTests : IDisposable
         Assert.Equal("llama.cpp", models[0].Engine);
         Assert.Equal("basalt", models[1].Engine);
         Assert.Equal("strata", models[2].Engine);
+        Assert.Equal("llama.cpp/llama", models[0].RuntimeKey);
+        Assert.Equal("basalt/rock", models[1].RuntimeKey);
+        Assert.Equal("strata/strat", models[2].RuntimeKey);
         // Basalt/Strata commands pass through untouched; the llama.cpp row keeps its normalization.
         Assert.Equal("llama-server --jinja -m a.gguf --ctx-size 2048", models[0].LaunchCommand);
         Assert.Equal("basalt serve --config b.json", models[1].LaunchCommand);
