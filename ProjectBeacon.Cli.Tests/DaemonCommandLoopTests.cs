@@ -150,6 +150,7 @@ public sealed class DaemonCommandLoopTests
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new ControlLaneExecutor(promptStarted, abortHandled);
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
@@ -179,6 +180,7 @@ public sealed class DaemonCommandLoopTests
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved);
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
@@ -229,6 +231,7 @@ public sealed class DaemonCommandLoopTests
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved, controlCompleted);
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
@@ -272,6 +275,7 @@ public sealed class DaemonCommandLoopTests
         Directory.CreateDirectory(tempDir);
         await using var modelRuntime = new ClientModelRuntime { SkipRealProcess = true };
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var runtime = new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Heartbeat probe test runtime");
         var deps = new DaemonDependencies(http, modelRuntime, () => new WorkstationSettings(), _ => runtime);
@@ -315,6 +319,7 @@ public sealed class DaemonCommandLoopTests
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CountingExecutor();
         var state = new DaemonRuntimeState("http://localhost", null);
+        state.Publish(snapshot => snapshot with { Connected = true });
         var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
