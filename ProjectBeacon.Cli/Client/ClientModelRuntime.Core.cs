@@ -33,6 +33,37 @@ public sealed partial class ClientModelRuntime
     }
 
     /// <summary>
+    /// Resolves an engine-qualified backend key. Legacy name-only references are accepted only
+    /// when they identify exactly one configured local backend; ambiguous or stale selections fail closed.
+    /// </summary>
+    internal (string RuntimeKey, string ModelName) ResolveLocalModel(string selectedModel)
+    {
+        if (string.IsNullOrWhiteSpace(selectedModel))
+            throw new InvalidOperationException("A local model selection is required.");
+        var specs = _lastSpecs ?? throw new InvalidOperationException(
+            "The local model runtime configuration has not been synchronized.");
+        var requested = selectedModel.Trim();
+        var exact = specs.Where(spec => string.Equals(spec.Name, requested, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (exact.Length == 1)
+            return (exact[0].Name, exact[0].ModelName);
+        if (exact.Length > 1)
+            throw new InvalidOperationException($"Local model runtime key '{requested}' is duplicated.");
+
+        var legacy = specs.Where(spec => string.Equals(spec.ModelName, requested, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(spec => spec.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+        if (legacy.Length == 1)
+            return (legacy[0].Name, legacy[0].ModelName);
+        if (legacy.Length > 1)
+            throw new InvalidOperationException(
+                $"Legacy local model reference '{requested}' is ambiguous across engines. Select the model again.");
+
+        throw new InvalidOperationException(
+            $"Selected local model '{requested}' is not present in the synchronized workstation runtime configuration.");
+    }
+
+    /// <summary>
     /// Returns the actual llama-server endpoint for an in-process backend. The caller must hold
     /// the model execution scheduler's read lease so a lifecycle tick cannot replace its process.
     /// </summary>
