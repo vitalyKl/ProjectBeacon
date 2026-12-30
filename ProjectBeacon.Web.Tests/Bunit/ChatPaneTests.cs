@@ -76,6 +76,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
         Assert.Contains("beacon-chat-send-mobile", cut.Markup);
         Assert.Contains("Act", cut.Find(".beacon-chat-mode-toggle").TextContent);
         Assert.Contains("qwen3.8-Q3-medium", cut.Markup);
+        Assert.Contains("qwen3.8-Q3-medium · llama.cpp", cut.Markup);
         Assert.Contains("beacon-chat-model-progress", cut.Markup);
         Assert.Contains("Switching model: qwen3.8-Q3-medium", cut.Markup);
         Assert.True(cut.Markup.IndexOf("beacon-chat-model-bar") < cut.Markup.IndexOf("beacon-chat-compose"),
