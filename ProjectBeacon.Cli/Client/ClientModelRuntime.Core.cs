@@ -72,7 +72,7 @@ public sealed partial class ClientModelRuntime
         var specs = _lastSpecs ?? throw new InvalidOperationException("The local model configuration is not available.");
 
         var loaded = Status.LoadedModels?.FirstOrDefault(
-            model => string.Equals(model.Name, name, StringComparison.OrdinalIgnoreCase));
+            model => string.Equals(model.RuntimeKey ?? model.Name, name, StringComparison.OrdinalIgnoreCase));
         if (!string.Equals(loaded?.State, "ready", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Local model '{name}' is not loaded and ready.");
 
@@ -545,11 +545,15 @@ public sealed partial class ClientModelRuntime
         var healthy = ready.Length > 0 && faulted.Length == 0;
 
         var active = ready.FirstOrDefault(b => b.Endpoint == _port) ?? ready.FirstOrDefault();
-        var loadedModel = active?.Name;
-        if (loadedModel != null && loadedModel != _lastLoaded)
+        var activeRuntimeKey = active?.Name;
+        var activeSpec = _lastSpecs?.FirstOrDefault(spec =>
+            string.Equals(spec.Name, activeRuntimeKey, StringComparison.OrdinalIgnoreCase));
+        var loadedModel = activeSpec?.ModelName ?? activeRuntimeKey;
+        if (!string.Equals(activeRuntimeKey, _lastLoaded, StringComparison.OrdinalIgnoreCase))
         {
             _lastSwap = DateTime.UtcNow;
             InvalidateContextWindowCache();
+            _lastLoaded = activeRuntimeKey;
         }
 
         var reported = backends.Where(b => b.VramFootprintMb > 0).Sum(b => b.VramFootprintMb);
@@ -559,7 +563,15 @@ public sealed partial class ClientModelRuntime
 
         var loadedModels = backends
             .OrderBy(b => b.Endpoint)
-            .Select(b => new LoadedModelStatus(b.Name, b.State.ToString().ToLowerInvariant()))
+            .Select(backend =>
+            {
+                var spec = _lastSpecs?.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, backend.Name, StringComparison.OrdinalIgnoreCase));
+                return new LoadedModelStatus(
+                    spec?.ModelName ?? backend.Name,
+                    backend.State.ToString().ToLowerInvariant(),
+                    backend.Name);
+            })
             .ToList();
 
         return new ModelRuntimeStatusDto(available, healthy, loadedModel, memory, _lastSwap, error, loadedModels);
