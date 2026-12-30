@@ -46,13 +46,15 @@ internal sealed class NativeAgentProviderService(
         var modelId = model[(separator + 1)..].Trim();
         if (providerId.Equals("beacon-local", StringComparison.OrdinalIgnoreCase))
         {
+            var localModel = _modelRuntime.ResolveLocalModel(modelId);
             var port = _modelRuntime.Port > 0 ? _modelRuntime.Port : _loadSettings().ModelRuntimePort;
             return new NativeResolvedProvider(
                 "beacon-local",
                 $"http://127.0.0.1:{port}/v1",
                 null,
-                modelId,
-                true);
+                localModel.ModelName,
+                true,
+                RuntimeKey: localModel.RuntimeKey);
         }
 
         using var response = await _controlPlane.GetAsync("/v1/devices/me/provider-connections", ct);
@@ -131,6 +133,8 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
     public string Model => _resolved.Model;
 
+    private string LocalRuntimeKey => _resolved.RuntimeKey ?? _resolved.Model;
+
     /// <summary>
     /// The context window the running local model actually allocated, probed from its server.
     /// Remote providers and unreachable or cold servers report null so callers fall back to the
@@ -143,8 +147,8 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
 
         try
         {
-            var baseUrl = _modelRuntime.GetLocalModelBaseUrl(_resolved.Model);
-            return await _modelRuntime.ProbeContextWindowAsync(_resolved.Model, baseUrl, ct);
+            var baseUrl = _modelRuntime.GetLocalModelBaseUrl(LocalRuntimeKey);
+            return await _modelRuntime.ProbeContextWindowAsync(LocalRuntimeKey, baseUrl, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested
             && ex is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException)
@@ -158,7 +162,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     public IChatProvider CreateProvider()
     {
         var baseUrl = _resolved.IsLocal
-            ? _modelRuntime.GetLocalModelBaseUrl(_resolved.Model)
+            ? _modelRuntime.GetLocalModelBaseUrl(LocalRuntimeKey)
             : _resolved.BaseUrl;
         // The connection's stored protocol decides; the provider-name check is only the legacy
         // fallback for rows resolved before connection identity carried the protocol.
@@ -188,9 +192,9 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             {
                 // Every local request refreshes the idle clock: resident models never pass the
                 // swap-slot ensure below, and their TTL eviction must not fire mid-usage.
-                _modelRuntime.TouchModel(_resolved.Model);
+                _modelRuntime.TouchModel(LocalRuntimeKey);
                 await _modelSync.RunModelRequestAsync(
-                    () => _modelRuntime.GetModelResidency(_resolved.Model),
+                    () => _modelRuntime.GetModelResidency(LocalRuntimeKey),
                     async () =>
                     {
                         // Read residency after acquiring the lifecycle lease. Models that need the shared
@@ -198,9 +202,9 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
                         // become ready: a single tick can only defer a start (stale VRAM reading right
                         // after the previous model released its memory), and the request must not fail
                         // on that transient deferral.
-                        if (_modelRuntime.GetModelResidency(_resolved.Model)
+                        if (_modelRuntime.GetModelResidency(LocalRuntimeKey)
                                 is ModelResidencyPolicy.Exclusive or ModelResidencyPolicy.OnDemand)
-                            await _modelRuntime.EnsureModelReadyAsync(_resolved.Model, requestCt);
+                            await _modelRuntime.EnsureModelReadyAsync(LocalRuntimeKey, requestCt);
                         await _metrics.RunRequestAsync(request);
                     },
                     requestCt);
