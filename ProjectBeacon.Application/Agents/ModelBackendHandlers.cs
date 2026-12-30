@@ -157,6 +157,20 @@ public sealed class UpsertLocalModelBackendHandler : ICommandHandler<UpsertLocal
             return Result.Failure<LocalModelBackendDto>(ModelAccount.Unresolved);
 
         await using var db = _dbFactory.CreateDbContext();
+        if (request.BackendType.IsLocalEngine())
+        {
+            var normalizedName = name.ToUpperInvariant();
+            var duplicate = await db.LocalModelBackends.AnyAsync(backend =>
+                backend.UserId == request.UserId
+                && backend.BackendType == request.BackendType
+                && backend.Name.ToUpper() == normalizedName
+                && (request.Id == null || backend.Id != request.Id.Value), ct);
+            if (duplicate)
+                return Result.Failure<LocalModelBackendDto>(
+                    "A local model with this engine and name already exists. Use a distinct name to keep runtime routing unambiguous.",
+                    ErrorKind.Conflict);
+        }
+
         // A remote backend resolves the provider connection that serves it (TZ §4.2): an
         // explicit ConnectionId links directly and the connection keeps owning its URL and
         // credential; the legacy provider/model string resolves by provider key and is never
