@@ -46,7 +46,7 @@ internal sealed class NativeAgentProviderService(
         var modelId = model[(separator + 1)..].Trim();
         if (providerId.Equals("beacon-local", StringComparison.OrdinalIgnoreCase))
         {
-            var localModel = _modelRuntime.ResolveLocalModel(modelId);
+            var localModel = _modelRuntime.ResolveLocalModelForSession(modelId);
             var port = _modelRuntime.Port > 0 ? _modelRuntime.Port : _loadSettings().ModelRuntimePort;
             return new NativeResolvedProvider(
                 "beacon-local",
