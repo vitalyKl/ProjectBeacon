@@ -76,7 +76,7 @@ public sealed partial class ClientModelRuntime
             throw new InvalidOperationException("A local model selection is required.");
 
         var requested = selectedModel.Trim();
-        if (_lastSpecs is null && !requested.Contains('/', StringComparison.Ordinal))
+        if (_lastSpecs is null && !requested.Contains('/'))
             return (requested, requested);
 
         return ResolveLocalModel(requested);
