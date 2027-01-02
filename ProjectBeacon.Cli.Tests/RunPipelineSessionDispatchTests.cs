@@ -562,12 +562,9 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
             Assert.True(tokenHandler.ProgressRequests >= 1,
                 "The initial progress request must be rejected; the terminal best-effort report may also be rejected.");
-            // Cancellation propagates through the runtime, chat client and provider token
-            // registrations. Under parallel CI load the callback can be scheduled after
-            // ExecuteAsync returns, so await the explicit provider signal with a bounded timeout.
-            await provider.CancellationObserved.WaitAsync(
-                TimeSpan.FromSeconds(15),
-                TestContext.Current.CancellationToken);
+            Assert.True(
+                provider.ReceivedCancellationToken.IsCancellationRequested,
+                "The provider's request token must be cancelled before the pipeline command is acknowledged.");
         }
         finally
         {
@@ -1078,9 +1075,9 @@ public sealed class RunPipelineSessionDispatchTests
     private sealed class BlockingProvider : IChatProvider
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _cancellationObserved =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task CancellationObserved => _cancellationObserved.Task;
+        private CancellationToken _receivedCancellationToken;
+
+        public CancellationToken ReceivedCancellationToken => _receivedCancellationToken;
 
         public Task WaitUntilStartedAsync(CancellationToken ct)
             => _started.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -1089,11 +1086,10 @@ public sealed class RunPipelineSessionDispatchTests
             ChatProviderRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
-            // Observe cancellation as soon as the provider receives its turn token. The
-            // progress-revocation test can cancel immediately after this startup handshake,
-            // before the iterator is resumed after its first yielded event.
-            using var cancellationRegistration = ct.Register(
-                () => _cancellationObserved.TrySetResult());
+            // Retain the actual request token. A CancellationTokenRegistration scoped to an
+            // async iterator can be disposed when MAF abandons the iterator, before the owning
+            // turn is cancelled; checking the token state avoids that test-only race.
+            _receivedCancellationToken = ct;
             _started.TrySetResult();
             ct.ThrowIfCancellationRequested();
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
