@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -35,6 +36,7 @@ internal sealed class MafChatClient : IChatClient
     private readonly Func<int?>? _chatTurnRemainingSecondsProvider;
     private readonly CancellationToken _turnCancellationToken;
     private readonly CancellationTokenSource _turnCancellationSource = new();
+    private readonly ConcurrentDictionary<CancellationTokenSource, byte> _activeRequestCancellationSources = new();
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
     private readonly object _metricsLock = new();
@@ -224,6 +226,7 @@ internal sealed class MafChatClient : IChatClient
             cancellationToken,
             _turnCancellationToken,
             _turnCancellationSource.Token);
+        _activeRequestCancellationSources.TryAdd(requestCts, 0);
 
         var initialRequest = request;
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
@@ -487,14 +490,21 @@ internal sealed class MafChatClient : IChatClient
         }
         finally
         {
-            requestCts.Cancel();
             try
             {
-                await requestTask.ConfigureAwait(false);
+                requestCts.Cancel();
+                try
+                {
+                    await requestTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (requestCts.IsCancellationRequested)
+                {
+                    // Consumer cancellation is propagated by the channel reader.
+                }
             }
-            catch (OperationCanceledException) when (requestCts.IsCancellationRequested)
+            finally
             {
-                // Consumer cancellation is propagated by the channel reader.
+                _activeRequestCancellationSources.TryRemove(requestCts, out _);
             }
         }
     }
@@ -524,6 +534,25 @@ internal sealed class MafChatClient : IChatClient
             // Cancellation callbacks are best-effort; one faulty callback must not prevent
             // the remaining callbacks from stopping their provider requests.
             _diagnosticLog?.Invoke($"MAF provider cancellation callback failed: {ex.GetBaseException().Message}");
+        }
+
+        // The framework may abandon a response enumerator before its iterator finally block
+        // runs. Cancel each in-flight provider request directly so the stream cannot outlive
+        // the owning turn when the shared client token is no longer linked to that iterator.
+        foreach (var request in _activeRequestCancellationSources.Keys)
+        {
+            try
+            {
+                request.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The response iterator may have completed concurrently.
+            }
+            catch (AggregateException ex)
+            {
+                _diagnosticLog?.Invoke($"MAF provider request cancellation callback failed: {ex.GetBaseException().Message}");
+            }
         }
     }
 
