@@ -166,7 +166,9 @@ public sealed class MafChatClientTests
         try
         {
             Assert.True(await updates.MoveNextAsync());
-            await provider.Started.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            await provider.ReadyForCancellation.WaitAsync(
+                TimeSpan.FromSeconds(15),
+                TestContext.Current.CancellationToken);
 
             turnCancellation.Cancel();
 
@@ -209,22 +211,30 @@ public sealed class MafChatClientTests
 
     private sealed class CancellationBlockingProvider : IChatProvider
     {
-        private readonly TaskCompletionSource _started =
+        private readonly TaskCompletionSource _readyForCancellation =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _cancellationObserved =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task Started => _started.Task;
+        public Task ReadyForCancellation => _readyForCancellation.Task;
         public Task CancellationObserved => _cancellationObserved.Task;
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
-            using var registration = ct.Register(() => _cancellationObserved.TrySetResult());
-            _started.TrySetResult();
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "started");
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            _readyForCancellation.TrySetResult();
+
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                _cancellationObserved.TrySetResult();
+                throw;
+            }
         }
     }
 
